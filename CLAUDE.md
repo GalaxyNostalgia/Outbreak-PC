@@ -161,6 +161,11 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - A PC crash reading game tables: check the words gen_data relocated. Tables of `u16` pairs can
   look like pointers (0x0071xxxx); add them to `number` in `config/f1.json`.
 
+- A PC crash far from new code (a packet group walked with garbage, a freed handle reused): a
+  NON_MATCHING first draft can be wrong, not just unmatched. gdb watchpoints on the block found
+  motionload.c func_001D4880 adding `set->per` for every row where the original only did for a
+  used one, so one motion handle was freed twice.
+
 ## Where things are
 
 - `config/f1.json`: how gen_data treats the game's data — `owners` (which overlay an address
