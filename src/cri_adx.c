@@ -203,6 +203,7 @@ ADXT ADXT_Create(s32 maxnch, void *work, s32 worksize) {
 }
 
 void ADXT_Stop(ADXT adxt) { if (adxt) ((AdxtHandle *)adxt)->stat = 0; }
+void func_0012A628(ADXT adxt) { (void)adxt; }
 s32 ADXT_GetStat(ADXT adxt) { return adxt ? ((AdxtHandle *)adxt)->stat : 0; }   /* 0: ADXT_STAT_STOP */
 void ADXT_SetOutVol(ADXT adxt, s32 vol) { if (adxt) ((AdxtHandle *)adxt)->vol = vol; }
 void ADXT_SetSvrFreq(ADXT adxt, s32 freq) { if (adxt) ((AdxtHandle *)adxt)->svrfreq = freq; }
