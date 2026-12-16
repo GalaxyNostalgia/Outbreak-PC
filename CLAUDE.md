@@ -166,6 +166,17 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   motionload.c func_001D4880 adding `set->per` for every row where the original only did for a
   used one, so one motion handle was freed twice.
 
+- A PC jump to a raw PS2 address (gdb: `0x00664d90 in ?? ()`): a table of function pointers holds
+  a function splat merged into a dispatcher (`tbl[t->x](t)` as a tail `jr`). `tools/dev/fptrsplit.py
+  <ovl>` lists candidates (check each); add them to symbol_addrs, `rm -rf asm/SLPM_654.28/<ovl>
+  asm/SLPM_654.28/en/<ovl>`, `configure.py f1`, and `rm -rf build/linux32/gen` here so gen_data sees
+  the new names. Don't delete `build/SLPM_654.28/<ovl>` after configure: splat's
+  undefined_syms_auto.txt lives there.
+- Functions too big to match (thousands of instructions, e.g. enemynet.c's event packer/receiver):
+  write them case by case for the PC (parallel helpers per range of cases work), wrap NON_MATCHING,
+  and check them with `decomp/tools/dev/accesscmp.py` (loads, stores, calls against the asm).
+- `u8 / 2` gave the original's `andi`+`srl`; `>> 1` gives `sra` (enemyupd.c func_006782F0).
+
 ## Where things are
 
 - `config/f1.json`: how gen_data treats the game's data — `owners` (which overlay an address
