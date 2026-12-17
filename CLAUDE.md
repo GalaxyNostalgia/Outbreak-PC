@@ -175,6 +175,11 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - Functions too big to match (thousands of instructions, e.g. enemynet.c's event packer/receiver):
   write them case by case for the PC (parallel helpers per range of cases work), wrap NON_MATCHING,
   and check them with `decomp/tools/dev/accesscmp.py` (loads, stores, calls against the asm).
+- Three `lwc1` then three `swc1` through a pointer register (the address later passed on): a
+  struct copy, `*(Vec3 *)from = *(Vec3 *)t->pos;` (enemyupd.c func_00667980, func_005E6200).
+  Element by element or through x/y/z locals interleaves or uses `sp` offsets.
+- Ours leaves `nop`s in `beq` delay slots the original fills, after an early `return` in an
+  `if`: write the rest as its `else` (enemyupd.c func_0060E190).
 - `u8 / 2` gave the original's `andi`+`srl`; `>> 1` gives `sra` (enemyupd.c func_006782F0).
 
 ## Where things are
