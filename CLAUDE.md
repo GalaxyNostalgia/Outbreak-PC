@@ -180,6 +180,15 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   Element by element or through x/y/z locals interleaves or uses `sp` offsets.
 - Ours leaves `nop`s in `beq` delay slots the original fills, after an early `return` in an
   `if`: write the rest as its `else` (enemyupd.c func_0060E190).
+- A pointer loaded into one register and moved on in place (`lw t0,0x1C(s0)` / `addiu t0,t0,0x84`,
+  ours loading into a temp first): split it, `c = (u32 *)bg->clut; c += 0x21;` (mapdata.c
+  func_006AA980). An address taken before a test (`&tbl[k]` ahead of the `if`): a local pointer.
+- Bitfields: MWCC puts the first-declared field in the low bits; a `u32 x : 24` read is
+  `dsll32`/`dsrl32 8` (mapdata.c Rgb24).
+- An int literal compared with a float is converted at run time (`addiu`, `mtc1`, `cvt.s.w`): the
+  original wrote `x <= 522`, not `522.0f` (mapdata.c func_006AAA50).
+- A libgcc soft-float helper reached from game code (`func_001115F8` is `__extendsfdf2`, giving
+  sprintf's `%f` its double): give it a NON_MATCHING C body that converts natively (main/mathf.c).
 - `u8 / 2` gave the original's `andi`+`srl`; `>> 1` gives `sra` (enemyupd.c func_006782F0).
 
 ## Where things are
