@@ -81,7 +81,10 @@
     "func_00821D20": "single",
     "func_00821590": "netaq",
     "func_00821B10": "single",
-    "func_008212F0": "netaq"
+    "func_008212F0": "netaq",
+    "func_008214F0": "netaq",
+    "func_00821C80": "single",
+    "func_006AC490": "game"
   },
   "prefer": [
     "game",

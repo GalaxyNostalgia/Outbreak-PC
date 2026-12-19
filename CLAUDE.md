@@ -205,6 +205,6 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 ## Where things are
 
 - `config/f1.json`: how gen_data treats the game's data — `owners` (which overlay an address
-  means), `pointer`/`number` overrides, `sdata` (each overlay's part of the main .sdata).
+  means; a build line "func_X (used by main) isn't the start of a function in single" wants one), `pointer`/`number` overrides, `sdata` (each overlay's part of the main .sdata).
 - `src/`: the platform layer (disc/ISO reader, Sony I/O, GS model, display, audio, movie stubs).
 - Decomp: `src/SLPM_654.28/<overlay>/*.c`, headers in `include/`, docs in `docs/`.
