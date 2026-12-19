@@ -61,8 +61,8 @@ the sparse copy lacks: on the user's machine run `tools/dev/fetch_ranges.py <iso
 usually means more data is needed, not a bug.
 
 That short input now runs to its end without reaching new code. The longer one in
-`tools/dev/input_long.txt` (walking, aiming and shooting, the map and the menu's options, to about
-vblank 42000) goes further: `INPUT=$(cat tools/dev/input_long.txt) T=1000 N=3 timeout 1100 sh
+`tools/dev/input_long.txt` (walking, aiming and shooting, the map and the menu's options to about
+vblank 42000, then the other buttons, the item menu and more walking to about 50000) goes further: `INPUT=$(cat tools/dev/input_long.txt) T=1000 N=3 timeout 1100 sh
 tools/dev/next.sh` (about 17 minutes).
 
 Matching is preferred but progress matters more: give a function one or two real attempts, then
@@ -195,6 +195,12 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - A libgcc soft-float helper reached from game code (`func_001115F8` is `__extendsfdf2`, giving
   sprintf's `%f` its double): give it a NON_MATCHING C body that converts natively (main/mathf.c).
 - `u8 / 2` gave the original's `andi`+`srl`; `>> 1` gives `sra` (enemyupd.c func_006782F0).
+
+- `show.py` drops `nop`s, so a store right after a branch may not be in its delay slot: delay-slot
+  instructions print their opcode padded one space shorter. Check before reading the store as
+  unconditional.
+- An unnamed libc routine reached from game code (`func_0010AA28` is newlib's `strchr`, written
+  with 128-bit loads) gets a plain NON_MATCHING C body in main/mathf.c, like `__extendsfdf2`.
 
 ## Where things are
 

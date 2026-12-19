@@ -34,13 +34,13 @@ static const struct { const char *name; uint16_t bit; } g_names[] = {
 };
 
 /* --input "START@1500,CROSS@1600+10": button presses on v-blanks (+frames held, default 6) */
-#define MAX_SCRIPT 256
+#define MAX_SCRIPT 2048
 static struct { uint16_t bit; uint32_t from, to; } g_script[MAX_SCRIPT];
 static int g_nscript;
 extern uint32_t pc_vblank_count;
 
 void pc_pad_script(const char *spec) {
-    char buf[4096];
+    static char buf[32768];
     snprintf(buf, sizeof buf, "%s", spec);
     for (char *tok = strtok(buf, ","); tok && g_nscript < MAX_SCRIPT; tok = strtok(NULL, ",")) {
         char name[32];
