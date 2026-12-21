@@ -202,6 +202,21 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - An unnamed libc routine reached from game code (`func_0010AA28` is newlib's `strchr`, written
   with 128-bit loads) gets a plain NON_MATCHING C body in main/mathf.c, like `__extendsfdf2`.
 
+- A `return` inside a `case` in the middle of a function changes the whole function's branches:
+  delay slots are still filled from the branch targets, but the instructions stay behind there
+  too (`beq; daddu a0,s2` and `daddu a0,s2` again at the target). If ours has such doubles and the
+  original doesn't, turn that `return x;` into a `break;` to a common one (itemacts.c
+  func_005C2470); if the original has them, look for the hidden `return` (func_005C3150's
+  `switch (o->unk54F) { ...; default: return 1; }`).
+- A small value tested raw for 0 but sign- or zero-extended before each compare with a constant is
+  an `s32` local assigned through a cast and cast again where compared: `r = (s8)f(); ... if (r != 0)
+  ... if ((s8)r == 1)` (itemacts.c func_00581B30, func_005C3150).
+- An unused argument register kept intact (`andi a2,a1,0xFF` with a1 free): it is passed on to the
+  callees, which take it too (itemacts.c func_00619760).
+- Later-declared locals get lower `s` registers. A struct copy (`*(Vec3 *)a = *(Vec3 *)b`) loads
+  all three before storing; `--o->x == 0` avoids a reload.
+- `x == A || x == A + 1` compiles to a range test (`addiu`, `sltiu`).
+
 ## Where things are
 
 - `config/f1.json`: how gen_data treats the game's data — `owners` (which overlay an address
