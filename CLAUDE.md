@@ -65,6 +65,17 @@ That short input now runs to its end without reaching new code. The longer one i
 vblank 42000, then the other buttons, the item menu and more walking to about 50000) goes further: `INPUT=$(cat tools/dev/input_long.txt) T=1000 N=3 timeout 1100 sh
 tools/dev/next.sh` (about 17 minutes).
 
+`tools/dev/input_gun.txt` is the quick one (four minutes, to about vblank 11000): START opens the
+item page at 8500, Kevin's .45 is equipped, five rounds fired (R1 held, CIRCLE), the page opened
+again (2 left) and reloading tried. Buttons: START items, TRIANGLE map, SELECT / L2 options,
+CIRCLE confirm / attack, CROSS cancel / dash, SQUARE ad-lib, R1 aim.
+
+After adding or changing C, run `python3 -I tools/dev/protocheck.py ../outbreak-decomp`: it finds
+prototypes that work on the PS2 (floats have their own registers; small results come back
+extended) but hand the x86 function the wrong arguments or read garbage. Declare a caller's
+`s32` result of a function that returns less as `ret_s8` ... `ret_u16` (common.h) when the real
+type doesn't match. Seven harmless ones are left.
+
 Matching is preferred but progress matters more: give a function one or two real attempts, then
 wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NON_MATCHING code).
 
@@ -227,6 +238,15 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - `if ((p = f()) != NULL)` gives `beqz v0; daddu s0,v0`; an assignment and then a test gives
   `beqz s0`. `if (x)` tests a `u8` parameter or `s8` local as it is, `if (x != 0)` masks or
   extends it first. `k > frame` / `frame < k` decide whether the compare goes into `$at`.
+- `lhu`/`addu base,index`: ours adds them the other way round for `s->tbl[i]` after other fields;
+  take the row first, `row = (u16 *)s + i; row[OFS]` (objmot.c func_0055CB90, charmot.c
+  func_005A41B0). An array inside a struct reached through a pointer to it does the same.
+- `if (a == 0) return 0; else if (f()) return 1;` and `if (a && f()) return 1;` leave different
+  delay slots (attack.c func_00555770, func_00555610).
+- `static inline u16 rnd(void) { return func_001ADEF0(1); }` keeps the `& 0xFFFF` before a second
+  mask (hiteffects.c, effectupd.c).
+- A caller that loads an f12 argument before its integers: the float comes earlier in the
+  prototype. A value set in a delay slot and used only in one branch is a separate assignment.
 - `goto end;` avoids the instructions a `return` in the middle leaves behind; a `case 5: if (c)
   { id = a; break; }` falling into `case 0:` can match.
 - `Vec3` locals written by component don't get their address CSE'd, `f32[]` ones do.

@@ -122,7 +122,7 @@ target_include_directories(game PRIVATE ${D}/include)
 string(TOUPPER "VERSION_${OUTBREAK_GAME}" VERSION_DEF)
 # NON_MATCHING: functions decompiled correctly but not yet byte-identical on PS2 are still built here
 target_compile_definitions(game PRIVATE PLATFORM_PC NON_MATCHING ${VERSION_DEF})
-target_compile_options(game PRIVATE -fno-builtin -fno-strict-aliasing -fwrapv -w)
+target_compile_options(game PRIVATE -fno-builtin -fno-strict-aliasing -fwrapv -w -Werror=implicit-function-declaration)
 foreach(f ${GAME_SOURCES})
   file(RELATIVE_PATH rel ${D}/src/${GAME_ELF} ${f})
   string(REGEX MATCH "^[^/]+" t ${rel})
