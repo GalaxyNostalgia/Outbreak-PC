@@ -21,7 +21,8 @@ configure.py) and the symbol names splat found (decomp/asm/<ELF>/), and writes:
 
 Pointer rules (config/<game>.json can override per address):
   - inside a "raw" range (VU microcode, kernel patch code): never a pointer
-  - the word equals the address of a symbol splat found (D_, func_, named): pointer
+  - the word equals the address of a symbol splat found (D_, func_, named): pointer, unless it
+    looks like two small shorts (two_shorts)
   - anything else stays a number; in-range numbers are listed in the report for review
 """
 import argparse
@@ -183,6 +184,7 @@ def main():
     us = "_" if a.underscore else ""
     a.out.mkdir(parents=True, exist_ok=True)
     report = []
+    pairs = []                                # words made pointers that could be two small shorts
     main_t = targets[0]
     stub_needed = set()
     def c_has(t, name):
@@ -209,6 +211,19 @@ def main():
                     name = next(n for k, n in t.labels[ls[i]] if k == "dlabel")
                     return t, "dlabel+", f"{name}+{addr - ls[i]}"
         return None
+
+    def two_shorts(w, pos, t, tt, img, base):
+        """True when a word that equals a symbol's address is really two small shorts (a 24x16
+        sprite size reads 0x00180010, scePad2Init's address): its low half is small and no word
+        near it points close to the same place, as a table of pointers would. Overlays not in the
+        config's "pairs" keep their pointers into themselves (listed in the report)."""
+        if (w & 0xFFFF) >= 0x400 or (tt is t and t.name not in cfg.get("pairs", [])):
+            return False
+        for q in range(max(pos - 32, base), min(pos + 36, base + len(img) - 3), 4):
+            v, = struct.unpack_from("<I", img, q - base)
+            if q != pos and (v & 0xFFFF) >= 0x400 and abs((v >> 16) - (w >> 16)) <= 2 and resolve(v, t):
+                return False
+        return True
 
     # C in one target that names data owned by another (main code touching the resident submain
     # overlay's variables): the owner also emits the exact name the C uses, unprefixed
@@ -304,8 +319,13 @@ def main():
                             # (an overlay's pointers into its small data may point inside an object)
                             mine = any(a0 <= w < a1 and n == t.name for a0, a1, n in sdata)
                             target = resolve(w, t, pos in interior or mine)
+                    if target and pos not in force_ptr and two_shorts(w, pos, t, target[0], img, base):
+                        target = None
+                        stats["pairs of shorts"] += 1
                     if target:
                         tt, kind, name = target
+                        if (w & 0xFFFF) < 0x400 and pos not in force_ptr:
+                            pairs.append(f"{t.name} 0x{pos:08X}: 0x{w:08X} {name}")
                         if kind in ("glabel", "alabel"):
                             sym = tt.sym(name)
                             if not c_has(tt, name) and name not in provided:
@@ -399,7 +419,8 @@ def main():
     tab += ["    {0},", "};", ""]
     (a.out / "overlays.c").write_text("\n".join(tab))
     (a.out / "gen_report.txt").write_text(
-        "In-range numbers left as numbers (review: pointers splat didn't name?)\n" + "\n".join(report) + "\n")
+        "In-range numbers left as numbers (review: pointers splat didn't name?)\n" + "\n".join(report) +
+        "\n\nPointers that could be two small shorts (review: list the numbers in config)\n" + "\n".join(pairs) + "\n")
     print(f"{len(stub_needed)} stubs; report in {a.out / 'gen_report.txt'}")
 
 

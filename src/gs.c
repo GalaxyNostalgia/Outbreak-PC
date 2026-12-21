@@ -13,6 +13,7 @@
 #include "texcache.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -210,6 +211,7 @@ typedef struct {
     int tme, fst, tfx, tcc;
     uint32_t tbp, tbw, tpsm, tw, th, cbp, cpsm, csm, csa;
     uint32_t wms, wmt, minu, maxu, minv, maxv;
+    int linear;                 /* bilinear filtering (TEX1) */
     const uint32_t *tex;        /* the texture decoded (texcache.h), or NULL: sample GS memory */
     /* tests and blending */
     int ate, atst, aref, afail, date, datm, abe;
@@ -217,6 +219,20 @@ typedef struct {
 } DrawState;
 
 static void use_texture_cache(DrawState *d);
+
+/* Whether TEX1 asks for bilinear filtering: MMAG when the texture is drawn magnified, MMIN when
+   reduced (mipmaps aren't modelled: the full-size level stands in for them). The level of detail
+   is taken once per primitive, from its last vertex. */
+static int filter_linear(const DrawState *d) {
+    uint64_t t = d->c->tex1;
+    int mag = (int)bits(t, 5, 1), min = (int)bits(t, 6, 3);
+    int minl = min == 1 || min >= 4;
+    if (mag == minl) return mag;
+    float lod = (float)((int32_t)(bits(t, 32, 12) << 20) >> 20) / 16.0f;
+    if (!bits(t, 0, 1) && !d->fst && g.q != 0.0f)
+        lod += log2f(1.0f / fabsf(g.q)) * (float)(1 << bits(t, 19, 2));
+    return lod <= 0.0f ? mag : minl;
+}
 
 static void setup(DrawState *d) {
     uint64_t p = bits(g.prmodecont, 0, 1) ? g.prim : g.prmode;
@@ -260,6 +276,7 @@ static void setup(DrawState *d) {
     d->date = (int)bits(c->test, 14, 1);
     d->datm = (int)bits(c->test, 15, 1);
     d->alpha = (uint32_t)c->alpha;
+    d->linear = d->tme && filter_linear(d);
     use_texture_cache(d);
 }
 
@@ -319,6 +336,25 @@ static inline uint32_t texel(const DrawState *d, int32_t u, int32_t v) {
     return texel_at(d, x, y);
 }
 
+/* The texture at (u, v) in 1/16 texels, filtered as TEX1 asks. */
+static inline uint32_t sample(const DrawState *d, int32_t u, int32_t v) {
+    if (!d->linear) return texel(d, u >> 4, v >> 4);
+    u -= 8;                                         /* a texel's centre is at .5 */
+    v -= 8;
+    uint32_t fu = (uint32_t)u & 15, fv = (uint32_t)v & 15;
+    u >>= 4;
+    v >>= 4;
+    if (!(fu | fv)) return texel(d, u, v);
+    uint32_t a = texel(d, u, v), b = fu ? texel(d, u + 1, v) : a;
+    uint32_t c = fv ? texel(d, u, v + 1) : a, e = fv ? (fu ? texel(d, u + 1, v + 1) : c) : b;
+    if (a == b && a == c && a == e) return a;
+    uint32_t wa = (16 - fu) * (16 - fv), wb = fu * (16 - fv), wc = (16 - fu) * fv, we = fu * fv;
+    const uint32_t m = 0x00FF00FF;                  /* two channels at a time */
+    uint32_t rb = ((a & m) * wa + (b & m) * wb + (c & m) * wc + (e & m) * we) >> 8 & m;
+    uint32_t ga = ((a >> 8 & m) * wa + (b >> 8 & m) * wb + (c >> 8 & m) * wc + (e >> 8 & m) * we) & 0xFF00FF00u;
+    return rb | ga;
+}
+
 static void decode_texture(void *ctx, uint32_t *out) {
     const DrawState *d = ctx;
     for (uint32_t y = 0; y < d->th; y++)
@@ -351,11 +387,12 @@ static uint32_t read_frame(const DrawState *d, int32_t x, int32_t y) {
     return v;
 }
 
-/* One pixel through the pipeline: texture, alpha test, depth test, blending, write. */
+/* One pixel through the pipeline: texture (tu, tv in 1/16 texels), alpha test, depth test,
+   blending, write. */
 static inline void pixel(const DrawState *d, int32_t x, int32_t y, uint32_t z, int r, int gg, int b, int a,
                   int32_t tu, int32_t tv) {
     if (d->tme) {
-        uint32_t t = texel(d, tu, tv);
+        uint32_t t = sample(d, tu, tv);
         int tr = t & 0xFF, tg = (t >> 8) & 0xFF, tb = (t >> 16) & 0xFF, ta = t >> 24;
         switch (d->tfx) {
         case 0:                                     /* MODULATE */
@@ -489,9 +526,36 @@ static void tex_coords(const DrawState *d, const Vertex *v, float *u, float *vv,
     }
 }
 
+/* OUTBREAK_TRACE_GS=from-to (vblanks): a line on stderr for each primitive drawn then. */
+static void trace_prim(const DrawState *d, const char *kind, const Vertex *a, const Vertex *b) {
+    extern uint32_t pc_vblank_count;
+    static uint32_t from = 1, to;
+    static int init;
+    if (!init) {
+        const char *e = getenv("OUTBREAK_TRACE_GS");
+        init = 1;
+        if (e && sscanf(e, "%u-%u", &from, &to) != 2) from = 1, to = 0;
+    }
+    if (pc_vblank_count < from || pc_vblank_count > to) return;
+    int32_t ox = (int32_t)bits(d->c->xyoffset, 0, 16), oy = (int32_t)bits(d->c->xyoffset, 32, 16);
+    float u0, t0, q0, u1, t1, q1;
+    tex_coords(d, a, &u0, &t0, &q0);
+    tex_coords(d, b, &u1, &t1, &q1);
+    fprintf(stderr, "gs %u %s (%.1f,%.1f)-(%.1f,%.1f) z %x rgba %02x%02x%02x%02x frame %x/%u psm %u mask %x", pc_vblank_count, kind,
+            (a->x - ox) / 16.0, (a->y - oy) / 16.0, (b->x - ox) / 16.0, (b->y - oy) / 16.0, b->z, b->r, b->g, b->b, b->a,
+            d->fbp, d->fbw, d->fpsm, d->fbmsk);
+    if (d->abe) fprintf(stderr, " alpha %llx", (unsigned long long)d->c->alpha);
+    if (d->tme)
+        fprintf(stderr, " tex %x/%u psm %u %ux%u clut %x+%u psm %u fn %d tcc %d uv (%.1f,%.1f)-(%.1f,%.1f) tex1 %llx clamp %llx", d->tbp, d->tbw,
+                d->tpsm, d->tw, d->th, d->cbp, d->csa, d->cpsm, d->tfx, d->tcc, u0 / q1, t0 / q1, u1 / q1, t1 / q1,
+                (unsigned long long)d->c->tex1, (unsigned long long)d->c->clamp);
+    fprintf(stderr, " test %llx\n", (unsigned long long)d->c->test);
+}
+
 static void draw_sprite(const Vertex *v0, const Vertex *v1) {
     DrawState d;
     setup(&d);
+    trace_prim(&d, "sprite", v0, v1);
     if (!frame_ok(&d)) return;
     int32_t ofx, ofy, sx0, sy0, sx1, sy1;
     area(&d, &ofx, &ofy, &sx0, &sy0, &sx1, &sy1);
@@ -534,13 +598,14 @@ static void draw_sprite(const Vertex *v0, const Vertex *v1) {
     for (int32_t y = y0; y < y1; y++, fvv += fdv) {
         int32_t fuu = fub;
         for (int32_t x = x0; x < x1; x++, fuu += fdu)
-            pixel(&d, x, y, v1->z, c->r, c->g, c->b, c->a, fuu >> 16, fvv >> 16);
+            pixel(&d, x, y, v1->z, c->r, c->g, c->b, c->a, fuu >> 12, fvv >> 12);
     }
 }
 
 static void draw_triangle(const Vertex *a, const Vertex *b, const Vertex *c) {
     DrawState d;
     setup(&d);
+    trace_prim(&d, "triangle", a, c);
     if (!frame_ok(&d)) return;
     int32_t ofx, ofy, sx0, sy0, sx1, sy1;
     area(&d, &ofx, &ofy, &sx0, &sy0, &sx1, &sy1);
@@ -585,13 +650,15 @@ static void draw_triangle(const Vertex *a, const Vertex *b, const Vertex *c) {
                 float q = w0 * tq[0] + w1 * tq[1] + w2 * tq[2];
                 if (q != 0.0f) { uu /= q; vv /= q; }
             }
-            pixel(&d, x, y, (uint32_t)z, r, gg, bb, aa, (int32_t)floorf(uu), (int32_t)floorf(vv));
+            pixel(&d, x, y, (uint32_t)z, r, gg, bb, aa, (int32_t)floorf(uu * 16.0f),
+                  (int32_t)floorf(vv * 16.0f));
         }
 }
 
 static void draw_line(const Vertex *a, const Vertex *b) {
     DrawState d;
     setup(&d);
+    trace_prim(&d, "line", a, b);
     if (!frame_ok(&d)) return;
     int32_t ofx, ofy, sx0, sy0, sx1, sy1;
     area(&d, &ofx, &ofy, &sx0, &sy0, &sx1, &sy1);

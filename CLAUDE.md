@@ -163,6 +163,14 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   (`addiu s1,v1,0x138` / `addiu s6,v1,0x13C`): take them into local pointers before the inner
   loop (`s8 *ty = &w.sets[i].type;`), and the row of a second array first (gametask.c
   func_005BDEA0).
+- Sizes and positions stored as pairs of shorts can equal a symbol's address (a 24x16 sprite is
+  0x00180010, scePad2Init). gen_data's `two_shorts` rule keeps small ones as numbers; what it
+  isn't sure of is listed at the end of `build/linux32/gen/gen_report.txt`. netwk, demo and the
+  other net overlays haven't been reviewed ("pairs" in `config/f1.json`): do so before working on
+  multiplayer. A sprite with a wild corner or a label missing from a screen is this.
+- What draws something on screen: `OUTBREAK_TRACE_GS=8960-8961` logs every primitive of those
+  vblanks (position, colour, texture, blending) to stderr. The map opens with TRIANGLE@8500, two
+  minutes into a run.
 - A PC crash reading game tables: check the words gen_data relocated. Tables of `u16` pairs can
   look like pointers (0x0071xxxx); add them to `number` in `config/f1.json`.
 
@@ -216,6 +224,12 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - Later-declared locals get lower `s` registers. A struct copy (`*(Vec3 *)a = *(Vec3 *)b`) loads
   all three before storing; `--o->x == 0` avoids a reload.
 - `x == A || x == A + 1` compiles to a range test (`addiu`, `sltiu`).
+- `if ((p = f()) != NULL)` gives `beqz v0; daddu s0,v0`; an assignment and then a test gives
+  `beqz s0`. `if (x)` tests a `u8` parameter or `s8` local as it is, `if (x != 0)` masks or
+  extends it first. `k > frame` / `frame < k` decide whether the compare goes into `$at`.
+- `goto end;` avoids the instructions a `return` in the middle leaves behind; a `case 5: if (c)
+  { id = a; break; }` falling into `case 0:` can match.
+- `Vec3` locals written by component don't get their address CSE'd, `f32[]` ones do.
 
 ## Where things are
 

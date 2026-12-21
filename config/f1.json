@@ -17,13 +17,17 @@
     "single",
     "netaq"
   ],
+  "pairs": ["main", "submain", "game", "single"],
   "pointer": [
+    "0x002102B0", "0x002102F8", "0x00210340", "0x00218F80",
+    ["0x00215F50", "0x00215FD0"], ["0x00558264", "0x005583AC"],
     [
       "0x006FD570",
       "0x006FD620"
     ]
   ],
   "number": [
+    "0x006DA004", "0x006E72C4",
     "0x00218E90",
     "0x00218E94",
     [
@@ -97,7 +101,8 @@
     "func_003405D0",
     "func_00340410"
   ],
-  "_pointer": "words (or [start, end) tables) that are pointers, possibly into the middle of an object: 0x6FD570 (game) is the enemy room lists by scenario",
+  "_pointer": "words (or [start, end) tables) that are pointers, possibly into the middle of an object: 0x6FD570 (game) is the enemy room lists by scenario; the others look like pairs of shorts (tools/gen_data.py, two_shorts) but aren't",
+  "_pairs": "targets reviewed for words that look like a pair of small shorts: such words pointing into the target itself are numbers too, not only those pointing into the main executable (the rest are listed at the end of gen_report.txt)",
   "_number": "words (or [start, end) ranges) that look like addresses but aren't: 0x218E80 and 0x559540 (demo) are tables of offsets into demo_com.tex and select.tex; 0x6F1990-0x6F3000 (game) the motion tables (u16 ids whose pairs look like 0x0071xxxx)",
   "sdata": {
     "demo": [
