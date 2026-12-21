@@ -179,6 +179,9 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   isn't sure of is listed at the end of `build/linux32/gen/gen_report.txt`. netwk, demo and the
   other net overlays haven't been reviewed ("pairs" in `config/f1.json`): do so before working on
   multiplayer. A sprite with a wild corner or a label missing from a screen is this.
+- Unsolved: `p->pos[0] += v[0]; p->pos[1] += v[1]; p->pos[2] += v[2];` with v on the stack, where
+  the original loads v first for y and z only (shots.c func_00553170, blasts.c func_005489B0).
+  A dozen spellings tried; the result is the same number: NON_MATCHING.
 - What draws something on screen: `OUTBREAK_TRACE_GS=8960-8961` logs every primitive of those
   vblanks (position, colour, texture, blending) to stderr. The map opens with TRIANGLE@8500, two
   minutes into a run.
