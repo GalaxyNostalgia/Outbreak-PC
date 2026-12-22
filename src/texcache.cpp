@@ -1,15 +1,13 @@
 // Decoded-texture cache (see texcache.h).
 //
-// Textures rewritten about as often as they're drawn (movie frames, render targets) aren't worth
-// decoding: an entry is only decoded once it has been used kPromote times with its pages
-// unchanged; until then the caller samples GS memory directly.
-//
-// A texture is looked up by everything its texels depend on. Each entry remembers the GS memory
-// pages it was decoded from (texture and CLUT) with their write counts at that time; it is reused
-// while those counts are unchanged, so textures the game uploads once (fonts, menus, room
-// textures) are decoded once instead of per drawn pixel, and render targets used as textures stay
-// correct. Least-recently-used entries go first when the cache passes its memory budget.
+// Two steps. A "view" is a place in GS memory read as a texture (TexKey), with the write counts of
+// its pages when it was last looked at: while they stand, its texels do too. When they don't, the
+// blocks it covers and its CLUT are hashed, and an "image" with that content is looked up, or
+// decoded. Least recently used images go first when the cache passes its memory budget.
 #include "texcache.h"
+#include "gs_draw.h"
+
+#include <emmintrin.h>
 
 #include <cstring>
 #include <list>
@@ -20,124 +18,205 @@ uint32_t g_tc_page_gen[512];
 
 namespace {
 
-constexpr size_t kBudgetTexels = 16u << 20;    // 64 MiB of RGBA
+constexpr size_t kBudgetTexels = 32u << 20;     // 128 MiB of RGBA
 constexpr uint32_t kMaxSide = 1024;
-constexpr uint32_t kPromote = 4;
 
-struct KeyHash {
+struct ViewHash {
     size_t operator()(const TexKey &k) const {
-        uint64_t h = 1469598103934665603ull;
-        auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
-        mix(k.tbp); mix(k.tbw); mix(k.psm); mix(k.tw); mix(k.th);
-        mix(k.cbp); mix(k.cpsm); mix(k.csa); mix(k.texa);
-        return static_cast<size_t>(h ^ (h >> 32));
+        uint32_t h = k.tbp;
+        auto mix = [&h](uint32_t v) { h = (h ^ v) * 0x9E3779B1u; h ^= h >> 15; };
+        mix(k.tbw); mix(k.psm); mix(k.tw); mix(k.th); mix(k.cbp); mix(k.cpsm); mix(k.csa);
+        mix(static_cast<uint32_t>(k.texa)); mix(static_cast<uint32_t>(k.texa >> 32));
+        return h;
     }
 };
-struct KeyEq {
+struct ViewEq {
     bool operator()(const TexKey &a, const TexKey &b) const {
         return a.tbp == b.tbp && a.tbw == b.tbw && a.psm == b.psm && a.tw == b.tw && a.th == b.th &&
                a.cbp == b.cbp && a.cpsm == b.cpsm && a.csa == b.csa && a.texa == b.texa;
     }
 };
 
-struct Entry {
-    bool decoded = false;                   // texels hold the texture as of gens
-    uint32_t uses = 0;                      // lookups since the pages last changed
+struct ImageKey {
+    uint64_t lo, hi;                            // hash of the content
+    uint32_t psm, tw, th;
+    bool operator==(const ImageKey &o) const { return lo == o.lo && hi == o.hi && psm == o.psm && tw == o.tw && th == o.th; }
+};
+struct ImageHash {
+    size_t operator()(const ImageKey &k) const { return static_cast<size_t>(k.lo ^ k.lo >> 32); }
+};
+struct Image {
     std::vector<uint32_t> texels;
-    std::vector<uint16_t> pages;
-    std::vector<uint32_t> gens;             // g_tc_page_gen[pages[i]] when decoded
-    std::list<TexKey>::iterator lru;
+    std::list<ImageKey>::iterator lru;
 };
 
-std::unordered_map<TexKey, Entry, KeyHash, KeyEq> g_cache;
-std::list<TexKey> g_lru;                    // front: most recently used
+struct View {
+    std::vector<uint16_t> pages, blocks;
+    std::vector<uint32_t> gens;                 // g_tc_page_gen[pages[i]] when last looked at
+    ImageKey image;
+    const uint32_t *texels = nullptr;           // the image's, null when it's gone
+};
+
+std::unordered_map<TexKey, View, ViewHash, ViewEq> g_views;
+std::unordered_map<ImageKey, Image, ImageHash> g_images;
+std::list<ImageKey> g_lru;                      // front: most recently used
 size_t g_texels;
 
 bool is_indexed(uint32_t psm) {
     switch (psm) {
-    case 0x13: case 0x14: case 0x1B: case 0x24: case 0x2C: return true;
+    case PSMT8: case PSMT4: case PSMT8H: case PSMT4HL: case PSMT4HH: return true;
     }
     return false;
 }
 
-// The pages a texture's texels can come from (a superset when it starts mid-page).
-void texture_pages(const TexKey &k, std::vector<uint16_t> &out) {
-    uint32_t pw = 64, ph = 32, row = k.tbw ? k.tbw : 1;
-    switch (k.psm) {
-    case 0x02: case 0x0A: case 0x32: case 0x3A: ph = 64; break;                 // 16-bit
-    case 0x13: pw = 128; ph = 64; row = k.tbw / 2 ? k.tbw / 2 : 1; break;        // 8-bit
-    case 0x14: pw = 128; ph = 128; row = k.tbw / 2 ? k.tbw / 2 : 1; break;       // 4-bit
-    }
-    uint32_t first = k.tbp / 32, nx = (k.tw + pw - 1) / pw + (k.tbp % 32 ? 1 : 0);
-    uint32_t ny = (k.th + ph - 1) / ph;
-    for (uint32_t y = 0; y < ny; y++)
-        for (uint32_t x = 0; x < nx; x++) out.push_back(static_cast<uint16_t>((first + y * row + x) & 511));
-    if (is_indexed(k.psm)) {
-        out.push_back(static_cast<uint16_t>((k.cbp / 32) & 511));
-        out.push_back(static_cast<uint16_t>((k.cbp / 32 + 1) & 511));
-    }
+// The blocks (256 bytes) a texture's texels are in, and their pages.
+void find_blocks(const TexKey &k, View &v) {
+    static const uint32_t bw[GS_LAYOUTS] = {8, 16, 16, 16, 32}, bh[GS_LAYOUTS] = {8, 8, 8, 16, 16};
+    static const uint32_t per_block[GS_LAYOUTS] = {64, 128, 128, 256, 512};
+    const int lay = gs_layout(k.psm);
+    bool seen[512] = {};
+    for (uint32_t y = 0; y < k.th; y += bh[lay])
+        for (uint32_t x = 0; x < k.tw; x += bw[lay]) {
+            int cls;
+            uint32_t row = gs_row(lay, k.tbp, k.tbw, y, &cls);
+            uint32_t b = ((row + gs_xtab[lay][cls][x]) / per_block[lay]) & 0x3FFF;
+            v.blocks.push_back(static_cast<uint16_t>(b));
+            seen[b >> 5] = true;
+        }
+    if (is_indexed(k.psm)) seen[(k.cbp >> 5) & 511] = seen[((k.cbp + 4) >> 5) & 511] = true;
+    for (uint32_t i = 0; i < 512; i++)
+        if (seen[i]) v.pages.push_back(static_cast<uint16_t>(i));
+    v.gens.resize(v.pages.size());
 }
 
-bool still_valid(const Entry &e) {
-    for (size_t i = 0; i < e.pages.size(); i++)
-        if (g_tc_page_gen[e.pages[i]] != e.gens[i]) return false;
-    return true;
-}
+struct Hasher {
+    __m128i a = _mm_set_epi32(0x1F83D9AB, 0x5BE0CD19, 0x6A09E667, static_cast<int>(0xBB67AE85));
+    __m128i b = _mm_set_epi32(0x3C6EF372, static_cast<int>(0xA54FF53A), 0x510E527F, static_cast<int>(0x9B05688C));
+    __m128i key = _mm_set_epi32(0x165667B1, static_cast<int>(0x9E3779B1), static_cast<int>(0xC2B2AE3D), 0x27D4EB2F);
 
-void evict_until(size_t room) {
-    while ((g_texels + room > kBudgetTexels || g_cache.size() > 4096) && !g_lru.empty()) {
-        auto it = g_cache.find(g_lru.back());
-        if (it->second.texels.empty() && g_lru.size() == 1) break;
+    void add(const void *data, size_t bytes) {  // a multiple of 32
+        const __m128i *p = static_cast<const __m128i *>(data);
+        const __m128i step = _mm_set_epi32(0x61C88647, 0x7F4A7C15, static_cast<int>(0x85EBCA77), 0x2545F491);
+        for (size_t i = 0; i < bytes / 16; i += 2) {
+            __m128i x = _mm_loadu_si128(p + i), y = _mm_loadu_si128(p + i + 1);
+            __m128i kx = _mm_xor_si128(x, key), ky = _mm_xor_si128(y, _mm_shuffle_epi32(key, 0x4E));
+            a = _mm_add_epi64(a, _mm_add_epi64(_mm_mul_epu32(kx, _mm_shuffle_epi32(kx, 0xB1)), _mm_shuffle_epi32(y, 0x4E)));
+            b = _mm_add_epi64(b, _mm_add_epi64(_mm_mul_epu32(ky, _mm_shuffle_epi32(ky, 0xB1)), _mm_shuffle_epi32(x, 0x4E)));
+            key = _mm_add_epi32(key, step);
+        }
+        __m128i t = _mm_xor_si128(a, _mm_srli_epi64(b, 29));
+        a = _mm_xor_si128(b, _mm_slli_epi64(a, 7));
+        b = t;
+    }
+    void finish(uint64_t &lo, uint64_t &hi) const {
+        alignas(16) uint64_t v[4];
+        _mm_store_si128(reinterpret_cast<__m128i *>(v), a);
+        _mm_store_si128(reinterpret_cast<__m128i *>(v + 2), b);
+        auto mix = [](uint64_t h) { h ^= h >> 33; h *= 0xFF51AFD7ED558CCDull; h ^= h >> 33; return h; };
+        lo = mix(v[0] ^ mix(v[3]));
+        hi = mix(v[1] + mix(v[2]) + 1);
+    }
+};
+
+void make_room(size_t texels) {
+    if (g_texels + texels <= kBudgetTexels) return;
+    gsr_flush();                                // queued primitives may still sample what goes
+    while (g_texels + texels > kBudgetTexels && !g_lru.empty()) {
+        auto it = g_images.find(g_lru.back());
         g_texels -= it->second.texels.size();
-        g_cache.erase(it);
+        g_images.erase(it);
         g_lru.pop_back();
+    }
+    for (auto &v : g_views) v.second.texels = nullptr;
+}
+
+void decode(const TexKey &k, const uint32_t *clut, TexelFn texel, void *ctx, uint32_t *out) {
+    const int lay = gs_layout(k.psm);
+    for (uint32_t y = 0; y < k.th; y++) {
+        int cls;
+        const uint32_t row = gs_row(lay, k.tbp, k.tbw, y, &cls), *xt = gs_xtab[lay][cls];
+        switch (k.psm) {
+        case PSMT8:
+            for (uint32_t x = 0; x < k.tw; x++) *out++ = clut[gs_mem.b[(row + xt[x]) & (GS_MEM_BYTES - 1)]];
+            break;
+        case PSMT4:
+            for (uint32_t x = 0; x < k.tw; x++) {
+                uint32_t a = (row + xt[x]) & (GS_MEM_BYTES * 2 - 1);
+                *out++ = clut[(gs_mem.b[a >> 1] >> ((a & 1) * 4)) & 15];
+            }
+            break;
+        case PSMT8H: case PSMT4HL: case PSMT4HH: {
+            const int shift = k.psm == PSMT4HH ? 28 : 24;
+            const uint32_t mask = k.psm == PSMT4HL ? 15 : 255;
+            for (uint32_t x = 0; x < k.tw; x++)
+                *out++ = clut[(gs_mem.w[(row + xt[x]) & (GS_MEM_BYTES / 4 - 1)] >> shift) & mask];
+            break;
+        }
+        case PSMCT32: case PSMZ32:
+            for (uint32_t x = 0; x < k.tw; x++) *out++ = gs_mem.w[(row + xt[x]) & (GS_MEM_BYTES / 4 - 1)];
+            break;
+        default:
+            for (uint32_t x = 0; x < k.tw; x++) *out++ = texel(ctx, x, y);
+            break;
+        }
     }
 }
 
 }  // namespace
 
-static void snapshot(Entry &e) {
-    for (size_t i = 0; i < e.pages.size(); i++) e.gens[i] = g_tc_page_gen[e.pages[i]];
-}
-
-extern "C" const uint32_t *tc_get(const TexKey *key, TexDecodeFn decode, void *ctx) {
+extern "C" const uint32_t *tc_get(const TexKey *key, TexClutFn clut, TexelFn texel, void *ctx) {
     if (key->tw > kMaxSide || key->th > kMaxSide) return nullptr;
-    auto it = g_cache.find(*key);
-    if (it == g_cache.end()) {
-        g_lru.push_front(*key);
-        Entry &e = g_cache[*key];
-        e.lru = g_lru.begin();
-        texture_pages(*key, e.pages);
-        e.gens.resize(e.pages.size());
-        snapshot(e);
-        e.uses = 1;
-        return nullptr;
-    }
-    Entry &e = it->second;
-    g_lru.splice(g_lru.begin(), g_lru, e.lru);
-    if (!still_valid(e)) {                  // rewritten: start counting again
-        snapshot(e);
-        e.uses = 1;
-        if (e.decoded) {
-            g_texels -= e.texels.size();
-            std::vector<uint32_t>().swap(e.texels);
-            e.decoded = false;
+    if (g_views.size() > 8192) g_views.clear();
+    auto ins = g_views.try_emplace(*key);
+    View &v = ins.first->second;
+    bool same = !ins.second && v.texels;
+    if (ins.second) find_blocks(*key, v);
+    for (size_t i = 0; i < v.pages.size(); i++) {
+        uint32_t gen = g_tc_page_gen[v.pages[i]];
+        if (gen != v.gens[i]) {
+            same = false;
+            v.gens[i] = gen;
         }
-        return nullptr;
+        if (gsr_pending(v.pages[i])) gsr_flush();       // it's being drawn into
     }
-    if (e.decoded) return e.texels.data();
-    if (++e.uses < kPromote) return nullptr;
-    size_t n = static_cast<size_t>(key->tw) * key->th;
-    evict_until(n);                         // (never this entry: it was just moved to the front)
-    e.texels.resize(n);
-    decode(ctx, e.texels.data());
-    e.decoded = true;
-    g_texels += n;
-    return e.texels.data();
+    if (same) return v.texels;
+
+    Hasher h;
+    for (uint16_t b : v.blocks) h.add(gs_mem.b + b * 256u, 256);
+    alignas(16) uint32_t colours[256 + 8] = {};
+    if (is_indexed(key->psm)) {
+        uint32_t n = clut(ctx, colours);
+        h.add(colours, n * 4);
+    } else {
+        std::memcpy(colours + 256, &key->texa, 8);
+        h.add(colours + 256, 32);
+    }
+    ImageKey k = {};
+    h.finish(k.lo, k.hi);
+    k.psm = key->psm;
+    k.tw = key->tw;
+    k.th = key->th;
+    auto it = g_images.find(k);
+    if (it == g_images.end()) {
+        const size_t n = static_cast<size_t>(key->tw) * key->th;
+        make_room(n);
+        it = g_images.try_emplace(k).first;
+        it->second.texels.resize(n);
+        g_texels += n;
+        g_lru.push_front(k);
+        it->second.lru = g_lru.begin();
+        decode(*key, colours, texel, ctx, it->second.texels.data());
+    } else {
+        g_lru.splice(g_lru.begin(), g_lru, it->second.lru);
+    }
+    v.image = k;
+    v.texels = it->second.texels.data();
+    return v.texels;
 }
 
 extern "C" void tc_reset(void) {
-    g_cache.clear();
+    g_views.clear();
+    g_images.clear();
     g_lru.clear();
     g_texels = 0;
     std::memset(g_tc_page_gen, 0, sizeof g_tc_page_gen);

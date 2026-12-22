@@ -10,7 +10,7 @@
 cmake_minimum_required(VERSION 3.19)
 project(outbreak_pc C CXX ASM)
 # The game code is C (it must stay compilable to the original by the PS2 compiler); the platform
-# layer is C, with C++ where it pays off (texcache.cpp so far). No exceptions or RTTI: the C++ is
+# layer is C, with C++ where it pays off (texcache.cpp, gsraster.cpp, vu1.cpp). No exceptions or RTTI: the C++ is
 # used for containers and types, and the Windows build links its runtime statically.
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,11 +45,15 @@ else()
 endif()
 
 set(PLATFORM_SOURCES src/iso9660.c src/sce_io.c src/libc_extra.c src/log.c src/gs.c src/display.c src/sce_graph.c src/cri_adx.c src/sce_cdvd.c src/overlay.c src/tsnddrv.c
-    src/ps2ram.c src/hw.c src/kernel.c src/sce_sif.c src/sound.c src/asm.c src/dma.c src/pad.c src/mc2.c src/usbkb.c src/dnas.c src/sofdec.c src/texcache.cpp)
+    src/ps2ram.c src/hw.c src/kernel.c src/sce_sif.c src/sound.c src/asm.c src/dma.c src/vif1.c src/pad.c src/mc2.c src/usbkb.c src/dnas.c src/sofdec.c src/texcache.cpp src/gsraster.cpp src/vu1.cpp)
 add_library(platform STATIC ${PLATFORM_SOURCES})
 target_include_directories(platform PUBLIC src PRIVATE ${OUTBREAK_DECOMP_DIR}/include)
 target_compile_options(platform PRIVATE -Wall -Wextra -Wno-unused-parameter -fno-strict-aliasing
                        $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
+# the rasterizer: SSE4.1 (every PC since about 2008), and optimized in every build type; Windows gives
+# its threads a stack that is only 4-byte aligned
+set_source_files_properties(src/gsraster.cpp PROPERTIES COMPILE_OPTIONS "-O3;-msse4.1;-mfpmath=sse;-mstackrealign")
+set_source_files_properties(src/texcache.cpp src/vu1.cpp PROPERTIES COMPILE_OPTIONS "-O2;-msse2;-mfpmath=sse;-mstackrealign")
 target_compile_definitions(platform PRIVATE _FILE_OFFSET_BITS=64 PLATFORM_PC)
 
 # SDL2 for the window (optional: without it the program runs headless and can dump frames)

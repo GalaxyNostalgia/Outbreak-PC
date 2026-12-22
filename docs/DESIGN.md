@@ -64,8 +64,9 @@ what to decompile next.
 | disc image | `iso9660.c` (ISO 9660, files over 4 GB offsets) | done |
 | CD/DVD streaming, CRI file system | disc image reads | to do |
 | graphics: libgraph double buffering, image uploads, display | `sce_graph.c` + `gs.c` (GS video memory with the real pixel layout, GIF packets, sprites) + `display.c` (SDL2 window, 59.94 Hz) | boot screen works |
-| DMA controller, VIF1, GIF paths | `dma.c`: a send runs the whole DMA chain at once (tags, VIF1 DIRECT, GIF packets into the GS model) and then raises the channel's DMA-end interrupt | 2D packets work; VU1 microprograms skipped |
-| graphics: textured/3D drawing, VU1 | GS model first, native renderers later | to do |
+| DMA controller, VIF1, GIF paths | `dma.c`: a send runs the whole DMA chain at once (tags, VIF1, GIF packets into the GS model) and then raises the channel's DMA-end interrupt | works; VU1 microprograms skipped |
+| VU1 programs | `vif1.c` unpacks the packets, `vu1.cpp` does each program's work natively, chosen by the upload's hash | 6 of 27 (what the first room uses): rooms lit or not, characters, shadows |
+| rasterizer | `gsraster.cpp`: SSE4.1, four pixels at a time, shared between the processors; a GPU renderer later | works; no mipmaps, no antialiased edges, no dithering |
 | IOP: reboot, modules, SIF RPC, HDD | `sce_sif.c`: reboot and module loads succeed, the HDD drivers report "no device" | done for boot |
 | EE kernel: interrupt/DMA handlers, semaphores | `kernel.c`: handlers are called where the hardware would raise them (v-blank in `sceGsSyncV`, DMA end after a send) | threads to do |
 | hardware registers (timers, GS privileged registers) | `hw.c` (`HW_REG32`/`HW_REG64` in the decomp) | timers, display registers |
@@ -102,7 +103,7 @@ The platform layer is C, with C++17 (no exceptions or RTTI, C interfaces) where 
   (swizzled addressing, CLUT lookup, 16-bit expansion); textures used repeatedly are now decoded once
   and reused until their GS memory pages are written (every GS write bumps its 8 KiB page's count).
   Textures rewritten about as often as they're drawn (movie frames) aren't decoded at all. Output is
-  identical (`OUTBREAK_NO_TEXCACHE=1` turns it off for comparison); the native renderer will upload
+  identical (`OUTBREAK_NO_FASTGS=1` draws with the plain path for comparison); the native renderer will upload
   from the same cache.
 - next: the native 3D renderer (VU1 packets to the GPU) and the Obsrv network layer.
 

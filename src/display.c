@@ -1,6 +1,7 @@
 #include "display.h"
 #include "gs.h"
 #include "log.h"
+#include "vif1.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -109,6 +110,7 @@ void display_vsync(void) {
     g_frame++;
     if (g_stop && g_frame >= g_stop) {
         log_info("display: stopping at frame %d", g_frame);
+        vu1_report();
         exit(0);
     }
     if (!grab(&w, &h)) return;

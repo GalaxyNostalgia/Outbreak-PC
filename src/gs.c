@@ -2,13 +2,15 @@
  * pixel layouts, the drawing registers, the primitives (points, lines, triangles, sprites) with
  * texturing, CLUTs, alpha blending and the alpha/depth tests, and host->local image transfers.
  *
- * It renders what the game's 2D code draws (menus, fonts, pictures, movies) the way the PS2 would.
- * The 3D scenes, drawn by VU1 microprograms, get a native renderer later (docs/DESIGN.md).
+ * It draws everything the way the PS2 would, the 3D scenes included (vu1.cpp makes their packets).
+ * Here: memory, registers, transfers, and a plain one-pixel-at-a-time path that takes every case
+ * (OUTBREAK_NO_FASTGS=1 sends everything through it). The rasterizer in use is gsraster.cpp.
  *
  * The memory layouts (pages, blocks, columns) follow the GS User's Manual; the column orders are
  * computed rather than tabled (see addr8/addr4).
  */
 #include "gs.h"
+#include "gs_draw.h"
 #include "log.h"
 #include "texcache.h"
 
@@ -17,20 +19,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MEM_BYTES (4u * 1024 * 1024)
-static union {
-    uint8_t b[MEM_BYTES];
-    uint16_t h[MEM_BYTES / 2];
-    uint32_t w[MEM_BYTES / 4];
-} g_mem;
+#define MEM_BYTES GS_MEM_BYTES
+GsMem gs_mem;
+#define g_mem gs_mem
 
 /* ---- memory layouts ---- */
-
-enum {
-    PSMCT32 = 0x00, PSMCT24 = 0x01, PSMCT16 = 0x02, PSMCT16S = 0x0A, PSMT8 = 0x13, PSMT4 = 0x14,
-    PSMT8H = 0x1B, PSMT4HL = 0x24, PSMT4HH = 0x2C, PSMZ32 = 0x30, PSMZ24 = 0x31, PSMZ16 = 0x32,
-    PSMZ16S = 0x3A,
-};
 
 static const uint8_t block32[4][8] = {
     {0, 1, 4, 5, 16, 17, 20, 21}, {2, 3, 6, 7, 18, 19, 22, 23},
@@ -76,6 +69,48 @@ static inline uint32_t addr4(uint32_t bp, uint32_t bw, uint32_t x, uint32_t y) {
     uint32_t xx = (x & 7) ^ ((((ly >> 1) ^ col) & 1) ? 4 : 0);
     return ((block & 0x3FFF) * 512 + col * 128 + 8 * col32(xx, ly) + (ly >> 1) + 2 * ((x >> 3) & 3)) &
            (MEM_BYTES * 2 - 1);
+}
+
+/* The tables of gs_draw.h, from the functions above: addresses are row part + column part. */
+uint32_t gs_xtab[GS_LAYOUTS][2][2048];
+
+int gs_layout(uint32_t psm) {
+    switch (psm) {
+    case PSMCT16: case PSMZ16: return GS_L16;
+    case PSMCT16S: case PSMZ16S: return GS_L16S;
+    case PSMT8: return GS_L8;
+    case PSMT4: return GS_L4;
+    default: return GS_L32;
+    }
+}
+
+uint32_t gs_row(int layout, uint32_t bp, uint32_t bw, uint32_t y, int *cls) {
+    uint32_t pw = bw >> 1 ? bw >> 1 : 1;
+    *cls = 0;
+    switch (layout) {
+    case GS_L32: return (bp + (y >> 5) * bw * 32 + block32[(y >> 3) & 3][0]) * 64 + ((y >> 1) & 3) * 16 + (y & 1) * 2;
+    case GS_L16: return (bp + (y >> 6) * bw * 32 + block16[(y >> 3) & 7][0]) * 128 + ((y >> 1) & 3) * 32 + (y & 1) * 4;
+    case GS_L16S: return (bp + (y >> 6) * bw * 32 + block16s[(y >> 3) & 7][0]) * 128 + ((y >> 1) & 3) * 32 + (y & 1) * 4;
+    case GS_L8:
+        *cls = ((y >> 1) ^ (y >> 2)) & 1;
+        return (bp + (y >> 6) * pw * 32 + block32[(y >> 4) & 3][0]) * 256 + ((y >> 2) & 3) * 64 + (y & 1) * 8 + ((y >> 1) & 1);
+    default:
+        *cls = ((y >> 1) ^ (y >> 2)) & 1;
+        return (bp + (y >> 7) * pw * 32 + block16[(y >> 4) & 7][0]) * 512 + ((y >> 2) & 3) * 128 + (y & 1) * 16 + ((y >> 1) & 1);
+    }
+}
+
+static void make_tables(void) {
+    for (uint32_t x = 0; x < 2048; x++) {
+        for (uint32_t cls = 0; cls < 2; cls++) {
+            uint32_t xx = (x & 7) ^ (cls ? 4 : 0);
+            gs_xtab[GS_L32][cls][x] = ((x >> 6) * 32 + block32[0][(x >> 3) & 7]) * 64 + col32(x & 7, 0);
+            gs_xtab[GS_L16][cls][x] = ((x >> 6) * 32 + block16[0][(x >> 4) & 3]) * 128 + 2 * col32(x & 7, 0) + ((x >> 3) & 1);
+            gs_xtab[GS_L16S][cls][x] = ((x >> 6) * 32 + block16s[0][(x >> 4) & 3]) * 128 + 2 * col32(x & 7, 0) + ((x >> 3) & 1);
+            gs_xtab[GS_L8][cls][x] = ((x >> 7) * 32 + block32[0][(x >> 4) & 7]) * 256 + 4 * col32(xx, 0) + 2 * ((x >> 3) & 1);
+            gs_xtab[GS_L4][cls][x] = ((x >> 7) * 32 + block16[0][(x >> 5) & 3]) * 512 + 8 * col32(xx, 0) + 2 * ((x >> 3) & 3);
+        }
+    }
 }
 
 static uint32_t read_raw(uint32_t psm, uint32_t bp, uint32_t bw, uint32_t x, uint32_t y) {
@@ -161,14 +196,7 @@ typedef struct {
     uint64_t frame, zbuf, xyoffset, scissor, test, alpha, tex0, tex1, clamp, fba;
 } Context;
 
-typedef struct {
-    int32_t x, y;               /* 12.4, window coordinates */
-    uint32_t z;
-    uint8_t r, g, b, a;
-    float s, t, q;
-    int32_t u, v;               /* 12.4 */
-    uint8_t f;
-} Vertex;
+typedef GsVertex Vertex;
 
 static struct {
     Context ctx[2];
@@ -185,13 +213,17 @@ static struct {
     uint32_t trx_x, trx_y;
     uint8_t trx_carry[4];
     int trx_ncarry;
-    int warned_z;
 } g;
 
+static int state_dirty = 1;     /* registers or memory changed since the last setup */
+
 void gs_reset(void) {
+    gsr_flush();
     memset(&g, 0, sizeof g);
     memset(&g_mem, 0, sizeof g_mem);
     tc_reset();
+    make_tables();
+    state_dirty = 1;
     g.prmodecont = 1;
     g.colclamp = 1;
     g.q = 1.0f;
@@ -199,32 +231,13 @@ void gs_reset(void) {
 
 /* ---- drawing ---- */
 
-typedef struct {
-    Context *c;
-    uint32_t attr;              /* PRIM's attribute bits (IIP TME FGE ABE AA1 FST CTXT FIX) */
-    /* frame */
-    uint32_t fbp, fbw, fpsm, fbmsk;
-    /* depth */
-    uint32_t zbp, zpsm, zmsk;
-    int zte, ztst;
-    /* texture */
-    int tme, fst, tfx, tcc;
-    uint32_t tbp, tbw, tpsm, tw, th, cbp, cpsm, csm, csa;
-    uint32_t wms, wmt, minu, maxu, minv, maxv;
-    int linear;                 /* bilinear filtering (TEX1) */
-    const uint32_t *tex;        /* the texture decoded (texcache.h), or NULL: sample GS memory */
-    /* tests and blending */
-    int ate, atst, aref, afail, date, datm, abe;
-    uint32_t alpha;
-} DrawState;
-
 static void use_texture_cache(DrawState *d);
 
 /* Whether TEX1 asks for bilinear filtering: MMAG when the texture is drawn magnified, MMIN when
    reduced (mipmaps aren't modelled: the full-size level stands in for them). The level of detail
    is taken once per primitive, from its last vertex. */
 static int filter_linear(const DrawState *d) {
-    uint64_t t = d->c->tex1;
+    uint64_t t = d->tex1;
     int mag = (int)bits(t, 5, 1), min = (int)bits(t, 6, 3);
     int minl = min == 1 || min >= 4;
     if (mag == minl) return mag;
@@ -237,8 +250,7 @@ static int filter_linear(const DrawState *d) {
 static void setup(DrawState *d) {
     uint64_t p = bits(g.prmodecont, 0, 1) ? g.prim : g.prmode;
     d->attr = (uint32_t)bits(p, 3, 8);
-    d->c = &g.ctx[bits(p, 9, 1)];
-    Context *c = d->c;
+    Context *c = &g.ctx[bits(p, 9, 1)];
     d->fbp = (uint32_t)bits(c->frame, 0, 9) * 32;
     d->fbw = (uint32_t)bits(c->frame, 16, 6);
     d->fpsm = (uint32_t)bits(c->frame, 24, 6);
@@ -276,8 +288,42 @@ static void setup(DrawState *d) {
     d->date = (int)bits(c->test, 14, 1);
     d->datm = (int)bits(c->test, 15, 1);
     d->alpha = (uint32_t)c->alpha;
-    d->linear = d->tme && filter_linear(d);
+    d->fix = (int)bits(c->alpha, 32, 8);
+    d->clamp = (int)bits(g.colclamp, 0, 1);
+    d->pabe = (int)bits(g.pabe, 0, 1);
+    d->fba = (int)bits(c->fba, 0, 1);
+    d->fge = (int)bits(p, 5, 1);
+    d->fogcol = (uint32_t)bits(g.fogcol, 0, 24);
+    d->tex1 = c->tex1;
+    d->ofx = (int32_t)bits(c->xyoffset, 0, 16);
+    d->ofy = (int32_t)bits(c->xyoffset, 32, 16);
+    d->sx0 = (int32_t)bits(c->scissor, 0, 11);
+    d->sx1 = (int32_t)bits(c->scissor, 16, 11);
+    d->sy0 = (int32_t)bits(c->scissor, 32, 11);
+    d->sy1 = (int32_t)bits(c->scissor, 48, 11);
+    d->linear = 0;
     use_texture_cache(d);
+}
+
+/* The drawing state for the next primitive: made again only after something changed. */
+static const DrawState *current_state(void) {
+    static DrawState d;
+    static int slow = -1;
+    if (slow < 0) slow = getenv("OUTBREAK_NO_FASTGS") != NULL;
+    int changed = state_dirty;
+    if (state_dirty) {
+        setup(&d);
+        d.fast = !slow && gsr_supports(&d);
+        state_dirty = 0;
+    }
+    int linear = d.tme && filter_linear(&d);
+    if (linear != d.linear) {
+        d.linear = linear;
+        changed = 1;
+    }
+    if (changed && d.fast) gsr_state(&d);
+    if (!d.fast) gsr_flush();
+    return &d;
 }
 
 static uint32_t wrap(uint32_t mode, int32_t c, uint32_t size, uint32_t min, uint32_t max) {
@@ -355,22 +401,23 @@ static inline uint32_t sample(const DrawState *d, int32_t u, int32_t v) {
     return rb | ga;
 }
 
-static void decode_texture(void *ctx, uint32_t *out) {
+static uint32_t clut_colours(void *ctx, uint32_t *out) {
     const DrawState *d = ctx;
-    for (uint32_t y = 0; y < d->th; y++)
-        for (uint32_t x = 0; x < d->tw; x++) *out++ = texel_at(d, x, y);
+    uint32_t n = bits_per_pixel(d->tpsm) == 4 ? 16 : 256;
+    for (uint32_t i = 0; i < n; i++) out[i] = clut_lookup(d, i);
+    return n;
 }
+
+static uint32_t cache_texel(void *ctx, uint32_t x, uint32_t y) { return texel_at(ctx, x, y); }
 
 /* The primitive's texture from the cache (when it can be cached). */
 static void use_texture_cache(DrawState *d) {
-    static int off = -1;
-    if (off < 0) off = getenv("OUTBREAK_NO_TEXCACHE") != NULL;
     d->tex = NULL;
-    if (!d->tme || d->csm || off) return;
+    if (!d->tme || d->csm) return;
     TexKey k = {d->tbp, d->tbw, d->tpsm, d->tw, d->th, d->cbp, d->cpsm, d->csa, g.texa};
     if (!(d->tpsm == PSMT8 || d->tpsm == PSMT4 || d->tpsm == PSMT8H || d->tpsm == PSMT4HL || d->tpsm == PSMT4HH))
         k.cbp = k.cpsm = k.csa = 0;
-    d->tex = tc_get(&k, decode_texture, d);
+    d->tex = tc_get(&k, clut_colours, cache_texel, d);
 }
 
 static inline uint32_t clamp8(int32_t v, int clampmode) {
@@ -455,11 +502,11 @@ static inline void pixel(const DrawState *d, int32_t x, int32_t y, uint32_t z, i
     } else {
         write_z = 0;
     }
-    if (d->abe && !(bits(g.pabe, 0, 1) && a < 0x80)) {
+    if (d->abe && !(d->pabe && a < 0x80)) {
         if (!have_dst) dst = read_frame(d, x, y);
         int dr = dst & 0xFF, dg = (dst >> 8) & 0xFF, db = (dst >> 16) & 0xFF, da = dst >> 24;
         int sel_a = d->alpha & 3, sel_b = (d->alpha >> 2) & 3, sel_c = (d->alpha >> 4) & 3, sel_d = (d->alpha >> 6) & 3;
-        int fix = (int)bits(d->c->alpha, 32, 8);
+        int fix = d->fix;
         int cc = sel_c == 0 ? a : sel_c == 1 ? da : fix;
         int src[3] = {r, gg, b}, dsc[3] = {dr, dg, db}, out[3];
         for (int i = 0; i < 3; i++) {
@@ -468,12 +515,12 @@ static inline void pixel(const DrawState *d, int32_t x, int32_t y, uint32_t z, i
             int vd = sel_d == 0 ? src[i] : sel_d == 1 ? dsc[i] : 0;
             out[i] = (((va - vb) * cc) >> 7) + vd;
         }
-        int cm = (int)bits(g.colclamp, 0, 1);
+        int cm = d->clamp;
         r = (int)clamp8(out[0], cm);
         gg = (int)clamp8(out[1], cm);
         b = (int)clamp8(out[2], cm);
     }
-    if (bits(d->c->fba, 0, 1)) a |= 0x80;
+    if (d->fba) a |= 0x80;
     if (write_rgb || write_a) {
         uint32_t c = (uint32_t)r | (uint32_t)gg << 8 | (uint32_t)b << 16 | (uint32_t)a << 24;
         uint32_t keep = d->fbmsk;
@@ -506,12 +553,8 @@ static int frame_ok(const DrawState *d) {
 
 /* Scissor and offset: the drawing area in window pixels, inclusive. */
 static void area(const DrawState *d, int32_t *ofx, int32_t *ofy, int32_t *sx0, int32_t *sy0, int32_t *sx1, int32_t *sy1) {
-    *ofx = (int32_t)bits(d->c->xyoffset, 0, 16);
-    *ofy = (int32_t)bits(d->c->xyoffset, 32, 16);
-    *sx0 = (int32_t)bits(d->c->scissor, 0, 11);
-    *sx1 = (int32_t)bits(d->c->scissor, 16, 11);
-    *sy0 = (int32_t)bits(d->c->scissor, 32, 11);
-    *sy1 = (int32_t)bits(d->c->scissor, 48, 11);
+    *ofx = d->ofx; *ofy = d->ofy;
+    *sx0 = d->sx0; *sx1 = d->sx1; *sy0 = d->sy0; *sy1 = d->sy1;
 }
 
 static void tex_coords(const DrawState *d, const Vertex *v, float *u, float *vv, float *q) {
@@ -537,25 +580,29 @@ static void trace_prim(const DrawState *d, const char *kind, const Vertex *a, co
         if (e && sscanf(e, "%u-%u", &from, &to) != 2) from = 1, to = 0;
     }
     if (pc_vblank_count < from || pc_vblank_count > to) return;
-    int32_t ox = (int32_t)bits(d->c->xyoffset, 0, 16), oy = (int32_t)bits(d->c->xyoffset, 32, 16);
+    const Context *c = &g.ctx[bits(bits(g.prmodecont, 0, 1) ? g.prim : g.prmode, 9, 1)];
+    int32_t ox = d->ofx, oy = d->ofy;
     float u0, t0, q0, u1, t1, q1;
     tex_coords(d, a, &u0, &t0, &q0);
     tex_coords(d, b, &u1, &t1, &q1);
     fprintf(stderr, "gs %u %s (%.1f,%.1f)-(%.1f,%.1f) z %x rgba %02x%02x%02x%02x frame %x/%u psm %u mask %x", pc_vblank_count, kind,
             (a->x - ox) / 16.0, (a->y - oy) / 16.0, (b->x - ox) / 16.0, (b->y - oy) / 16.0, b->z, b->r, b->g, b->b, b->a,
             d->fbp, d->fbw, d->fpsm, d->fbmsk);
-    if (d->abe) fprintf(stderr, " alpha %llx", (unsigned long long)d->c->alpha);
+    if (d->abe) fprintf(stderr, " alpha %llx", (unsigned long long)c->alpha);
     if (d->tme)
         fprintf(stderr, " tex %x/%u psm %u %ux%u clut %x+%u psm %u fn %d tcc %d uv (%.1f,%.1f)-(%.1f,%.1f) tex1 %llx clamp %llx", d->tbp, d->tbw,
                 d->tpsm, d->tw, d->th, d->cbp, d->csa, d->cpsm, d->tfx, d->tcc, u0 / q1, t0 / q1, u1 / q1, t1 / q1,
-                (unsigned long long)d->c->tex1, (unsigned long long)d->c->clamp);
-    fprintf(stderr, " test %llx\n", (unsigned long long)d->c->test);
+                (unsigned long long)c->tex1, (unsigned long long)c->clamp);
+    fprintf(stderr, " test %llx\n", (unsigned long long)c->test);
 }
 
 static void draw_sprite(const Vertex *v0, const Vertex *v1) {
-    DrawState d;
-    setup(&d);
+    const DrawState d = *current_state();
     trace_prim(&d, "sprite", v0, v1);
+    if (d.fast) {
+        gsr_sprite(v0, v1);
+        return;
+    }
     if (!frame_ok(&d)) return;
     int32_t ofx, ofy, sx0, sy0, sx1, sy1;
     area(&d, &ofx, &ofy, &sx0, &sy0, &sx1, &sy1);
@@ -580,7 +627,7 @@ static void draw_sprite(const Vertex *v0, const Vertex *v1) {
     if (x0 >= x1 || y0 >= y1) return;
     /* plain fills (screen clears, fades without blending): straight into a 32-bit frame */
     if (!d.tme && !d.abe && !d.ate && !d.date && !(d.zte && d.ztst != 1) && d.fpsm == PSMCT32 && !d.fbmsk &&
-        !bits(d.c->fba, 0, 1)) {
+        !d.fba) {
         uint32_t col = (uint32_t)c->r | (uint32_t)c->g << 8 | (uint32_t)c->b << 16 | (uint32_t)c->a << 24;
         int wz = d.zte && !d.zmsk;
         for (int32_t y = y0; y < y1; y++)
@@ -603,9 +650,12 @@ static void draw_sprite(const Vertex *v0, const Vertex *v1) {
 }
 
 static void draw_triangle(const Vertex *a, const Vertex *b, const Vertex *c) {
-    DrawState d;
-    setup(&d);
+    const DrawState d = *current_state();
     trace_prim(&d, "triangle", a, c);
+    if (d.fast) {
+        gsr_triangle(a, b, c);
+        return;
+    }
     if (!frame_ok(&d)) return;
     int32_t ofx, ofy, sx0, sy0, sx1, sy1;
     area(&d, &ofx, &ofy, &sx0, &sy0, &sx1, &sy1);
@@ -656,9 +706,9 @@ static void draw_triangle(const Vertex *a, const Vertex *b, const Vertex *c) {
 }
 
 static void draw_line(const Vertex *a, const Vertex *b) {
-    DrawState d;
-    setup(&d);
+    const DrawState d = *current_state();
     trace_prim(&d, "line", a, b);
+    gsr_flush();
     if (!frame_ok(&d)) return;
     int32_t ofx, ofy, sx0, sy0, sx1, sy1;
     area(&d, &ofx, &ofy, &sx0, &sy0, &sx1, &sy1);
@@ -745,11 +795,34 @@ static void local_to_local(void) {
     uint32_t dx = (uint32_t)bits(g.trxpos, 32, 11), dy = (uint32_t)bits(g.trxpos, 48, 11);
     uint32_t w = (uint32_t)bits(g.trxreg, 0, 12), h = (uint32_t)bits(g.trxreg, 32, 12);
     static uint32_t tmp[2048 * 2048 / 4];
+    gsr_flush();
+    state_dirty = 1;
     if ((uint64_t)w * h > sizeof tmp / sizeof tmp[0]) return;
     for (uint32_t y = 0; y < h; y++)
         for (uint32_t x = 0; x < w; x++) tmp[y * w + x] = read_raw(spsm, sbp, sbw, sx + x, sy + y);
     for (uint32_t y = 0; y < h; y++)
         for (uint32_t x = 0; x < w; x++) write_raw(dpsm, dbp, dbw, dx + x, dy + y, tmp[y * w + x]);
+}
+
+/* Queued primitives that draw where a transfer writes go first. */
+static void transfer_starts(void) {
+    uint32_t dbp = (uint32_t)bits(g.bitbltbuf, 32, 14), dbw = (uint32_t)bits(g.bitbltbuf, 48, 6);
+    int lay = gs_layout((uint32_t)bits(g.bitbltbuf, 56, 6)), cls;
+    static const uint32_t pw[GS_LAYOUTS] = {64, 64, 64, 128, 128}, ph[GS_LAYOUTS] = {32, 64, 64, 64, 128};
+    static const int shift[GS_LAYOUTS] = {11, 12, 12, 13, 14};
+    uint32_t dx = (uint32_t)bits(g.trxpos, 32, 11), dy = (uint32_t)bits(g.trxpos, 48, 11);
+    uint32_t w = (uint32_t)bits(g.trxreg, 0, 12), h = (uint32_t)bits(g.trxreg, 32, 12);
+    state_dirty = 1;
+    for (uint32_t y = dy / ph[lay]; y * ph[lay] < dy + h; y++)
+        for (uint32_t x = dx / pw[lay]; x * pw[lay] < dx + w; x++) {
+            uint32_t row = gs_row(lay, dbp, dbw, y * ph[lay], &cls);
+            uint32_t page = (row + gs_xtab[lay][cls][(x * pw[lay]) & 2047]) >> shift[lay];
+            /* a buffer that starts inside a page reaches into the next */
+            if (gsr_pending(page) || gsr_pending(page + 1)) {
+                gsr_flush();
+                return;
+            }
+        }
 }
 
 static void trx_pixel(uint32_t v) {
@@ -761,7 +834,10 @@ static void trx_pixel(uint32_t v) {
     write_raw(dpsm, dbp, dbw, (dx + g.trx_x) & 2047, (dy + g.trx_y) & 2047, v);
     if (++g.trx_x >= w) {
         g.trx_x = 0;
-        if (++g.trx_y >= h) g.trx_active = 0;
+        if (++g.trx_y >= h) {
+            g.trx_active = 0;
+            state_dirty = 1;
+        }
     }
 }
 
@@ -797,8 +873,11 @@ void gs_image_data(const void *src, uint32_t bytes) {
 /* ---- registers ---- */
 
 static void write_reg(uint32_t reg, uint64_t v) {
+    /* everything but the vertex registers and transfers is state (the default case: TEXFLUSH...) */
+    if (reg > 0x05 && reg != 0x0A && reg != 0x0C && reg != 0x0D && reg != 0x54 && !(reg >= 0x50 && reg <= 0x52))
+        state_dirty = 1;
     switch (reg) {
-    case 0x00: g.prim = v; g.nvtx = 0; break;                   /* PRIM */
+    case 0x00: if (g.prim != v) state_dirty = 1; g.prim = v; g.nvtx = 0; break;                   /* PRIM */
     case 0x01:                                                  /* RGBAQ */
         g.r = (uint8_t)v; g.g = (uint8_t)(v >> 8); g.b = (uint8_t)(v >> 16); g.a = (uint8_t)(v >> 24);
         { uint32_t q = (uint32_t)(v >> 32); memcpy(&g.q, &q, 4); }
@@ -851,6 +930,7 @@ static void write_reg(uint32_t reg, uint64_t v) {
             g.trx_active = bits(g.trxreg, 0, 12) && bits(g.trxreg, 32, 12);
             g.trx_x = g.trx_y = 0;
             g.trx_ncarry = 0;
+            transfer_starts();
             break;
         case 2: local_to_local(); break;
         default: break;                                         /* local->host: nothing to send back */
@@ -986,6 +1066,7 @@ int gs_read_display(uint32_t *out, int *w, int *h, int max_w, int max_h) {
     uint64_t dispfb = gs_priv_reg(c2 ? 0x90 : 0x70);
     uint64_t display = gs_priv_reg(c2 ? 0xA0 : 0x80);
     if (!display) return 0;
+    gsr_flush();
     uint32_t fbp = (uint32_t)bits(dispfb, 0, 9) * 32, fbw = (uint32_t)bits(dispfb, 9, 6);
     uint32_t psm = (uint32_t)bits(dispfb, 15, 5);
     uint32_t dbx = (uint32_t)bits(dispfb, 32, 11), dby = (uint32_t)bits(dispfb, 43, 11);

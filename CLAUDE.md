@@ -17,9 +17,10 @@ on Windows, then rendering/audio, multiplayer on the Obsrv fan servers, the Engl
   bump this repo's submodule (`cd decomp && git fetch && git checkout origin/main`).
 - Language: the game code is C (it has to compile to the original with the PS2 compiler). The
   PC-only platform layer is C plus C++17 where it pays off (no exceptions/RTTI; `extern "C"`
-  interfaces): `src/texcache.cpp` now; the native 3D renderer and the network layer are meant to
-  be C++. Measure before and after (`OUTBREAK_NO_TEXCACHE=1` style switches; compare dumped
-  frames for identical output).
+  interfaces): `src/texcache.cpp`, `src/gsraster.cpp`, `src/vu1.cpp` now; a GPU renderer and the
+  network layer are meant to be C++. Measure before and after, and compare dumped frames
+  (`OUTBREAK_NO_FASTGS=1` draws everything with the plain per-pixel path of gs.c;
+  `OUTBREAK_GS_THREADS=1` keeps the rasterizer on one processor).
 
 ## Starting a fresh session
 
@@ -266,9 +267,20 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   { id = a; break; }` falling into `case 0:` can match.
 - `Vec3` locals written by component don't get their address CSE'd, `f32[]` ones do.
 
+- Wrong picture, right code path: compare the same batch between a good frame and a bad one (its
+  constants, its matrix) before suspecting the renderer. The room drew inside out in play because a
+  first draft copied `b->pose` where the original copied `b->world` twice (motionload.c
+  func_001D5DE0); a gdb watchpoint on the matrix found the copy in a minute.
+
 ## Where things are
 
 - `config/f1.json`: how gen_data treats the game's data — `owners` (which overlay an address
   means; a build line "func_X (used by main) isn't the start of a function in single" wants one), `pointer`/`number` overrides, `sdata` (each overlay's part of the main .sdata).
+- 3D: the game's packets go through `src/vif1.c` into VU1's memory; `src/vu1.cpp` does natively what
+  each VU1 program does (picked by the hash of its upload) and sends GIF packets to the GS model
+  (`src/gs.c` registers, `src/gsraster.cpp` pixels, `src/texcache.cpp` textures by content). Programs
+  not written yet warn once ("vu1: program XX isn't written yet"); `OUTBREAK_TRACE_VU=1` lists what
+  ran. To read one: `decomp/tools/dev/vudis.py <elf> <address of its MPG packet>` (the descriptors
+  are main/memory.c's D_00212760...; its output is game code, keep it out of the repos).
 - `src/`: the platform layer (disc/ISO reader, Sony I/O, GS model, display, audio, movie stubs).
 - Decomp: `src/SLPM_654.28/<overlay>/*.c`, headers in `include/`, docs in `docs/`.
