@@ -324,6 +324,12 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   main's .sdata: `sdata` in `config/f1.json` needs that overlay's range.
 - Before writing a function, `grep` for it: a second NON_MATCHING copy only shows when the PC build links.
 
+- English: `~/outbreak-work/f1disc-en` is the disc with the fan patch (made from the user's
+  `english-patch/out` image; only the changed files are its own, the rest are hard links). Run with it to
+  see the text; `src/disctext.c` puts the disc's text into the program's data. A sparse-disc fetch goes to both.
+- Changing a field's type (an array to a scalar): grep every use, `*(u16 *)x.f` still compiles
+  and becomes a wild pointer (D_0048BF60.unkC0 broke the options screen this way).
+
 ## Where things are
 
 - `config/f1.json`: how gen_data treats the game's data — `owners` (which overlay an address

@@ -1,14 +1,16 @@
 # Options the port will have
 
 Everything here is a switch, and with all of them off the game plays like the original disc.
-None of it is in yet unless it says so. Mods and patches by other people are the models for what
+None of it is in yet unless it says "works". Mods and patches by other people are the models for what
 an option should do; the code here is the port's own, and they are credited.
 
 ## Language
 
-- **English**: the fan translation by REfan988 & Silent Hell. It replaces files and text of the disc:
-  the port reads them from the user's patched copy (or applies the patch to their own disc's files
-  when it converts them). No translated text goes into this repository.
+- **English** (works): the fan translation by REfan988 & Silent Hell. Give the program your patched disc image
+  instead of the Japanese one: it takes the text of its data from the disc it plays (`src/disctext.c`; the
+  patch puts other text in the same places, moves 14 pointers and changes one instruction) and everything
+  else from the disc's files as usual. The same program plays the original disc in Japanese. No translated
+  text is in this repository. Some button hints are pictures the patch leaves in Japanese.
 
 ## Community fixes
 
@@ -30,13 +32,16 @@ Obsrv servers and PS2 players before it is allowed there.
 ## Third-person camera
 
 An over-the-shoulder camera as an option next to the original fixed ones, in the style of HeySnippy's
-[Outbreak ModernCam](https://heysnippy.com/mods/outbreak-moderncam/) for PCSX2: behind the player,
+[Outbreak ModernCam](https://heysnippy.com/mods/outbreak-modern-camera) for PCSX2: behind the player,
 turned with the right stick or the mouse, free aim, moving while aiming, kept out of walls by the
-rooms' own collision. It needs what the port already has in C: the camera (`D_00306338`, the view
+rooms' own collision, with separate settings for walking, aiming and an alternative view that can be
+changed while playing. The mod drives the emulator from outside through PINE and names no licence or source,
+so nothing of it is used. It needs what the port already has in C: the camera (`D_00306338`, the view
 matrix `D_003062E0`), the player's heading and aim (`game/charmove.c`), and the rooms drawn from any
-side: rooms are built for their fixed cameras, so missing walls and hidden objects have to be dealt with.
+side: rooms are built for their fixed cameras, so missing walls and hidden objects have to be dealt with
+(the mod shows the geometry of the nearest original camera). It must stay off online unless Obsrv's rules allow it.
 
 ## Order
 
-File 1 playable to the end of a scenario, then sound and the GPU renderer, then these (English,
-loading and widescreen first), then online play, then File 2.
+File 1 playable to the end of a scenario, then sound and the GPU renderer, then these (loading
+and widescreen first), then online play, then File 2.

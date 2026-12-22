@@ -12,6 +12,7 @@
 #include "iso9660.h"
 #include "log.h"
 #include "overlay.h"
+#include "disctext.h"
 #include "stubs.h"
 
 #include <stdint.h>
@@ -139,6 +140,7 @@ int main(int argc, char **argv) {
     }
     static char boot[] = "cdrom0:\\" GAME_ELF ";1";
     char *game_argv[] = {boot, NULL};
+    if (pc_disc_text() != 0) return 1;      /* a translated disc's text goes into the overlays' data too */
     pc_overlays_init();
     log_info("starting the game: main(1, {\"%s\"})", boot);
     func_001A87F0(1, game_argv);
