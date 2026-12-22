@@ -4,6 +4,7 @@
 
 #include <math.h>
 #include <string.h>
+#include <xmmintrin.h>
 
 void func_00189598(const void *src, void *dst, s32 words) { memcpy(dst, src, (size_t)words * 4); }
 void func_001895B8(const void *src, void *dst, s32 n) { memcpy(dst, src, (size_t)n * 16); }
@@ -21,14 +22,14 @@ void func_00189740(void *dst, s32 qwords) { memset(dst, 0, (size_t)qwords * 16);
 
 /* out = b * a for 4x4 float matrices stored as four rows: out[i] = sum_j a[i][j] * b[j]. */
 void func_00190C50(f32 *out, const f32 *a, const f32 *b) {
-    f32 r[16];
+    __m128 b0 = _mm_loadu_ps(b), b1 = _mm_loadu_ps(b + 4), b2 = _mm_loadu_ps(b + 8), b3 = _mm_loadu_ps(b + 12);
+    __m128 r[4];
     for (int i = 0; i < 4; i++) {
-        for (int k = 0; k < 4; k++) {
-            r[i * 4 + k] = b[0 * 4 + k] * a[i * 4 + 0] + b[1 * 4 + k] * a[i * 4 + 1] +
-                           b[2 * 4 + k] * a[i * 4 + 2] + b[3 * 4 + k] * a[i * 4 + 3];
-        }
+        const f32 *v = a + i * 4;
+        r[i] = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(b0, _mm_set1_ps(v[0])), _mm_mul_ps(b1, _mm_set1_ps(v[1]))),
+                                     _mm_mul_ps(b2, _mm_set1_ps(v[2]))), _mm_mul_ps(b3, _mm_set1_ps(v[3])));
     }
-    memcpy(out, r, sizeof r);
+    for (int i = 0; i < 4; i++) _mm_storeu_ps(out + i * 4, r[i]);      /* out may be a or b */
 }
 
 /* Normalizes a 3-vector in place. */

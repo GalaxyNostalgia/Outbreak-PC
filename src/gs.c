@@ -841,6 +841,55 @@ static void trx_pixel(uint32_t v) {
     }
 }
 
+/* The usual uploads (32-, 8- and 4-bit), a row at a time from p; returns the bytes taken (the rest,
+   a pixel split between two calls for one, goes pixel by pixel). */
+static uint32_t trx_rows(const uint8_t *p, uint32_t bytes, uint32_t dpsm) {
+    uint32_t dbp = (uint32_t)bits(g.bitbltbuf, 32, 14), dbw = (uint32_t)bits(g.bitbltbuf, 48, 6);
+    uint32_t dx = (uint32_t)bits(g.trxpos, 32, 11), dy = (uint32_t)bits(g.trxpos, 48, 11);
+    uint32_t w = (uint32_t)bits(g.trxreg, 0, 12), h = (uint32_t)bits(g.trxreg, 32, 12), used = 0;
+    uint32_t bpp = dpsm == PSMCT32 ? 32 : dpsm == PSMT8 ? 8 : dpsm == PSMT4 ? 4 : 0;
+    int lay = gs_layout(dpsm);
+    if (!bpp || g.trx_ncarry || dx + w > 2048 || dy + h > 2048 || (bpp == 4 && ((w | g.trx_x) & 1))) return 0;
+    while (g.trx_active) {
+        uint32_t n = w - g.trx_x, avail = (bytes - used) * 8 / bpp;
+        int cls;
+        if (n > avail) n = avail;
+        if (n == 0) break;
+        const uint32_t row = gs_row(lay, dbp, dbw, dy + g.trx_y, &cls), *xt = &gs_xtab[lay][cls][dx + g.trx_x];
+        const uint8_t *s = p + used;
+        if (bpp == 32) {
+            for (uint32_t i = 0; i < n; i++) {
+                uint32_t a = (row + xt[i]) & (MEM_BYTES / 4 - 1);
+                memcpy(&g_mem.w[a], s + i * 4, 4);
+                TOUCH_W(a);
+            }
+        } else if (bpp == 8) {
+            for (uint32_t i = 0; i < n; i++) {
+                uint32_t a = (row + xt[i]) & (MEM_BYTES - 1);
+                g_mem.b[a] = s[i];
+                TOUCH_B(a);
+            }
+        } else {
+            for (uint32_t i = 0; i < n; i++) {
+                uint32_t a = (row + xt[i]) & (MEM_BYTES * 2 - 1);
+                uint8_t *b = &g_mem.b[a >> 1], v = (s[i >> 1] >> ((i & 1) * 4)) & 15;
+                *b = (a & 1) ? (uint8_t)((*b & 0x0F) | (v << 4)) : (uint8_t)((*b & 0xF0) | v);
+                TOUCH_B(a >> 1);
+            }
+        }
+        used += n * bpp / 8;
+        g.trx_x += n;
+        if (g.trx_x >= w) {
+            g.trx_x = 0;
+            if (++g.trx_y >= h) {
+                g.trx_active = 0;
+                state_dirty = 1;
+            }
+        }
+    }
+    return used;
+}
+
 void gs_image_data(const void *src, uint32_t bytes) {
     if (!g.trx_active) return;
     uint32_t dpsm = (uint32_t)bits(g.bitbltbuf, 56, 6);
@@ -851,6 +900,9 @@ void gs_image_data(const void *src, uint32_t bytes) {
         g.trx_active = 0;
         return;
     }
+    uint32_t used = trx_rows(p, bytes, dpsm);
+    p += used;
+    bytes -= used;
     if (bpp == 4) {
         for (uint32_t i = 0; i < bytes && g.trx_active; i++) {
             trx_pixel(p[i] & 15);
