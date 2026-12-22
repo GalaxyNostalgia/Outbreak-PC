@@ -330,6 +330,27 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - Changing a field's type (an array to a scalar): grep every use, `*(u16 *)x.f` still compiles
   and becomes a wild pointer (D_0048BF60.unkC0 broke the options screen this way).
 
+- A float-returning function declared `void` or `s32` leaks an x87 slot per call on the PC until every float
+  is NaN (enemies vanished this way): protocheck.py lists such prototypes and `check_x87()` in
+  src/sce_graph.c warns. An undeclared one (`-Wall`: "implicit declaration") is worse: always declare.
+- `.word 0x46xxxx24 / 64 / A4 / E4` is `cvt.w.s`: m2c drafts lose the conversion to int
+  (`FIELD(p, f32, o) = (f32)...` where the original stores an int). Look for it in the asm.
+- `gcc -m32 -fsyntax-only -Iinclude -DNON_MATCHING -Wall -Wno-unused file.c` finds implicit declarations
+  and float constants drafted as ints. m2c also drops the `(s16)` round a difference of headings before a
+  division: `(s16)((u16)a - (u16)b) / n`.
+- A table's width: `decomp/tools/dev/widthall.py` compares the loads' and stores' widths of every
+  NON_MATCHING function with the original's. func_00621600's two tables were `s16` instead of bytes: every
+  effect took the wrong definition, and one with "31 parts" wrote zeros over the next objects. A crash
+  that moves about from run to run is this kind of thing.
+- An out-parameter written as a bigger type than the caller's local (`u16 hit` for an `s32 *`, `s16 ang[3]`
+  for four) is harmless padding on the PS2 and overwrites a neighbour here. A build with
+  `-fsanitize=address -fsanitize-recover=address --param asan-instrument-reads=0` (32-bit works,
+  `ASAN_OPTIONS=detect_leaks=0:halt_on_error=0`) names them; the reads it would report are the game's own.
+- `if (x == A) { step++; } else { ...; break; }` falling into the next `case`: the original's order; the
+  test turned round compiles differently. Loads and `x = y; o->f = z;` pairs: try both orders first.
+- `(x != 0) ^ 1` gives `sltu`+`xori`, `!(a > b)` on floats `c.le.s` with a flag and `xori 1`.
+- Functions defined by a macro (fight.c's PLAN / MOVE) are defined: grep the macro's use before writing one.
+
 ## Where things are
 
 - `config/f1.json`: how gen_data treats the game's data — `owners` (which overlay an address
