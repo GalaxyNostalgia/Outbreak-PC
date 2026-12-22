@@ -271,8 +271,8 @@ template <bool FOG> struct LitRoom {
     }
 };
 
-// Rooms with only the vertices' own colours: 0x1A.
-struct PlainRoom {
+// Rooms with only the vertices' own colours. With fog: 0x0E, without: 0x1A.
+template <bool FOG> struct PlainRoom {
     Mat4 view, clip;
     UvMat uv;
     ClipOut cut;
@@ -283,8 +283,8 @@ struct PlainRoom {
         view = mat(2);
         clip = mat(6);
         uv = uvmat(10);
-        range = vec(13);                // really the next matrix's first column: fog isn't used
-        cut = {mat(13), false, range};
+        range = vec(13);                // (without fog really the next matrix's first column)
+        cut = {mat(FOG ? 14 : 13), FOG, range};
     }
     void run(const Batch &b) {
         if (b.kind != 1) return pass(b);
@@ -444,7 +444,7 @@ Program programs[] = {
     {0xc79412887c619aadull, 0x0B, MISSING},
     {0x7ea76236b8dc7ccbull, 0x0C, MISSING},
     {0x7809f599575fe104ull, 0x0D, MISSING},
-    {0x64762fcab10967c9ull, 0x0E, MISSING},
+    {0x64762fcab10967c9ull, 0x0E, NATIVE(PlainRoom<true>)},
     {0xcde2da99a3fbe587ull, 0x0F, MISSING},
     {0x650c32ec4eb0e312ull, 0x10, MISSING},
     {0xac1cee4083449bccull, 0x11, MISSING},
@@ -456,7 +456,7 @@ Program programs[] = {
     {0x42e9c3f760f9db8cull, 0x17, MISSING},
     {0xd6accbb7444d74edull, 0x18, NATIVE(LitRoom<true>)},
     {0x42783a7ac43b603aull, 0x19, NATIVE(LitRoom<false>)},
-    {0x7a3d670ac73336fbull, 0x1A, NATIVE(PlainRoom)},
+    {0x7a3d670ac73336fbull, 0x1A, NATIVE(PlainRoom<false>)},
 };
 Program *current;
 
