@@ -206,7 +206,7 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - Unsolved: `p->pos[0] += v[0]; p->pos[1] += v[1]; p->pos[2] += v[2];` with v on the stack, where
   the original loads v first for y and z only (shots.c func_00553170, blasts.c func_005489B0).
   A dozen spellings tried; the result is the same number: NON_MATCHING.
-- Tests: `OUTBREAK_STOP=11000` ends a run at that vblank. Dumped frames are only the ones that
+- Tests: `OUTBREAK_STOP=11000` ends a run at that vblank; `--keep-going` leaves out what is missing and names each once. Dumped frames are only the ones that
   changed, so the last file's number says little about how far a run got.
 - An `a1`/`a2` a caller leaves in place is still an argument (bootinit.c func_001CFF80 passes a
   movie texture's w and h to func_0034A380 this way): the PC build needs it in the prototype.

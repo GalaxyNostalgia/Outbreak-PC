@@ -35,6 +35,7 @@ void func_00190C50(f32 *out, const f32 *a, const f32 *b) {
 /* Normalizes a 3-vector in place. */
 void func_00191750(f32 *v) {
     f32 d = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    if (d == 0.0f) return;      /* the VU's 1 / 0 is a big number, not infinity: 0 stays 0 */
     f32 q = 1.0f / sqrtf(d);
     v[0] *= q;
     v[1] *= q;
@@ -79,7 +80,9 @@ void func_001903E0(f32 rx, f32 ry, f32 rz, f32 *m) {
 /* A rotation looking along dir: row 2 = dir, row 0 = up x dir, row 1 = dir x row 0 (all unit
    length); the w column becomes (0, 0, 0, 1) and row 3's xyz is left alone. */
 static void norm3(f32 *v) {
-    f32 q = 1.0f / sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    f32 d = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    if (d == 0.0f) return;
+    f32 q = 1.0f / sqrtf(d);
     v[0] *= q; v[1] *= q; v[2] *= q;
 }
 static void cross3(f32 *o, const f32 *a, const f32 *b) {
