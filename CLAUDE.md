@@ -71,6 +71,17 @@ item page at 8500, Kevin's .45 is equipped, five rounds fired (R1 held, CIRCLE),
 again (2 left) and reloading tried. Buttons: START items, TRIANGLE map, SELECT / L2 options,
 CIRCLE confirm / attack, CROSS cancel / dash, SQUARE ad-lib, R1 aim.
 
+The first scenario is playable from vblank 3140 (the bar, door shut). Left alone, zombies break in at
+about 7340 (a movie) and play goes on at 8086 with the door down; the inputs above were written
+before that was known and wait for 8300. Starting at 3400 saves a minute and a half per run:
+`UP@3400+500,LEFT@4000+60,UP@4080+1500` walks Kevin to the barrel by the window and pushes it.
+Look at the dumped frames: the 3D scene is drawn now.
+
+Player actions are two tables of 228 (game data): what an action does each frame (func_005FD920 is
+0xB2, pushing) and what comes after it (func_005F7790 is its check). About 130 and 95 of their
+functions are still missing, and nothing calls them by name, so a search for undecompiled callees
+doesn't list them.
+
 After adding or changing C, run `python3 -I tools/dev/protocheck.py ../outbreak-decomp`: it finds
 prototypes that work on the PS2 (floats have their own registers; small results come back
 extended) but hand the x86 function the wrong arguments or read garbage. Declare a caller's
