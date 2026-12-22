@@ -85,9 +85,17 @@ crash there prints its address and likely callers; look them up in the unstrippe
 commit with `i686-w64-mingw32-addr2line -fe outbreak-f1.exe <addresses>`.
 
 Player actions are two tables of 228 (game data): what an action does each frame (func_005FD920 is
-0xB2, pushing) and what comes after it (func_005F7790 is its check). About 130 and 95 of their
-functions are still missing, and nothing calls them by name, so a search for undecompiled callees
-doesn't list them.
+0xB2, pushing) and what comes after it (func_005F7790 is its check). All are in C now (actsladder.c,
+actsdoor.c, actsspecial.c, support.c, reload.c, charmove.c; the checks in actchecks.c), except what 0x23
+calls (func_005A17B0, func_005A1AD0). `sh tools/dev/force_actions.sh 0 1B` runs each on our own player
+in turn (28 or so a run) and lists what crashes or is missing. A bind pose there only means that the
+motion isn't among this room's (crouching's are loaded with the rooms that have a crawl space).
+
+Many functions of one kind: `decomp/tools/dev/autodraft.py f1.game out.c [--proto "s32 @(DrawObjFull *o)"]
+[--sig "<a callee's prototype>"] func...` drafts them all with the headers' fields, the shared macros of
+actions.h and the source habits below already applied; about three of four small ones match as they come.
+It gives a function without a known signature `void`: look at what its last instructions leave in v0
+(partner.c func_00824C90 returned 0 / 1), and at arguments it shows as M2C_ERROR.
 
 After adding or changing C, run `python3 -I tools/dev/protocheck.py ../outbreak-decomp`: it finds
 prototypes that work on the PS2 (floats have their own registers; small results come back
@@ -203,9 +211,6 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   shows it as "1 differ", dis.sh doesn't.
 - `extern s16 D_X[4];` puts a table of 8 bytes at `$gp`; when the original loads its address with
   `lui`, declare it unsized.
-- Unsolved: `p->pos[0] += v[0]; p->pos[1] += v[1]; p->pos[2] += v[2];` with v on the stack, where
-  the original loads v first for y and z only (shots.c func_00553170, blasts.c func_005489B0).
-  A dozen spellings tried; the result is the same number: NON_MATCHING.
 - Tests: `OUTBREAK_STOP=11000` ends a run at that vblank; `--keep-going` leaves out what is missing and names each once. Dumped frames are only the ones that
   changed, so the last file's number says little about how far a run got.
 - An `a1`/`a2` a caller leaves in place is still an argument (bootinit.c func_001CFF80 passes a
@@ -289,6 +294,23 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   constants, its matrix) before suspecting the renderer. The room drew inside out in play because a
   first draft copied `b->pose` where the original copied `b->world` twice (motionload.c
   func_001D5DE0); a gdb watchpoint on the matrix found the copy in a minute.
+
+- Vector additions (`a[0] += b.x` ...) whose y and z load `b` first are an inline function on two float
+  pointers: `vec_add(o->unkC34, (f32 *)&v)` (vecinl.h; the long unsolved shots.c func_00553170). Pass a
+  Vec3 local as `(f32 *)&v`, not `&v.x`: the latter keeps the fields' addresses in registers.
+- func_005A4880's parameters are (character, blend, start, motion): the floats first. When a call's
+  float constants are loaded before an address with an index, the prototype has the floats earlier.
+  `&TBL[(u16)(c ? 1 : 6)]` gives the `andi` of the index.
+- `c ? 150 : 300` on options.unkC is `FRAMES(300)` (actions.h: `(unkC != 0) ? n / 2 : n`): the value loaded
+  first is the one for a set flag (`movz`).
+- `if (f())` where the original has no sign extension after the call, `if (f() != 0)` where it has one.
+- m2c lists `case` labels in the order of the compares: the source has them the other way round.
+- In a function that ends in a `switch`, cases end with `break`, also inside their `if`s; an `else
+  { return; }` or a `return` there leaves instructions behind.
+- `x = x - f()` (not `-=`) for an s16 field and an s16 function; `x += 0x8000` gives two `addiu`, the
+  original's single `addiu -0x8000` is `x += -0x8000`.
+- `(f32)(x & 0xFFFF)` converts as signed, `(f32)(u16)x` the long way round.
+- `t = o->n; o->n = t - 1; if (t <= 0)`: `if (o->n-- <= 0)`.
 
 ## Where things are
 
