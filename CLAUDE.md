@@ -77,6 +77,13 @@ before that was known and wait for 8300. Starting at 3400 saves a minute and a h
 `UP@3400+500,LEFT@4000+60,UP@4080+1500` walks Kevin to the barrel by the window and pushes it.
 Look at the dumped frames: the 3D scene is drawn now.
 
+Test the Windows build before giving it to the user: cross-compile (README; SDL2's mingw package) and
+run it under Wine (`dpkg --add-architecture i386`, `wine32:i386`; start it with `env -i`, the
+workspace's MALLOC_* variables break the 32-bit loader; Xvfb for the window). 32-bit Windows aligns
+allocated memory to 8 bytes only: nothing with SSE members in a std::vector or malloc'd block. A
+crash there prints its address and likely callers; look them up in the unstripped build of the same
+commit with `i686-w64-mingw32-addr2line -fe outbreak-f1.exe <addresses>`.
+
 Player actions are two tables of 228 (game data): what an action does each frame (func_005FD920 is
 0xB2, pushing) and what comes after it (func_005F7790 is its check). About 130 and 95 of their
 functions are still missing, and nothing calls them by name, so a search for undecompiled callees

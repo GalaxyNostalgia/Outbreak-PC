@@ -5,6 +5,9 @@
  * executable, converted at build time (tools/gen_data.py). The program stops at the
  * first function that isn't decompiled yet and names it.
  */
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include "display.h"
 #include "iso9660.h"
 #include "log.h"
@@ -54,10 +57,38 @@ static int self_test(void) {
 
 void pc_pad_script(const char *spec);
 
+#ifdef _WIN32
+/* A crash on somebody's PC: where it was (the program always loads at the same address, so these
+   can be looked up in the build with symbols), and what looks like the calls that led there. */
+static LONG WINAPI crash_report(EXCEPTION_POINTERS *e) {
+    extern char __executable_start[] __asm__("___ImageBase"), etext[] __asm__("_etext");
+    const EXCEPTION_RECORD *r = e->ExceptionRecord;
+    const uint32_t *sp = (const uint32_t *)(uintptr_t)e->ContextRecord->Esp;
+    const uint32_t lo = (uint32_t)(uintptr_t)__executable_start + 0x1000, hi = (uint32_t)(uintptr_t)etext;
+    extern uint32_t pc_vblank_count;
+    log_error("crash %08lx at %08lx (%s %08lx), v-blank %u", r->ExceptionCode, (unsigned long)(uintptr_t)r->ExceptionAddress,
+              r->NumberParameters > 1 && r->ExceptionInformation[0] ? "writing" : "reading",
+              r->NumberParameters > 1 ? (unsigned long)r->ExceptionInformation[1] : 0ul, pc_vblank_count);
+    fprintf(stderr, "[error] calls:");
+    for (int i = 0, n = 0; i < 2048 && n < 40 && !IsBadReadPtr(sp + i, 4); i++)
+        if (sp[i] > lo && sp[i] < hi) {
+            fprintf(stderr, " %08x", (unsigned)sp[i]);
+            n++;
+        }
+    fputc('\n', stderr);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+static void crash_report_init(void) { SetUnhandledExceptionFilter(crash_report); }
+#else
+static void crash_report_init(void) {}
+#endif
+
 int main(int argc, char **argv) {
     const char *iso = NULL, *dump = NULL;
     int test = 0, headless = 0;
     setvbuf(stdout, NULL, _IONBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);       /* Windows buffers it into a file: a crash would lose the end */
+    crash_report_init();
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--test")) test = 1;
         else if (!strcmp(argv[i], "--headless")) headless = 1;

@@ -42,11 +42,12 @@ void display_open(void) {
         g_headless = 1;
         return;
     }
-    g_win = SDL_CreateWindow("Biohazard Outbreak", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 896,
+    g_win = SDL_CreateWindow("Biohazard Outbreak", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 960,
                              SDL_WINDOW_RESIZABLE);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
     g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_ACCELERATED);
     if (!g_ren) g_ren = SDL_CreateRenderer(g_win, -1, 0);
-    SDL_RenderSetLogicalSize(g_ren, 640, 448);
+    SDL_RenderSetLogicalSize(g_ren, 1280, 960);     /* a TV's 4:3, whatever the picture's size */
     g_next_tick = SDL_GetPerformanceCounter();
     log_info("display: window open");
 #endif
@@ -83,7 +84,6 @@ static void present(int w, int h) {
     if (!g_tex || w != 640 || h != 448) {
         if (g_tex) SDL_DestroyTexture(g_tex);
         g_tex = SDL_CreateTexture(g_ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
-        SDL_RenderSetLogicalSize(g_ren, w, h);
     }
     SDL_UpdateTexture(g_tex, NULL, g_pixels, w * 4);
     SDL_RenderClear(g_ren);

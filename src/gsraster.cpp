@@ -45,11 +45,25 @@ struct Prim {
 };
 
 std::vector<GsState> states;
-std::vector<Prim> prims;
 uint8_t pending[512];
 bool any_pending;
 
 constexpr size_t kMaxPrims = 4096, kMaxStates = 512;
+
+// The queue: fixed storage, since 32-bit Windows aligns allocated memory to 8 bytes only and the
+// SSE values in a Prim need 16.
+struct PrimQueue {
+    alignas(16) unsigned char bytes[kMaxPrims * sizeof(Prim)];
+    size_t n;
+    Prim *begin() { return reinterpret_cast<Prim *>(bytes); }
+    Prim *end() { return begin() + n; }
+    size_t size() const { return n; }
+    bool empty() const { return n == 0; }
+    Prim &back() { return begin()[n - 1]; }
+    void push_back(const Prim &p) { begin()[n++] = p; }
+    void clear() { n = 0; }
+};
+PrimQueue prims;
 
 // --- Pixels --------------------------------------------------------------------------------------
 
