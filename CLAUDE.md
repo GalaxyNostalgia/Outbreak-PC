@@ -42,7 +42,9 @@ on Windows, then rendering/audio, multiplayer on the Obsrv fan servers, the Engl
 
 Before a session ends (or when the user asks), refresh the pack: `sh tools/dev/resume_pack.sh`,
 then write `~/outbreak-work/pack/*` to the same `_decomp_input/resume/` folder on the user's
-machine (same names, so they replace the old ones).
+machine (same names, so they replace the old ones). The pack leaves out NETBIO00.DAT (the rooms, 904 MB,
+whole in the workspace since doors work): join `_decomp_input/stage/full/NETBIO00.DAT.000`-`003` into
+`~/outbreak-work/f1disc/NETBIO00.DAT` again (staging takes minutes; repeat the call until it's ok).
 
 ## The loop
 
@@ -312,6 +314,16 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - `(f32)(x & 0xFFFF)` converts as signed, `(f32)(u16)x` the long way round.
 - `t = o->n; o->n = t - 1; if (t <= 0)`: `if (o->n-- <= 0)`.
 
+- A door in a test: gdb at our player's tick, put him in front of it (position 0x38, heading 0x92 and
+  0xC4C) and press CIRCLE. In the bar (room 1), heading 0x4000: x 9230, z 13200 is the women's restroom
+  (room 3), z 12950 the men's (room 4), z 12570 is locked.
+- `decomp/tools/dev/tables.py`: tables of function pointers with functions not in C yet (what a run will
+  miss next); `accessall.py [overlay]`: accesscmp over every NON_MATCHING function: a field written or a
+  function called on one side only is a wrong draft. Run it on each new file.
+- A crash on a pointer like 0x0023A108: an overlay's table points into its own small data, which lies in
+  main's .sdata: `sdata` in `config/f1.json` needs that overlay's range.
+- Before writing a function, `grep` for it: a second NON_MATCHING copy only shows when the PC build links.
+
 ## Where things are
 
 - `config/f1.json`: how gen_data treats the game's data — `owners` (which overlay an address
@@ -322,5 +334,6 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   not written yet warn once ("vu1: program XX isn't written yet"); `OUTBREAK_TRACE_VU=1` lists what
   ran. To read one: `decomp/tools/dev/vudis.py <elf> <address of its MPG packet>` (the descriptors
   are main/memory.c's D_00212760...; its output is game code, keep it out of the repos).
+- `docs/OPTIONS.md`: what is planned as options (English, community fixes, third-person camera).
 - `src/`: the platform layer (disc/ISO reader, Sony I/O, GS model, display, audio, movie stubs).
 - Decomp: `src/SLPM_654.28/<overlay>/*.c`, headers in `include/`, docs in `docs/`.

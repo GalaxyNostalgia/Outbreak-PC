@@ -107,6 +107,10 @@
   "_pairs": "targets reviewed for words that look like a pair of small shorts: such words pointing into the target itself are numbers too, not only those pointing into the main executable (the rest are listed at the end of gen_report.txt)",
   "_number": "words (or [start, end) ranges) that look like addresses but aren't: 0x218E80 and 0x559540 (demo) are tables of offsets into demo_com.tex and select.tex; 0x6F1990-0x6F3000 (game) the motion tables (u16 ids whose pairs look like 0x0071xxxx)",
   "sdata": {
+    "submain": [
+      "0x0023A100",
+      "0x0023A780"
+    ],
     "demo": [
       "0x0023A780",
       "0x0023A790"

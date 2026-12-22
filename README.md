@@ -26,8 +26,13 @@ pl_mpeg). When it reaches code that isn't decompiled yet it stops and says which
 [info] sofdec: playing file 1 of partition 3 (512x448, 29.97 fps)
 ```
 
-Each function decompiled in Outbreak-decomp gets the game further. Sound (ADX, the Tamsoft driver), the 3D
-scenes, the menus behind the title, online play and File 2 are still to do.
+The menus lead into the first scenario: the bar is drawn in 3D and can be walked around in, with partners,
+zombies, items, shooting, the map and the doors to the next rooms. Each function decompiled in
+Outbreak-decomp gets the game further. Sound (ADX, the Tamsoft driver), most enemies, the partners'
+fighting, the end of a scenario, online play and File 2 are still to do.
+
+The English translation, the community's fixes (loading times, widescreen, keyboard chat...) and a
+third-person camera are planned as options: [docs/OPTIONS.md](docs/OPTIONS.md).
 
 The disc can be an ISO image or a folder with the disc's files copied into it (like PCSX2's host file
 system, or the QuickLoading set-up).
@@ -86,4 +91,4 @@ packets keep the PS2's layout. The game's data is converted at build time into a
 ## Credits
 
 The decomp and its contributors; ghostline and the Obsrv team for the online revival; REfan988 & Silent Hell
-for the English translation. Not affiliated with Capcom or Sony.
+for the English translation; the patch and mod makers named in docs/OPTIONS.md. Not affiliated with Capcom or Sony.

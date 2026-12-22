@@ -382,3 +382,61 @@ void func_003405D0(f32 s, f32 *out, const f32 *v) {
     out[1] = y;
     out[2] = z;
 }
+
+/* The SDK's libvu0 (sceVu0...), as far as the game's own code calls it. */
+void func_0017E7E8(f32 *out, const f32 *m, const f32 *v) {      /* sceVu0ApplyMatrix */
+    f32 x = v[0], y = v[1], z = v[2], w = v[3];
+    for (int i = 0; i < 4; i++) out[i] = m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i] * w;
+}
+
+void func_0017E868(f32 *out, const f32 *a, const f32 *b) {      /* sceVu0MulMatrix */
+    for (int i = 0; i < 4; i++) func_0017E7E8(out + i * 4, a, b + i * 4);
+}
+
+void func_0017E8F8(f32 *out, const f32 *a, const f32 *b) {      /* sceVu0OuterProduct */
+    f32 x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0];
+    out[0] = x; out[1] = y; out[2] = z; out[3] = 0.0f;
+}
+
+f32 func_0017E968(const f32 *a, const f32 *b) {                 /* sceVu0InnerProduct */
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+void func_0017E9D8(f32 *out, const f32 *v) {                    /* sceVu0Normalize */
+    f32 d = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), q = d != 0.0f ? 1.0f / d : 0.0f;
+    f32 x = v[0] * q, y = v[1] * q, z = v[2] * q;
+    out[0] = x; out[1] = y; out[2] = z; out[3] = 0.0f;
+}
+
+/* The VU's conversion to a whole number stops at the ends of the range. */
+static s32 vu_ftoi(f32 x) {
+    if (x >= 2147483648.0f) return 0x7FFFFFFF;
+    if (x <= -2147483648.0f) return (s32)0x80000000;
+    return (s32)x;
+}
+
+/* sceVu0RotTransPers: to the screen, x and y in 1/16 pixels (mode 0: z and w too). */
+void func_0017FAD0(s32 *out, const f32 *m, const f32 *v, s32 mode) {
+    f32 r[4];
+    func_0017E7E8(r, m, v);
+    f32 q = r[3] != 0.0f ? 1.0f / r[3] : 3.4e38f;
+    f32 k = mode ? 1.0f : 16.0f;
+    out[0] = vu_ftoi(r[0] * q * 16.0f);
+    out[1] = vu_ftoi(r[1] * q * 16.0f);
+    out[2] = vu_ftoi(r[2] * q * k);
+    out[3] = vu_ftoi(r[3] * k);
+}
+
+/* sceVu0DropShadowMatrix: throws points onto the plane a x + b y + c z = 1, along light l (mode 0:
+   its direction, else its place). */
+void func_0017F878(f32 *m, const f32 *l, f32 a, f32 b, f32 c, s32 mode) {
+    f32 n[3] = { a, b, c };
+    f32 d = a * l[0] + b * l[1] + c * l[2];
+    f32 k = mode ? 1.0f : -1.0f / d, e = mode ? 1.0f - d : -d;
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) m[i * 4 + j] = k * (n[i] * l[j] + (i == j ? e : 0.0f));
+        m[i * 4 + 3] = mode ? n[i] : 0.0f;
+        m[12 + i] = -k * l[i];
+    }
+    m[15] = mode ? -d : 1.0f;
+}
