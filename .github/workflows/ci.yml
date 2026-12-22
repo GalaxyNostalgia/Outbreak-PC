@@ -12,11 +12,12 @@ jobs:
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW32
-          install: mingw-w64-i686-gcc mingw-w64-i686-cmake mingw-w64-i686-ninja mingw-w64-i686-SDL2
+          install: mingw-w64-i686-gcc mingw-w64-i686-cmake mingw-w64-i686-ninja
           suppress-deprecation-warnings: msystem-mingw32
       - name: Platform layer (32-bit Windows)
-        run: |
-          cmake -S . -B build -G Ninja -DOUTBREAK_PLATFORM_ONLY=ON
+        run: |   # SDL's own package: MSYS2 has no 32-bit SDL2 any more
+          curl -sSfL https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-devel-2.30.9-mingw.tar.gz | tar xz
+          cmake -S . -B build -G Ninja -DOUTBREAK_PLATFORM_ONLY=ON -DSDL2_DIR=$PWD/SDL2-2.30.9/i686-w64-mingw32/lib/cmake/SDL2
           cmake --build build
   cross:
     runs-on: ubuntu-24.04

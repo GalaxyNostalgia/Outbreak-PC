@@ -3,3 +3,4 @@
 *.exe
 __pycache__/
 saves/
+SDL2-*/

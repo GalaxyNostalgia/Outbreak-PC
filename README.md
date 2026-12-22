@@ -37,10 +37,12 @@ system, or the QuickLoading set-up).
 1. Install [MSYS2](https://www.msys2.org/) and [Python 3](https://www.python.org/). In the **MSYS2 MINGW32**
    shell:
    ```sh
-   pacman -S git mingw-w64-i686-gcc mingw-w64-i686-cmake mingw-w64-i686-ninja mingw-w64-i686-SDL2
+   pacman -S git mingw-w64-i686-gcc mingw-w64-i686-cmake mingw-w64-i686-ninja
    git clone --recursive https://github.com/GalaxyNostalgia/Outbreak-PC.git
    cd Outbreak-PC
+   curl -L https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-devel-2.30.9-mingw.tar.gz | tar xz
    ```
+   (SDL2 for the window: MSYS2 no longer has a 32-bit package.)
 2. Prepare the decomp with **your own** Japanese disc image (Biohazard Outbreak, SLPM-65428):
    ```sh
    cd decomp
@@ -51,7 +53,7 @@ system, or the QuickLoading set-up).
    ```
 3. Build and run:
    ```sh
-   cmake -S . -B build -G Ninja -DOUTBREAK_GAME=f1
+   cmake -S . -B build -G Ninja -DOUTBREAK_GAME=f1 -DSDL2_DIR=$PWD/SDL2-2.30.9/i686-w64-mingw32/lib/cmake/SDL2
    cmake --build build
    build/outbreak-f1.exe --test "/c/path/to/your/Biohazard Outbreak.iso"   # checks the decompiled code
    build/outbreak-f1.exe "/c/path/to/your/Biohazard Outbreak.iso"
