@@ -141,11 +141,27 @@ void *sceGsSyncVCallback(s32 (*func)(s32)) {
 void pc_raise_intc(s32 cause);
 uint32_t pc_vblank_count;         /* v-blanks so far (movie timing) */
 
+/* 32-bit x86 returns floats on the x87's stack. A call through a prototype that doesn't say so leaves
+   its float there; after eight, floats all over the game turn into NaN. Between frames the stack must
+   be empty: if it isn't, say so once (tools/dev/protocheck.py finds the prototype) and empty it. */
+static void check_x87(void) {
+#ifdef __i386__
+    static int told;
+    struct { uint32_t control, status, tag, rest[4]; } env;
+    __asm__ volatile("fnstenv %0\n\tfldenv %0" : "=m"(env));
+    if ((env.tag & 0xFFFF) == 0xFFFF) return;
+    __asm__ volatile("fninit");
+    if (!told) log_warn("x87: a function's float result was left on the stack (v-blank %u)", pc_vblank_count);
+    told = 1;
+#endif
+}
+
 s32 sceGsSyncV(s32 mode) {
     static int in_vblank;
     (void)mode;
     display_vsync();
     pc_vblank_count++;
+    check_x87();
     g_field ^= 1;
     {   /* CSR: VSINT (bit 3) and FIELD (bit 13) */
         extern void gs_priv_reg_set(uint32_t offset, uint64_t v);

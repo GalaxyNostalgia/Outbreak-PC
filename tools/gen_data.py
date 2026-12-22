@@ -124,6 +124,8 @@ def c_symbols(src_dir):
         t = f.relative_to(src_dir).parts[0]
         text = f.read_text()
         defined[t] |= set(CDEF.findall(text))
+        # several alike written with a macro: PLAN5(func_0082DA40)
+        defined[t] |= set(re.findall(r"^[A-Z][A-Z0-9_]*\((func_[0-9A-F]{8})\b", text, re.M))
         refs[t] |= set(re.findall(r"\b(func_[0-9A-F]{6,8}|D_[0-9A-F]{6,8})\b", text))
     return defined, refs
 

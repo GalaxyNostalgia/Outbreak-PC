@@ -88,7 +88,8 @@ def main():
             dsig = dsig or ""
             if sig is not None and not sig.startswith(dsig):
                 why.append("args")
-            if r[0] != "v" and (dr[0] != r[0] or (r[0] == "i" and r[1] > dr[1])):
+            # (a float nobody takes stays on the x87's stack: eight of those and floats become NaN)
+            if (dr[0] == "f") != (r[0] == "f") or r[0] != "v" and (dr[0] != r[0] or (r[0] == "i" and r[1] > dr[1])):
                 why.append("returns")
             if not why:
                 ok = True
