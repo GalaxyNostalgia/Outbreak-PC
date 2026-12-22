@@ -187,6 +187,13 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - Unsolved: `p->pos[0] += v[0]; p->pos[1] += v[1]; p->pos[2] += v[2];` with v on the stack, where
   the original loads v first for y and z only (shots.c func_00553170, blasts.c func_005489B0).
   A dozen spellings tried; the result is the same number: NON_MATCHING.
+- Tests: `OUTBREAK_STOP=11000` ends a run at that vblank. Dumped frames are only the ones that
+  changed, so the last file's number says little about how far a run got.
+- An `a1`/`a2` a caller leaves in place is still an argument (bootinit.c func_001CFF80 passes a
+  movie texture's w and h to func_0034A380 this way): the PC build needs it in the prototype.
+- A compare's direction is easy to turn round when reading `c.le.s` / `bc1f`: check each float
+  test of a hand-written function against the asm even when the count matches (npcs.c
+  func_0068AA00 was the wrong way at first).
 - What draws something on screen: `OUTBREAK_TRACE_GS=8960-8961` logs every primitive of those
   vblanks (position, colour, texture, blending) to stderr. The map opens with TRIANGLE@8500, two
   minutes into a run.

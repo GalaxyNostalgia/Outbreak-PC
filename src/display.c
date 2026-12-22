@@ -18,7 +18,7 @@ static uint64_t g_next_tick;
 #define MAX_W 1024
 #define MAX_H 1024
 static uint32_t g_pixels[MAX_W * MAX_H];
-static int g_headless = 1, g_frame, g_dumped;
+static int g_headless = 1, g_frame, g_dumped, g_stop;
 static const char *g_dump_dir;
 static uint32_t g_last_hash;
 
@@ -29,6 +29,7 @@ void display_init(int headless, const char *dump_dir) {
     (void)headless;
     g_headless = 1;
 #endif
+    g_stop = getenv("OUTBREAK_STOP") ? atoi(getenv("OUTBREAK_STOP")) : 0;     /* tests: end there */
     g_dump_dir = dump_dir;
 }
 
@@ -106,6 +107,10 @@ static void pump(void) {
 void display_vsync(void) {
     int w, h;
     g_frame++;
+    if (g_stop && g_frame >= g_stop) {
+        log_info("display: stopping at frame %d", g_frame);
+        exit(0);
+    }
     if (!grab(&w, &h)) return;
     uint32_t hs = hash_pixels(w * h);
     if (hs != g_last_hash) {
