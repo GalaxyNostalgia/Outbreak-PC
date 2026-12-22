@@ -203,12 +203,14 @@ def main():
         """Symbol for an address seen from target `here`: (target, kind, name), name maybe "sym+off".
         inside: the address may point into a data object (the nearest data label before it)."""
         for t in ([here] + [x for x in targets if x is not here]) if here is not main_t else targets:
-            if here is not main_t and t is not here and t is not main_t:
-                continue                      # an overlay only sees itself and the main executable
+            if here is not main_t and t is not here and t is not main_t and t.name != "submain":
+                continue                      # an overlay only sees itself, main and the resident submain
+            if t is not here and t is not main_t and here is not main_t and addr & 3:
+                continue                      # (text that looks like an address of submain's)
             if t.owns(addr) and addr in t.labels:
                 kind, name = t.labels[addr][0]
                 return t, kind, name
-            if inside and t.owns(addr) and not (t.text[0] <= addr < t.text[1]):
+            if inside and (t is here or t is main_t) and t.owns(addr) and not (t.text[0] <= addr < t.text[1]):
                 ls = sorted_labels[t.name]
                 i = bisect.bisect_right(ls, addr) - 1
                 if i >= 0:

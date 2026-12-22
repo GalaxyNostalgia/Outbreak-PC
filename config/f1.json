@@ -55,6 +55,11 @@
   "_overlays": "all the overlays on the disc (EDITOR.BIN isn't): the game switches between them; submain stays resident and main's code uses its variables",
   "owners": {
     "D_540080": "demo",
+    "func_00822D60": "netaq",
+    "func_00824360": "netaq",
+    "func_00824290": "netaq",
+    "func_00822D40": "netaq",
+    "func_00548CD0": "netwk",
     "D_5CD580": "game",
     "D_599570": "netwk",
     "D_599730": "netwk",
