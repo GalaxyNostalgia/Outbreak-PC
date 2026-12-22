@@ -364,3 +364,15 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - `docs/OPTIONS.md`: what is planned as options (English, community fixes, third-person camera).
 - `src/`: the platform layer (disc/ISO reader, Sony I/O, GS model, display, audio, movie stubs).
 - Decomp: `src/SLPM_654.28/<overlay>/*.c`, headers in `include/`, docs in `docs/`.
+
+- Scenario 2 ("below freezing point") to test: a save with it unlocked (`~/outbreak-work/save_s2`, in the resume
+  pack): `--saves <a copy> --input START@1950,CIRCLE@2150,CIRCLE@2350,CIRCLE@2550,CIRCLE@2750,CIRCLE@2950,START@3150,START@3200,START@3250,START@3300`;
+  play starts at about 3190, a movie comes at about 4290, and play goes on at about 5700 (walk UP to the gate).
+- `!(100.0f <= f())` gives the original's `c.le.s f1,f0; bc1t` over the block (npckinds.c), where `f() < 100.0f`
+  gives `c.lt.s; bc1f`.
+- m2c shows `M2C_ERROR` for a value left in `f0` / `v0` by a call it thinks `void`: that callee returns it
+  (splash.c func_005B9320 returns the snow's depth).
+- A `jtbl_` symbol called with `lw; jr` is a table of functions: name it `D_...` in the overlay's symbol_addrs
+  (gen_data knows only those), move the asm away and rerun configure.
+- Several functions from one macro (NPC_KIND, NPC_STATES in npckinds.c): gen_data takes every name in the
+  macro's arguments as defined.
