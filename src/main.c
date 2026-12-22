@@ -23,13 +23,26 @@
 #error "build with -DGAME_ELF=\"SLPM_654.28\" (CMake sets it from OUTBREAK_GAME)"
 #endif
 
+extern uint32_t pc_vblank_count;
+
 /* decompiled game code */
 int func_001A8300(const char *name);           /* disc file size */
 void func_001BC780(char *dst, const char *name); /* "cdrom0:\NAME;1" */
 int func_001A87F0(int argc, char **argv);      /* the game's main() */
 void pc_mc2_set_dir(const char *dir);             /* mc2.c: where memory card saves go */
 
+static int keep_going;          /* --keep-going */
+
 void pc_unimplemented(const char *name) {
+    if (keep_going) {           /* leave it out, naming each one once */
+        static const char *seen[2048];
+        static int n;
+        for (int i = 0; i < n; i++)
+            if (seen[i] == name) return;
+        if (n < (int)(sizeof seen / sizeof *seen)) seen[n++] = name;
+        log_error("left out: %s isn't decompiled yet (v-blank %u)", name, pc_vblank_count);
+        return;
+    }
     log_error("the game called %s, which isn't decompiled yet", name);
     fflush(stderr);
     display_hold(name);        /* keep the last picture on screen until the window is closed */
@@ -65,7 +78,6 @@ static LONG WINAPI crash_report(EXCEPTION_POINTERS *e) {
     const EXCEPTION_RECORD *r = e->ExceptionRecord;
     const uint32_t *sp = (const uint32_t *)(uintptr_t)e->ContextRecord->Esp;
     const uint32_t lo = (uint32_t)(uintptr_t)__executable_start + 0x1000, hi = (uint32_t)(uintptr_t)etext;
-    extern uint32_t pc_vblank_count;
     log_error("crash %08lx at %08lx (%s %08lx), v-blank %u", r->ExceptionCode, (unsigned long)(uintptr_t)r->ExceptionAddress,
               r->NumberParameters > 1 && r->ExceptionInformation[0] ? "writing" : "reading",
               r->NumberParameters > 1 ? (unsigned long)r->ExceptionInformation[1] : 0ul, pc_vblank_count);
@@ -92,13 +104,14 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--test")) test = 1;
         else if (!strcmp(argv[i], "--headless")) headless = 1;
+        else if (!strcmp(argv[i], "--keep-going")) keep_going = 1;
         else if (!strcmp(argv[i], "--dump-frames") && i + 1 < argc) dump = argv[++i];
         else if (!strcmp(argv[i], "--saves") && i + 1 < argc) pc_mc2_set_dir(argv[++i]);
         else if (!strcmp(argv[i], "--input") && i + 1 < argc) pc_pad_script(argv[++i]);
         else if (argv[i][0] != '-') iso = argv[i];
     }
     if (!iso) {
-        fprintf(stderr, "usage: %s [--test] [--headless] [--dump-frames DIR] [--saves DIR] [--input BUTTON@VBLANK+FRAMES,...] <your %s disc image.iso>\n",
+        fprintf(stderr, "usage: %s [--test] [--headless] [--keep-going] [--dump-frames DIR] [--saves DIR] [--input BUTTON@VBLANK+FRAMES,...] <your %s disc image.iso>\n",
                 argv[0], GAME_ELF);
         return 2;
     }
