@@ -63,12 +63,12 @@ typedef struct {
     /* the drawing area in window pixels, inclusive, and its offset */
     int32_t ofx, ofy, sx0, sy0, sx1, sy1;
     int fast;                   /* gsraster.cpp can draw with it */
-} DrawState;
+} GsState;
 
 /* The rasterizer. Primitives are queued and drawn by all processors; gsr_flush finishes them
  * (before anything else reads or writes GS memory they touch: gsr_pending). */
-int gsr_supports(const DrawState *d);
-void gsr_state(const DrawState *d);     /* for the primitives that follow */
+int gsr_supports(const GsState *d);
+void gsr_state(const GsState *d);     /* for the primitives that follow */
 void gsr_triangle(const GsVertex *a, const GsVertex *b, const GsVertex *c);
 void gsr_sprite(const GsVertex *a, const GsVertex *b);
 int gsr_pending(uint32_t page);         /* queued primitives draw into this 8 KiB page */

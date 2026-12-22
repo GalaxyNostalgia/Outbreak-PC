@@ -231,12 +231,12 @@ void gs_reset(void) {
 
 /* ---- drawing ---- */
 
-static void use_texture_cache(DrawState *d);
+static void use_texture_cache(GsState *d);
 
 /* Whether TEX1 asks for bilinear filtering: MMAG when the texture is drawn magnified, MMIN when
    reduced (mipmaps aren't modelled: the full-size level stands in for them). The level of detail
    is taken once per primitive, from its last vertex. */
-static int filter_linear(const DrawState *d) {
+static int filter_linear(const GsState *d) {
     uint64_t t = d->tex1;
     int mag = (int)bits(t, 5, 1), min = (int)bits(t, 6, 3);
     int minl = min == 1 || min >= 4;
@@ -247,7 +247,7 @@ static int filter_linear(const DrawState *d) {
     return lod <= 0.0f ? mag : minl;
 }
 
-static void setup(DrawState *d) {
+static void setup(GsState *d) {
     uint64_t p = bits(g.prmodecont, 0, 1) ? g.prim : g.prmode;
     d->attr = (uint32_t)bits(p, 3, 8);
     Context *c = &g.ctx[bits(p, 9, 1)];
@@ -306,8 +306,8 @@ static void setup(DrawState *d) {
 }
 
 /* The drawing state for the next primitive: made again only after something changed. */
-static const DrawState *current_state(void) {
-    static DrawState d;
+static const GsState *current_state(void) {
+    static GsState d;
     static int slow = -1;
     if (slow < 0) slow = getenv("OUTBREAK_NO_FASTGS") != NULL;
     int changed = state_dirty;
@@ -344,7 +344,7 @@ static uint32_t expand16(uint32_t v) {
     return r | gg << 8 | b << 16 | a << 24;
 }
 
-static uint32_t clut_lookup(const DrawState *d, uint32_t index) {
+static uint32_t clut_lookup(const GsState *d, uint32_t index) {
     if (d->csm) {                                   /* CSM2: a row of a CT16 texture at (COU, COV) */
         uint32_t cbw = (uint32_t)bits(g.texclut, 0, 6), cou = (uint32_t)bits(g.texclut, 6, 6) * 16;
         uint32_t cov = (uint32_t)bits(g.texclut, 12, 10);
@@ -365,7 +365,7 @@ static uint32_t clut_lookup(const DrawState *d, uint32_t index) {
 }
 
 /* The texel at (x, y) of the texture, as RGBA8888. */
-static uint32_t texel_at(const DrawState *d, uint32_t x, uint32_t y) {
+static uint32_t texel_at(const GsState *d, uint32_t x, uint32_t y) {
     uint32_t raw = read_raw(d->tpsm, d->tbp, d->tbw, x, y);
     switch (d->tpsm) {
     case PSMCT32: case PSMZ32: return raw;
@@ -376,14 +376,14 @@ static uint32_t texel_at(const DrawState *d, uint32_t x, uint32_t y) {
     }
 }
 
-static inline uint32_t texel(const DrawState *d, int32_t u, int32_t v) {
+static inline uint32_t texel(const GsState *d, int32_t u, int32_t v) {
     uint32_t x = wrap(d->wms, u, d->tw, d->minu, d->maxu), y = wrap(d->wmt, v, d->th, d->minv, d->maxv);
     if (d->tex && x < d->tw && y < d->th) return d->tex[y * d->tw + x];
     return texel_at(d, x, y);
 }
 
 /* The texture at (u, v) in 1/16 texels, filtered as TEX1 asks. */
-static inline uint32_t sample(const DrawState *d, int32_t u, int32_t v) {
+static inline uint32_t sample(const GsState *d, int32_t u, int32_t v) {
     if (!d->linear) return texel(d, u >> 4, v >> 4);
     u -= 8;                                         /* a texel's centre is at .5 */
     v -= 8;
@@ -402,7 +402,7 @@ static inline uint32_t sample(const DrawState *d, int32_t u, int32_t v) {
 }
 
 static uint32_t clut_colours(void *ctx, uint32_t *out) {
-    const DrawState *d = ctx;
+    const GsState *d = ctx;
     uint32_t n = bits_per_pixel(d->tpsm) == 4 ? 16 : 256;
     for (uint32_t i = 0; i < n; i++) out[i] = clut_lookup(d, i);
     return n;
@@ -411,7 +411,7 @@ static uint32_t clut_colours(void *ctx, uint32_t *out) {
 static uint32_t cache_texel(void *ctx, uint32_t x, uint32_t y) { return texel_at(ctx, x, y); }
 
 /* The primitive's texture from the cache (when it can be cached). */
-static void use_texture_cache(DrawState *d) {
+static void use_texture_cache(GsState *d) {
     d->tex = NULL;
     if (!d->tme || d->csm) return;
     TexKey k = {d->tbp, d->tbw, d->tpsm, d->tw, d->th, d->cbp, d->cpsm, d->csa, g.texa};
@@ -425,7 +425,7 @@ static inline uint32_t clamp8(int32_t v, int clampmode) {
     return (uint32_t)v & 0xFF;
 }
 
-static uint32_t read_frame(const DrawState *d, int32_t x, int32_t y) {
+static uint32_t read_frame(const GsState *d, int32_t x, int32_t y) {
     uint32_t v = read_raw(d->fpsm, d->fbp, d->fbw, (uint32_t)x, (uint32_t)y);
     if (d->fpsm == PSMCT16 || d->fpsm == PSMCT16S) {
         return (v & 31) << 3 | ((v >> 5) & 31) << 11 | ((v >> 10) & 31) << 19 | ((v >> 15) & 1) << 31;
@@ -436,7 +436,7 @@ static uint32_t read_frame(const DrawState *d, int32_t x, int32_t y) {
 
 /* One pixel through the pipeline: texture (tu, tv in 1/16 texels), alpha test, depth test,
    blending, write. */
-static inline void pixel(const DrawState *d, int32_t x, int32_t y, uint32_t z, int r, int gg, int b, int a,
+static inline void pixel(const GsState *d, int32_t x, int32_t y, uint32_t z, int r, int gg, int b, int a,
                   int32_t tu, int32_t tv) {
     if (d->tme) {
         uint32_t t = sample(d, tu, tv);
@@ -542,7 +542,7 @@ static inline void pixel(const DrawState *d, int32_t x, int32_t y, uint32_t z, i
     if (write_z) write_raw(d->zpsm, d->zbp, d->fbw, (uint32_t)x, (uint32_t)y, z);
 }
 
-static int frame_ok(const DrawState *d) {
+static int frame_ok(const GsState *d) {
     switch (d->fpsm) {
     case PSMCT32: case PSMCT24: case PSMCT16: case PSMCT16S: case PSMZ32: case PSMZ24: case PSMZ16: case PSMZ16S:
         return 1;
@@ -552,12 +552,12 @@ static int frame_ok(const DrawState *d) {
 }
 
 /* Scissor and offset: the drawing area in window pixels, inclusive. */
-static void area(const DrawState *d, int32_t *ofx, int32_t *ofy, int32_t *sx0, int32_t *sy0, int32_t *sx1, int32_t *sy1) {
+static void area(const GsState *d, int32_t *ofx, int32_t *ofy, int32_t *sx0, int32_t *sy0, int32_t *sx1, int32_t *sy1) {
     *ofx = d->ofx; *ofy = d->ofy;
     *sx0 = d->sx0; *sx1 = d->sx1; *sy0 = d->sy0; *sy1 = d->sy1;
 }
 
-static void tex_coords(const DrawState *d, const Vertex *v, float *u, float *vv, float *q) {
+static void tex_coords(const GsState *d, const Vertex *v, float *u, float *vv, float *q) {
     if (d->fst) {
         *u = (float)v->u / 16.0f;
         *vv = (float)v->v / 16.0f;
@@ -570,7 +570,7 @@ static void tex_coords(const DrawState *d, const Vertex *v, float *u, float *vv,
 }
 
 /* OUTBREAK_TRACE_GS=from-to (vblanks): a line on stderr for each primitive drawn then. */
-static void trace_prim(const DrawState *d, const char *kind, const Vertex *a, const Vertex *b) {
+static void trace_prim(const GsState *d, const char *kind, const Vertex *a, const Vertex *b) {
     extern uint32_t pc_vblank_count;
     static uint32_t from = 1, to;
     static int init;
@@ -597,7 +597,7 @@ static void trace_prim(const DrawState *d, const char *kind, const Vertex *a, co
 }
 
 static void draw_sprite(const Vertex *v0, const Vertex *v1) {
-    const DrawState d = *current_state();
+    const GsState d = *current_state();
     trace_prim(&d, "sprite", v0, v1);
     if (d.fast) {
         gsr_sprite(v0, v1);
@@ -650,7 +650,7 @@ static void draw_sprite(const Vertex *v0, const Vertex *v1) {
 }
 
 static void draw_triangle(const Vertex *a, const Vertex *b, const Vertex *c) {
-    const DrawState d = *current_state();
+    const GsState d = *current_state();
     trace_prim(&d, "triangle", a, c);
     if (d.fast) {
         gsr_triangle(a, b, c);
@@ -706,7 +706,7 @@ static void draw_triangle(const Vertex *a, const Vertex *b, const Vertex *c) {
 }
 
 static void draw_line(const Vertex *a, const Vertex *b) {
-    const DrawState d = *current_state();
+    const GsState d = *current_state();
     trace_prim(&d, "line", a, b);
     gsr_flush();
     if (!frame_ok(&d)) return;

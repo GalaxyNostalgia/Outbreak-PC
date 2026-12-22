@@ -16,6 +16,7 @@
 #include <vector>
 
 #ifdef _WIN32
+#define NOMINMAX
 #include <windows.h>
 #else
 #include <pthread.h>
@@ -41,8 +42,8 @@ struct Prim {
     int32_t u, v, du, dv;               // sprites: 16.16 texels
 };
 
-std::vector<DrawState> states;
-std::vector<Prim, std::allocator<Prim>> prims;
+std::vector<GsState> states;
+std::vector<Prim> prims;
 uint8_t pending[512];
 bool any_pending;
 
@@ -59,7 +60,7 @@ inline uint32_t wrap(uint32_t mode, int32_t c, uint32_t size, uint32_t min, uint
     }
 }
 
-template <bool LINEAR> inline uint32_t sample(const DrawState &d, int32_t u, int32_t v) {
+template <bool LINEAR> inline uint32_t sample(const GsState &d, int32_t u, int32_t v) {
     auto wu = [&](int32_t c) { return wrap(d.wms, c, d.tw, d.minu, d.maxu); };
     auto wv = [&](int32_t c) { return wrap(d.wmt, c, d.th, d.minv, d.maxv); };
     if (!LINEAR) return d.tex[wv(v >> 4) * d.tw + wu(u >> 4)];
@@ -104,7 +105,7 @@ struct Row {
 
 enum { TEX_NONE, TEX_SPRITE, TEX_FLAT, TEX_PERSP };
 
-template <int TEX, bool LINEAR> void span(const DrawState &d, const Prim &p, const Row &row) {
+template <int TEX, bool LINEAR> void span(const GsState &d, const Prim &p, const Row &row) {
     const int flay = d.fpsm == PSMCT16 ? GS_L16 : d.fpsm == PSMCT16S ? GS_L16S : GS_L32;
     const int zlay = d.zpsm == PSMZ16 ? GS_L16 : d.zpsm == PSMZ16S ? GS_L16S : GS_L32;
     const bool f16 = flay != GS_L32, z16 = zlay != GS_L32, z24 = d.zpsm == PSMZ24;
@@ -339,9 +340,9 @@ template <int TEX, bool LINEAR> void span(const DrawState &d, const Prim &p, con
     }
 }
 
-using SpanFn = void (*)(const DrawState &, const Prim &, const Row &);
+using SpanFn = void (*)(const GsState &, const Prim &, const Row &);
 
-SpanFn span_for(const DrawState &d, bool sprite) {
+SpanFn span_for(const GsState &d, bool sprite) {
     if (!d.tme) return span<TEX_NONE, false>;
     if (sprite) return d.linear ? span<TEX_SPRITE, true> : span<TEX_SPRITE, false>;
     if (d.fst) return d.linear ? span<TEX_FLAT, true> : span<TEX_FLAT, false>;
@@ -353,7 +354,7 @@ SpanFn span_for(const DrawState &d, bool sprite) {
 constexpr int kBand = 3;                // rows per band: 1 << kBand
 
 void draw_prim(const Prim &p, unsigned id, unsigned workers) {
-    const DrawState &d = states[p.state];
+    const GsState &d = states[p.state];
     if (d.zte && d.ztst == 0) return;
     const SpanFn fn = span_for(d, p.sprite);
     for (int32_t y = p.y0; y < p.y1; y++) {
@@ -459,14 +460,14 @@ void mark(uint32_t bp, uint32_t bw, uint32_t psm, const Prim &p) {
 }
 
 void submit(Prim &p) {
-    const DrawState &d = states.back();
+    const GsState &d = states.back();
     p.state = static_cast<uint32_t>(states.size() - 1);
     mark(d.fbp, d.fbw, d.fpsm, p);
     if (d.zte && !d.zmsk) mark(d.zbp, d.fbw, d.zpsm, p);
     any_pending = true;
     prims.push_back(p);
     if (prims.size() >= kMaxPrims) {
-        DrawState keep = d;             // the primitives that follow still use it
+        GsState keep = d;             // the primitives that follow still use it
         gsr_flush();
         states.push_back(keep);
     }
@@ -474,7 +475,7 @@ void submit(Prim &p) {
 
 }
 
-extern "C" int gsr_supports(const DrawState *d) {
+extern "C" int gsr_supports(const GsState *d) {
     switch (d->fpsm) {
     case PSMCT32: case PSMCT24: case PSMCT16: case PSMCT16S: break;
     default: return 0;
@@ -493,7 +494,7 @@ extern "C" int gsr_supports(const DrawState *d) {
     return 1;
 }
 
-extern "C" void gsr_state(const DrawState *d) {
+extern "C" void gsr_state(const GsState *d) {
     if (states.size() >= kMaxStates) gsr_flush();
     if (!states.empty() && (prims.empty() || prims.back().state != states.size() - 1)) states.back() = *d;
     else states.push_back(*d);
@@ -525,7 +526,7 @@ extern "C" void gsr_flush(void) {
 }
 
 extern "C" void gsr_triangle(const GsVertex *a, const GsVertex *b, const GsVertex *c) {
-    const DrawState &d = states.back();
+    const GsState &d = states.back();
     const GsVertex *v[3] = {a, b, c};
     const bool gouraud = d.attr & 1;
     double X[3], Y[3];
@@ -603,7 +604,7 @@ extern "C" void gsr_triangle(const GsVertex *a, const GsVertex *b, const GsVerte
 }
 
 extern "C" void gsr_sprite(const GsVertex *v0, const GsVertex *v1) {
-    const DrawState &d = states.back();
+    const GsState &d = states.back();
     int32_t X0 = v0->x - d.ofx, Y0 = v0->y - d.ofy, X1 = v1->x - d.ofx, Y1 = v1->y - d.ofy;
     if (X1 == X0 || Y1 == Y0) return;
     float u0, t0, u1, t1;

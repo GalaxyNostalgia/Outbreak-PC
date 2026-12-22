@@ -99,13 +99,13 @@ desyncs, the gameplay code involved will use PS2-accurate float helpers on PC.
 
 The game code is C and stays C: the same files must compile to the original with the PS2 compiler.
 The platform layer is C, with C++17 (no exceptions or RTTI, C interfaces) where it pays off:
-- `src/texcache.cpp`: decoded textures. The software GS used to decode every texel it sampled
-  (swizzled addressing, CLUT lookup, 16-bit expansion); textures used repeatedly are now decoded once
-  and reused until their GS memory pages are written (every GS write bumps its 8 KiB page's count).
-  Textures rewritten about as often as they're drawn (movie frames) aren't decoded at all. Output is
-  identical (`OUTBREAK_NO_FASTGS=1` draws with the plain path for comparison); the native renderer will upload
-  from the same cache.
-- next: the native 3D renderer (VU1 packets to the GPU) and the Obsrv network layer.
+- `src/texcache.cpp`: decoded textures, found by what's in them (a hash of their GS memory blocks and
+  CLUT): the game streams its textures through the same memory every frame, and each is decoded only
+  once. Every GS write bumps its 8 KiB page's count, so an unchanged texture isn't even hashed.
+- `src/gsraster.cpp`: triangles and sprites, queued and drawn by all processors, each its own rows;
+  the queue is finished before anything else touches the memory it draws into.
+- `src/vu1.cpp`: what the game's VU1 programs do.
+- next: a GPU renderer (from the same packets and texture cache) and the Obsrv network layer.
 
 The 32-bit Linux build compiles with `-fno-pie` (it is linked `-no-pie`): position-independent i386
 code spends a register and a call per function on finding its globals, which cost the software GS
