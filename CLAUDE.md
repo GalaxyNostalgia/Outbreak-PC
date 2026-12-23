@@ -402,4 +402,10 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   across the call (scene.c func_006BCEF0). `(s8)f()` with `f` declared `s32` where the original extends again after the call.
 - `strrchr(s, '\\\\')` written with too many backslashes is a multi-character constant: never found (loader.c). The game's
   names of 16 characters have no terminator: copy them to 17 bytes before passing them to a C string function.
+- A number in the data that looks like an address gets relocated by gen_data and reads differently on each build: weapon
+  kind 35's record holds 0x00230400, and the one crash of the hellfire tours (func_005A3E60) fits only that kind in hand. Signs: a pointer alone among numbers, or
+  one to an address that isn't the start of anything. Add it to `number` in `config/f1.json`. (After changing that file:
+  `rm -rf build/*/gen`.)
+- An enemy that does nothing may just not see anyone: its sight (unkBCC, unkBD0) comes from its set; the hellfire boss's
+  is 100. Look at unkBF8 (how much it notices each player; 250 is enough for it) before suspecting its code.
 - A build that fails while its output goes through `grep` leaves the old program: stop the script on it.

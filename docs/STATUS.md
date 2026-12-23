@@ -18,19 +18,24 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
   results, the unlocks, saving (`save_s4`). For that the leech's hp was set to 20 first: it was never beaten in full.
   Not seen: the dog's hold on someone who is down (2, 2). Not run again since fixes that touch them: scenario 2's
   boss (its hit boxes), the moving cameras of scenarios 1 and 2 (func_0058FDB0: they turned the wrong way).
-- Scenario 4 (hellfire) starts from that save and can be walked in; its first enemies and its script aren't in C (1 below).
+- Scenario 4 (hellfire), from a save (`save_s4`): its opening script and jobs (jobs01.c), all 24 rooms (27-38, 40-51)
+  entered by warping with random input, with every enemy set on, without a crash or missing code; its enemies: the
+  lickers (licker.c, type 00), the bursts of fire (fire.c, 3c), zombies (01 and 3d), crows (05, room 47) and the boss
+  over the hall (lickerboss.c, 14, room 35 with scene flag 50). The lickers were hit and
+  killed standing, on a wall and lying, the boss hanging and while it beats about (`hits.py`). Not tried: hits while
+  either holds someone, its puzzles in order, its end (the boss's death sets event 0x12E and its set's
+  own; what follows wasn't run), a licker's hold ended by the partner.
 - English text with the fan patch's disc. Windows build tested under Wine (scenarios 1 to 4, random input; last on
-  2026-12-23, scenarios 3 and 4). `--dump-frames` only works with `--headless`.
+  2026-12-23 at night, all four). `--dump-frames` only works with `--headless`.
 
 ## Missing, in the order planned
 
-1. Scenario 4 (hellfire): `save_s4`, the input chain of scenario 3. What its first room asks for: func_00572CB0 (its job:
-   136 instructions, with 00572ED0, 00573120, 005D3990, 005D3C10, 005D3EA0), func_0058BA20 (motion sounds, 248:
-   motgen.py), and two enemy kinds: func_005EAF10 (31 functions, about 3,500 instructions) and func_006CC7C0 (15 small
-   ones). Work on the kinds as on crow.c. Then a tour of its rooms (`rooms.sh` / `sc3bg.sh` with that save), as for 2 and 3.
-2. Playing scenarios 2 and 3 through by hand (its puzzles in order). The other enemy kinds (about 1,000 functions of game
+1. Scenario 4's end: the boss dead (`FLAGS=50`, hits.py with FN=func_0057EFA0, room 35), then the scripts after it, the
+   ending scene, the results, the unlocks and a save for scenario 5 (as scenario 3's: `boat.sh`, `ride.sh`). Then
+   scenario 5, the same way: `sets.py` for its enemies, its jobs, its rooms.
+2. Playing scenarios 2, 3 and 4 through by hand (its puzzles in order). The other enemy kinds (about 1,000 functions of game
    aren't in C yet; many are these or online code).
-3. The other scenarios' jobs: func_006C7740 (0x29), room 1's 00570850 on; single func_00836C40.
+3. The other scenarios' jobs: func_006C7740 (0x29).
 4. VU1 programs 0x00-0x07, 0x09, 0x0B, 0x0C, 0x0F, 0x11, 0x12, 0x14, 0x16, 0x17, and their constants' functions in main
    (001994B0, 001995D0, 001998C0, 00199AC0, 0019A090 to 0019BB50). One that is left out can
    leave a DMA chain without an end: the game hangs (this is how 0x0E showed).
@@ -41,8 +46,8 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
 
 ## The user's machine
 
-Game folder `Downloads\Biohazard`: test builds in `outbreak-pc-test\<date>\` (replace the exe, keep the .bat files
-and `saves`), the resume pack in `_decomp_input\resume`, disc fetches in `_decomp_input\stage\fetch`.
+Game folder `Downloads\Biohazard`: test builds in `outbreak-pc-test\<date>\` (a new folder for each build;
+the older ones and their `saves` are left alone), the resume pack in `_decomp_input\resume`, disc fetches in `_decomp_input\stage\fetch`.
 
 ## Session scripts
 
@@ -70,6 +75,11 @@ and `saves`), the resume pack in `_decomp_input\resume`, disc fetches in `_decom
   room's things (model:action.step), `ZONES=1` its zones, `PUT=room,tick,x,y,z` moves our player, `MOVE=room,tick,model,x,y,z`
   an enemy, `PUTN=1` only once, `GIVE=room,tick,item`, `CALL="33+100:expression"` calls something, `NOIN=",UP@3500+40"` instead of random input.
   `B=1.8 sh sheetd.sh /tmp/claude-0/r_name 3700 3800 ...`: a contact sheet of it, brightened.
+- `sh r4.sh name rooms stop`: the same for scenario 4 (`save_s4`, `~/outbreak-work/maps/map4.json`; needs `/tmp/w`), its log
+  filtered: `TF='h2200'` only the things that match (h + hp), `W` a line's width, `TL` lines. All sets on:
+  `FLAGS=50,51,52,53,54,55,56,57,58,59,60,61,62,63`. The whole tour: rooms
+  `29,51,50,34,49,47,28,46,45,44,43,41,38,37,36,31,35,48,32,42,40,33,30`, stop 22000, about 13 minutes.
+- `sh nmall.sh /full/path/file.c`: how many instructions differ in each guarded function of a game file.
 - With several rooms in `ONLY`, `FIRST` is the stay in each but the last, `STAY` in the last. `FLAGLOG=1` says when scene
   flags change, `HPSET=model,vb,hp` sets an enemy's hp; the things' lines show their hp, our position and action.
   `PUT` takes a heading as a sixth number.
