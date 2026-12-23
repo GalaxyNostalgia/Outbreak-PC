@@ -5,6 +5,7 @@ gdb.execute("set pagination off");gdb.execute("set confirm off")
 MAP=os.environ.get('MAP','/tmp/claude-0/map.json'); STAY=int(os.environ.get('STAY','450')); FROM=int(os.environ.get('FROM','5750'))
 FIRST=int(os.environ.get('FIRST',str(STAY)))
 ONLY=[int(x) for x in os.environ.get('ONLY','').split(',') if x]
+NONLY=max(1,len(ONLY))
 db=json.load(open(MAP)) if os.path.exists(MAP) else {"exits":{},"seen":[],"bad":[]}
 def save(): json.dump(db,open(MAP,'w'))
 inf=gdb.selected_inferior
@@ -50,7 +51,11 @@ class K(gdb.Breakpoint):
         t=rd(int(gdb.parse_and_eval('$esp'))+4,'<I')[0]
         w(t+0x11C,'<I',A('((DrawObjFull*)&D_00476DD0)[0]')); w(t+8,'<4B',a,b,0xFF if a==3 else 0,0)
         print("POKE vb",vb,"act",a,b,"kind",hex(rd(t+3,'<B')[0]),"hp",rd(t+0x544,'<h')[0],flush=True); return False
+FLAGLOG=os.environ.get('FLAGLOG')   # says when scene flags change
+HPSET=[int(x,0) for x in os.environ.get('HPSET','').split(',') if x]   # model,vb,hp: the things of that model get it
+PUTS=[1]*int(os.environ.get('PUTN','99'))
 class S(gdb.Breakpoint):
+    fl=None
     n=0; last=None; done=False; warps=0
     def stop(self):
         beat[0]=time.time(); g=A('D_0048BF60'); o=A('D_00306590'); st=rd(g,'<b')[0]
@@ -58,9 +63,14 @@ class S(gdb.Breakpoint):
         vb=int(gdb.parse_and_eval(VB)) if VB else 0
         room=rd(o+0x1C,'<H')[0]
         self.n+=1
+        if FLAGLOG:
+            F=rd(int(gdb.parse_and_eval('(unsigned)&D_0048AC10+0xFB0')),'<32I')
+            if F!=self.fl:
+                if self.fl: print('FLAGS vb',vb,['%s%d'%('+' if F[i]>>b&1 else '-',i*32+b) for i in range(32) for b in range(32) if (F[i]^self.fl[i])>>b&1][:40],flush=True)
+                self.fl=F
         P=A('((DrawObjFull*)&D_00476DD0)[0]')
         if self.n>5 and vb>=FROM: w(P+0x544,'<h',2000)
-        if PUT and room==PUT[0] and self.n==PUT[1]: w(P+0x38,'<3f',*PUT[2:]); w(P+0x44,'<3f',*PUT[2:]); print('PUT',vb,flush=True)
+        if PUT and room==PUT[0] and self.n==PUT[1] and PUTS.pop(0) if PUTS else False: w(P+0x38,'<3f',*PUT[2:5]); w(P+0x44,'<3f',*PUT[2:5]); PUT[5:] and (w(P+0x92,'<h',PUT[5]),w(P+0xC4C,'<h',PUT[5])); print('PUT',vb,flush=True)
         if CALL and CALL[0][0]=='%d+%d'%(room,self.n): CALLS.append('p '+CALL.pop(0)[1]); return True
         if GIVE and room==GIVE[0] and self.n==GIVE[1]:
             I=A('game__D_003967D0') if False else int(gdb.parse_and_eval("(unsigned)&D_003967D0"))
@@ -68,6 +78,12 @@ class S(gdb.Breakpoint):
                 e=I+k*ISZ
                 if rd(e+6,'<H')[0]==GIVE[2]:
                     CALLS.append("p ((signed char(*)(unsigned,unsigned,unsigned,unsigned))game__func_005C4900)(%d,0,0,%d)"%(P,k)); CALLS.append('p ((void(*)(unsigned,unsigned))game__func_005C1A60)(%d,%d)'%(P,k)); w(e+0x28,'<h',1); return True
+        if HPSET and vb>=HPSET[1]:
+            q=rd(A('D_0023BDF4'),'<I')[0]
+            while q:
+                if rd(q+3,'<B')[0]==HPSET[0]: print('HP of',hex(HPSET[0]),rd(q+0x544,'<h')[0],'->',HPSET[2],'vb',vb,flush=True); w(q+0x544,'<h',HPSET[2])
+                q=rd(q+0x1C,'<I')[0]
+            HPSET.clear()
         if MOVE and room==MOVE[0] and self.n==MOVE[1]:
             q=rd(A('D_0023BDF4'),'<I')[0]
             while q:
@@ -79,8 +95,8 @@ class S(gdb.Breakpoint):
         if self.n==150 or self.n==STAY-10 or self.n%EVERY==0:
             q=rd(A('D_0023BDF4'),'<I')[0]; L=[]
             while q and len(L)<40:
-                b=rd(q,'<12B'); L.append("%02x%s:%d.%d.%d(%d,%d,%d)"%(b[3],'' if b[1] else '-',b[8],b[9],b[10],*[round(v) if v==v else -9999 for v in rd(q+0x38,'<3f')])); q=rd(q+0x1C,'<I')[0]
-            print("THINGS",room,L,flush=True)
+                b=rd(q,'<12B'); L.append("h%d "%rd(q+0x544,'<h')[0]+"%02x%s:%d.%d.%d(%d,%d,%d)"%(b[3],'' if b[1] else '-',b[8],b[9],b[10],*[round(v) if v==v else -9999 for v in rd(q+0x38,'<3f')])); q=rd(q+0x1C,'<I')[0]
+            print("THINGS",room,'vb',vb,'us',[round(v) for v in rd(P+0x38,'<3f')],'act',rd(P+8,'<4B'),'hp',rd(P+0x544,'<h')[0],L,flush=True)
         if self.n==120 and os.environ.get('ZONES'):
             z=rd(A('D_0023BD90'),'<I')[0]; k=0
             while z and k<200:
@@ -88,7 +104,7 @@ class S(gdb.Breakpoint):
                 z=rd(z+0x28,'<I')[0]; k+=1
         if self.n==20:
             z=zones(); db["exits"][str(room)]=z; save(); print("EXITS",room,z,flush=True)
-        if self.n>=(STAY if self.warps else FIRST) and vb>=FROM and not self.done:
+        if self.n>=(STAY if self.warps>=NONLY else FIRST) and vb>=FROM and not self.done:
             if room not in db["seen"]: db["seen"].append(room); save()
             e=pick()
             if e is None:

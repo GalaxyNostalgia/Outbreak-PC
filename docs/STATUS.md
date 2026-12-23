@@ -12,28 +12,26 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
   boss's actions (`POKE`), not by playing it through: the puzzles between the rooms are untested as a chain.
 - Scenario 3 (the hive), from a save: all 26 rooms (2-14, 16, 22, 24-34) entered by warping, their locks, lifts and
   air ducts (jobs1c.c), and its enemies: the leeches (leech.c), the man of leeches (leechman.c, leechbody.c), the
-  zombies, the dog (dog.c) and the giant leech at the boat with what can be shot there (leechboss.c, shotthings.c).
-  Most of their actions were forced (`POKE`) and looked at. Not seen on screen yet: the dog's hold on someone who is
-  down (2, 2) and most of its lying down; the giant leech's spit, tail and death (they ran, out of the camera's sight).
-  The big one of scenario 2 had its hit boxes read from the wrong place (enemyboss.c, fixed): not run again since.
-  The Windows build wasn't made since scenario 3's code came in. Dying there leads to the results. Its end isn't reached
-  yet: see 1 below.
-- English text with the fan patch's disc. Windows build tested under Wine (both scenarios, random input).
+  zombies, the dog (dog.c), the crows on the roof (crow.c: room 34 with scene flag 13) and the giant leech
+  (leechboss.c, shotthings.c). Its whole end: the chain at the boat (the first scenes played by the game's engine:
+  scenecast.c, scenemoves.c, sceneeffects.c), the ride, the leech that comes by itself, its death, the ending scene, the
+  results, the unlocks, saving (`save_s4`). For that the leech's hp was set to 20 first: it was never beaten in full.
+  Not seen: the dog's hold on someone who is down (2, 2). Not run again since fixes that touch them: scenario 2's
+  boss (its hit boxes), the moving cameras of scenarios 1 and 2 (func_0058FDB0: they turned the wrong way).
+- Scenario 4 (hellfire) starts from that save and can be walked in; its first enemies and its script aren't in C (1 below).
+- English text with the fan patch's disc. Windows build tested under Wine (scenarios 1 to 4, random input; last on
+  2026-12-23, scenarios 3 and 4). `--dump-frames` only works with `--headless`.
 
 ## Missing, in the order planned
 
-1. Scenario 3's end. Using the chain's key (item 0x3207) at the boat (room 33) starts a scene played by the game's
-   engine, the first one met: func_005BC430 (gametask.c) sets it up, and what it calls isn't in C: game func_005BC690,
-   005BCD80, 005C08C0 (reads the scene's file: lists of moves), 005BF950 (its people and things) and 14 below it,
-   main func_001D79A0, 001D4E80, 001D4FC0, 001D5670, 001D43E0: about 2,800 instructions; more will show when it runs.
-   To get there: `GIVE=33,100,0x3207 PUT=33,110,5920,-800,3700 FIRST=60 STAY=9000
-   NOIN=",START@3800,CIRCLE@3900,CIRCLE@3960,CIRCLE@4020" sh sc3bg.sh use 33 4900` (black from 3984 on until then).
-   Then the boss as it comes by itself, the boat, the ending and what it unlocks. Also there: the crows (enemy kind 5,
-   func_005AFE80, model 5: room 34 with scene flag 13), 57 functions.
-2. Playing scenarios 2 and 3 through by hand (its puzzles in order). The other enemy kinds (about 1,500 functions of game
-   aren't in C yet; many are these or online code), and func_005A17B0 / func_005A1AD0.
+1. Scenario 4 (hellfire): `save_s4`, the input chain of scenario 3. What its first room asks for: func_00572CB0 (its job:
+   136 instructions, with 00572ED0, 00573120, 005D3990, 005D3C10, 005D3EA0), func_0058BA20 (motion sounds, 248:
+   motgen.py), and two enemy kinds: func_005EAF10 (31 functions, about 3,500 instructions) and func_006CC7C0 (15 small
+   ones). Work on the kinds as on crow.c. Then a tour of its rooms (`rooms.sh` / `sc3bg.sh` with that save), as for 2 and 3.
+2. Playing scenarios 2 and 3 through by hand (its puzzles in order). The other enemy kinds (about 1,000 functions of game
+   aren't in C yet; many are these or online code).
 3. The other scenarios' jobs: func_006C7740 (0x29), room 1's 00570850 on; single func_00836C40.
-4. VU1 programs 0x00-0x07, 0x09, 0x0B, 0x0C, 0x0F-0x12, 0x14, 0x16, 0x17, and their constants' functions in main
+4. VU1 programs 0x00-0x07, 0x09, 0x0B, 0x0C, 0x0F, 0x11, 0x12, 0x14, 0x16, 0x17, and their constants' functions in main
    (001994B0, 001995D0, 001998C0, 00199AC0, 0019A090 to 0019BB50). One that is left out can
    leave a DMA chain without an end: the game hangs (this is how 0x0E showed).
 5. Sound (none yet; game func_006A4D90 and main func_001ADC80 / func_001ADD00 queue several voice streams), then the GPU renderer.
@@ -70,8 +68,18 @@ and `saves`), the resume pack in `_decomp_input\resume`, disc fetches in `_decom
   `/tmp/claude-0/r_name` (two can run at once). For this and rooms.sh: `FIRST=60` ticks in the first room, `FLAGS=12` scene
   flags to set (an enemy set's flag: `PY=/tmp/claude-0/sets.py sh sc3bg.sh sets 8 3600` lists the sets), `EVERY=300` lists the
   room's things (model:action.step), `ZONES=1` its zones, `PUT=room,tick,x,y,z` moves our player, `MOVE=room,tick,model,x,y,z`
-  an enemy, `GIVE=room,tick,item`, `CALL="33+100:expression"` calls something, `NOIN=",UP@3500+40"` instead of random input.
+  an enemy, `PUTN=1` only once, `GIVE=room,tick,item`, `CALL="33+100:expression"` calls something, `NOIN=",UP@3500+40"` instead of random input.
   `B=1.8 sh sheetd.sh /tmp/claude-0/r_name 3700 3800 ...`: a contact sheet of it, brightened.
+- With several rooms in `ONLY`, `FIRST` is the stay in each but the last, `STAY` in the last. `FLAGLOG=1` says when scene
+  flags change, `HPSET=model,vb,hp` sets an enemy's hp; the things' lines show their hp, our position and action.
+  `PUT` takes a heading as a sixth number.
+- `sh boat.sh [stop] [every]`: the chain at the boat; `sh ride.sh stop from every [to]`: scenario 3's whole end (`X=",..."`
+  more input). Saving at the end: LEFT before CIRCLE (the question's default is no).
+- `PY=/tmp/claude-0/hits.py HITS=3900:0:0:5,5000:0:2:100 sh sc3bg.sh ...`: hits given to a kind's enemies (vb:which:how
+  hard:damage), and what they do then.
+- `python3 calls.py game 5B4A70,5AD5B0 func...`: what the argument registers hold at each call to those (m2c loses them);
+  `python3 motions.py 5B4600 func...`: the motion and start frame of each call to a kind's "start a motion".
+  `sh cpc.sh "message"` commits and pushes this repo. `PY=lt.py`: the names of the files the game loads.
 - A new kind of enemy: `python3 args.py game func_X` (arguments, results, tables of its functions), `python3 alike.py game list`
   (finished functions most like them), autodraft.py, `python3 norm.py in.c out.c` (the project's names), then
   `python3 guards.py /full/path/file.c game` (sets and removes the NON_MATCHING guards by what matches).

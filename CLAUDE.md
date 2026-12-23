@@ -394,3 +394,12 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   func_0068DF20, enemynet.c func_0060EB40 (its caller left out the pointer it had set long before). Read what each
   caller has in those registers.
 - The hit boxes of enemies are `**D_006F4C..[0]` (a pointer to a pointer): enemyboss.c had one `*` too few.
+- A kind's collision sphere (unkC70) comes from `**D_006F4C..[0]` too when the asm loads twice before the four `lwc1`
+  (`lw v1,%lo(D)(at)`, `lw v1,0(v1)`): with one `*` too few its radius was 0 and a crow hung in a wall. A thing that
+  stands still while its action goes on: gdb watchpoint on its x, and look at 0x1AC (offset, radius).
+- MWCC's preprocessor replaces a macro's parameter `f` inside `255.0f`: name it something else.
+- `if (len <= rs)` with `f32 len = f(); f32 rs = ra + rb;` as initializers, in that order, keeps the arguments in `f20`/`f21`
+  across the call (scene.c func_006BCEF0). `(s8)f()` with `f` declared `s32` where the original extends again after the call.
+- `strrchr(s, '\\\\')` written with too many backslashes is a multi-character constant: never found (loader.c). The game's
+  names of 16 characters have no terminator: copy them to 17 bytes before passing them to a C string function.
+- A build that fails while its output goes through `grep` leaves the old program: stop the script on it.
