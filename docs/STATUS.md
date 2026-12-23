@@ -54,7 +54,11 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
 
 Game folder `Downloads\Biohazard`: test builds in `outbreak-pc-test\<date>\` (a new folder for each build;
 the older ones and their `saves` are left alone), the resume pack in `_decomp_input\resume`, disc fetches in `_decomp_input\stage\fetch`
-(`hellfire1.gz`: scenario 4's movies and the scenarios' speech, in the pack now).
+(`hellfire1.gz`: scenario 4's movies and the scenarios' speech).
+
+The pack there is of 2026-12-23 19:30 until it is refreshed (the machine was off at the session's end): it lacks `save_s5`
+(made again with `fin.sh`, or from the zip of that night's build, `saves-scenario5`), `maps/map5.json` (a tour makes it) and
+`hellfire1.gz`'s data (`sh tools/dev/apply.sh <staged fetch folder> hellfire1`).
 
 ## Session scripts
 
