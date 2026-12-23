@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DECL = re.compile(r"^[ \t]*(?:extern\s+|static\s+(?:inline\s+)?)?((?:const\s+|unsigned\s+|struct\s+)*\w+[\s\*]+?)"
-                  r"((?:\w+__)?(?:func_[0-9A-F]{8}))\s*\(([^;{}()]*(?:\([^()]*\)[^;{}()]*)*)\)\s*([;{])", re.M)
+                  r"((?:\w+__)?(?:func_[0-9A-F]{6,8}))\s*\(([^;{}()]*(?:\([^()]*\)[^;{}()]*)*)\)\s*([;{])", re.M)
 BITS = {"s8": 8, "u8": 8, "char": 8, "s16": 16, "u16": 16, "short": 16, "s32": 32, "u32": 32, "int": 32,
         "s64": 64, "u64": 64, "ret_s8": 8, "ret_u8": 8, "ret_s16": 16, "ret_u16": 16}
 
@@ -73,6 +73,7 @@ def main():
         text = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), f.read_text(), flags=re.S)
         for m in DECL.finditer(text):
             t, name, args, end = m.groups()
+            name = re.sub(r"func_([0-9A-F]+)$", lambda k: "func_" + k[1].zfill(8), name)   # (func_191F90)
             if t.split()[0] in ("return", "else", "case"):
                 continue
             sig = None if not args.strip() else "".join(kind(a) for a in split(args))
