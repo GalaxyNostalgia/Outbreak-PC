@@ -301,6 +301,34 @@ template <bool FOG> struct PlainRoom {
     }
 };
 
+// Room parts with their own colours that aren't cut: a triangle that reaches outside goes. With fog: 0x0D, without: 0x0A.
+template <bool FOG> struct Plain {
+    Mat4 view, clip;
+    UvMat uv;
+    Vec4 scale, range;
+
+    void start() {
+        scale = vec(1);
+        view = mat(2);
+        clip = mat(6);
+        uv = uvmat(10);
+        if (FOG) range = vec(13);
+    }
+    void run(const Batch &b) {
+        if (b.kind != 1) return pass(b);
+        strip(b, 3, [&](uint32_t a, Vertex &v) {
+            Vec4 pos = vec(a), p = point(view, pos);
+            float q = recip(p.w);
+            set_uv(v, uv(vec(a + 2)), q);
+            set_colour(v, vec(a + 1) * scale);
+            set_pos(v, p * q);
+            clip_test(point(clip, pos));
+            v.w = outside != 0 ? NO_DRAW : mem(a).u[3] & 0xFFFF;
+            if (FOG) v.w += fog(range, p.w);
+        });
+    }
+};
+
 // Characters: vertices moved by one bone (kind 1) or four with weights (kind 2), lit by a
 // directional light and two point lights, with fog. 0x13 leaves out back faces, 0x15 doesn't.
 template <bool CULL> struct Skinned {
@@ -440,10 +468,10 @@ Program programs[] = {
     {0x49ae4ce1672c1814ull, 0x07, MISSING},
     {0x2b070b8ffa656a65ull, 0x08, NATIVE(Shadow)},
     {0x0e752793cef810c4ull, 0x09, MISSING},
-    {0x78ad6a1fe1df7d23ull, 0x0A, MISSING},
+    {0x78ad6a1fe1df7d23ull, 0x0A, NATIVE(Plain<false>)},
     {0xc79412887c619aadull, 0x0B, MISSING},
     {0x7ea76236b8dc7ccbull, 0x0C, MISSING},
-    {0x7809f599575fe104ull, 0x0D, MISSING},
+    {0x7809f599575fe104ull, 0x0D, NATIVE(Plain<true>)},
     {0x64762fcab10967c9ull, 0x0E, NATIVE(PlainRoom<true>)},
     {0xcde2da99a3fbe587ull, 0x0F, MISSING},
     {0x650c32ec4eb0e312ull, 0x10, MISSING},
