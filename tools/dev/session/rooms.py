@@ -30,6 +30,17 @@ def pick():
     for ex in db["exits"].values():
         for e in ex:
             if e[2] not in db["seen"] and e[2] not in db["bad"] and 0<=e[2]<256: return e
+# POKE="game__func_00655B10,vb,act0,act1;...": the first thing that function (its kind's work) runs for after that v-blank
+# is put into an action, hit by our player
+POKE=[(p.split(',')[0],)+tuple(int(x,0) for x in p.split(',')[1:]) for p in os.environ.get('POKE','').split(';') if p]
+class K(gdb.Breakpoint):
+    def stop(self):
+        f,at,a,b=POKE[0]; vb=int(gdb.parse_and_eval(VB))
+        if self.location!='*'+f or vb<at: return False
+        POKE.pop(0); self.enabled=bool(POKE) and '*'+POKE[0][0]==self.location
+        t=rd(int(gdb.parse_and_eval('$esp'))+4,'<I')[0]
+        w(t+0x11C,'<I',A('((DrawObjFull*)&D_00476DD0)[0]')); w(t+8,'<4B',a,b,0xFF if a==3 else 0,0)
+        print("POKE vb",vb,"act",a,b,"kind",hex(rd(t+3,'<B')[0]),"hp",rd(t+0x544,'<h')[0],flush=True); return False
 class S(gdb.Breakpoint):
     n=0; last=None; done=False
     def stop(self):
@@ -61,6 +72,7 @@ for v in ('pc_vblank_count','g_vblanks','g_vblank','vblanks','s_vblanks','vblank
     except Exception: pass
 print("VB",VB)
 S("*game__func_005CD660")
+for f in {p[0] for p in POKE}: K("*"+f)
 def watch():
     time.sleep(60); beat[0]=max(beat[0],time.time()-20)
     while True:

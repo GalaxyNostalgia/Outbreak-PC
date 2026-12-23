@@ -379,3 +379,8 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   (gen_data knows only those), move the asm away and rerun configure.
 - Several functions from one macro (NPC_KIND, NPC_STATES in npckinds.c): gen_data takes every name in the
   macro's arguments as defined.
+- An enemy's kind (Thing.kind, thingmot.c func_00578B30) is not its number in D_006D7110: the boss is 0x1D and 0x11.
+- A small `s32 x[2]` local filled from `.sdata` with `ld`/`sd`: a struct of two copied, `SoundPair a = D_...;`, the
+  symbol declared with its size and without `const`; an `s8`-extended index is an `s32` flag cast where used
+  (motionsteps.c func_005E8620). `c == 0 ? b : a` gave the original's `movn` where `c ? a : b` gave `movz`.
+- Prototypes under a function's short name (`func_191F90`) count too: one without its second float crashed room 17.
