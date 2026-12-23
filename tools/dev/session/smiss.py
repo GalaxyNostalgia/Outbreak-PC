@@ -1,7 +1,7 @@
 # undecompiled functions of an overlay, with sizes and who refers to them
 import re,glob,sys,collections
 ov=sys.argv[1]; R='/home/claude/outbreak-decomp/'
-src="\n".join(open(f).read() for f in glob.glob(R+'src/SLPM_654.28/**/*.c',recursive=True))
+src="\n".join(open(f).read() for f in glob.glob(R+f"src/SLPM_654.28/{ov}/*.c"))
 have=set(re.findall(r"(?m)^[A-Za-z_][^\n;{}#=()]*\b(func_\w+)\s*\([^;{]*\)\s*\{",src))
 fx=lambda x:"func_"+x[5:].zfill(8)
 sz={};cur=None;ref=collections.defaultdict(set)

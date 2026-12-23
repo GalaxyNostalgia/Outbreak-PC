@@ -8,6 +8,6 @@ DECOMP=${OUTBREAK_DECOMP:-$(grep -s "^OUTBREAK_DECOMP_DIR" "$PC/build/linux32/CM
 DECOMP=${DECOMP:-$PC/decomp}
 rm -rf "$WORK/pack"; mkdir -p "$WORK/pack"
 tar -C / --exclude='f1disc/NETBIO00.DAT' -cSf - "${DECOMP#/}/orig" "${DECOMP#/}/tools/compilers" \
-    "${WORK#/}/f1disc" "${WORK#/}/f1disc.have.json" "${WORK#/}/saves" $(for s in save_s2 save_s3; do [ -d "$WORK/$s" ] && echo "${WORK#/}/$s"; done) \
+    "${WORK#/}/f1disc" "${WORK#/}/f1disc.have.json" "${WORK#/}/saves" $(for s in save_s2 save_s3 maps; do [ -d "$WORK/$s" ] && echo "${WORK#/}/$s"; done) \
     | gzip -1 | split -b 25M -d - "$WORK/pack/resume.tar.gz.part"
 ls -la "$WORK/pack"

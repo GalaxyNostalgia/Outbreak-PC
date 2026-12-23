@@ -10,17 +10,26 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
   `rooms.sh`), the enemies there (kinds in the code: movers.c, enemyleap.c, enemyboss.c), the boss at the turntable
   with its small ones, its death, the ending, the results, the unlocking of scenario 3 and saving it. Reached by warping and by forcing the
   boss's actions (`POKE`), not by playing it through: the puzzles between the rooms are untested as a chain.
-- Scenario 3 (the hive) starts and its first room is played; nothing beyond that was tried.
+- Scenario 3 (the hive), from a save: all 26 rooms (2-14, 16, 22, 24-34) entered by warping, their locks, lifts and
+  air ducts (jobs1c.c), and its enemies: the leeches (leech.c), the man of leeches (leechman.c, leechbody.c), the
+  zombies, the dog (dog.c) and the giant leech at the boat with what can be shot there (leechboss.c, shotthings.c).
+  Every kind was forced through its actions and looked at. Dying there leads to the results. Its end isn't
+  reached yet: see 1 below.
 - English text with the fan patch's disc. Windows build tested under Wine (both scenarios, random input).
 
 ## Missing, in the order planned
 
-1. Scenario 3 (the hive): the save with it unlocked is `~/outbreak-work/save_s3` (in the resume pack). Left out so
-   far: game func_005446E0 (room 8's, by a table: 24 functions with what it leads to), func_0058CE70 and func_0058AF00 (charmove).
-   Disc data asked for: NETBIO02 744232960 (4 MB), NETBIO01 1314465792. Then its rooms with `rooms.sh`, as scenario 2.
-2. Playing scenario 2 through by hand (its puzzles in order). The other enemy kinds (about 1,500 functions of game
+1. Scenario 3's end. Using the chain's key (item 0x3207) at the boat (room 33) starts a scene played by the game's
+   engine, the first one met: func_005BC430 (gametask.c) sets it up, and what it calls isn't in C: game func_005BC690,
+   005BCD80, 005C08C0 (reads the scene's file: lists of moves), 005BF950 (its people and things) and 14 below it,
+   main func_001D79A0, 001D4E80, 001D4FC0, 001D5670, 001D43E0: about 2,800 instructions; more will show when it runs.
+   To get there: `GIVE=33,100,0x3207 PUT=33,110,5920,-800,3700 FIRST=60 STAY=9000
+   NOIN=",START@3800,CIRCLE@3900,CIRCLE@3960,CIRCLE@4020" sh sc3bg.sh use 33 4900` (black from 3984 on until then).
+   Then the boss as it comes by itself, the boat, the ending and what it unlocks. Also there: the crows (enemy kind 5,
+   func_005AFE80, model 5: room 34 with scene flag 13), 57 functions.
+2. Playing scenarios 2 and 3 through by hand (its puzzles in order). The other enemy kinds (about 1,500 functions of game
    aren't in C yet; many are these or online code), and func_005A17B0 / func_005A1AD0.
-3. The other scenarios' jobs: D_006D52D0 (0x1C), func_006C7740 (0x29), room 1's 00570850 on; single func_00836C40.
+3. The other scenarios' jobs: func_006C7740 (0x29), room 1's 00570850 on; single func_00836C40.
 4. VU1 programs 0x00-0x07, 0x09, 0x0B, 0x0C, 0x0F-0x12, 0x14, 0x16, 0x17, and their constants' functions in main
    (001994B0, 001995D0, 001998C0, 00199AC0, 0019A090 to 0019BB50). One that is left out can
    leave a DMA chain without an end: the game hangs (this is how 0x0E showed).
@@ -54,4 +63,13 @@ and `saves`), the resume pack in `_decomp_input\resume`, disc fetches in `_decom
   runs for into action 4 step 0 (dead) at that v-blank: hit and death code without having to hit it.
 - `python3 tree.py game func_X`: the functions not in C under one, with sizes. `sh nm.sh game /full/path/file.c func_X`:
   compares a NON_MATCHING one (`D=func_X` shows the lines that differ).
+- `sh sc3bg.sh name rooms stop`: scenario 3's rooms (its exits: `~/outbreak-work/maps/map3.json`), in its own folder
+  `/tmp/claude-0/r_name` (two can run at once). For this and rooms.sh: `FIRST=60` ticks in the first room, `FLAGS=12` scene
+  flags to set (an enemy set's flag: `PY=/tmp/claude-0/sets.py sh sc3bg.sh sets 8 3600` lists the sets), `EVERY=300` lists the
+  room's things (model:action.step), `ZONES=1` its zones, `PUT=room,tick,x,y,z` moves our player, `MOVE=room,tick,model,x,y,z`
+  an enemy, `GIVE=room,tick,item`, `CALL="33+100:expression"` calls something, `NOIN=",UP@3500+40"` instead of random input.
+  `B=1.8 sh sheetd.sh /tmp/claude-0/r_name 3700 3800 ...`: a contact sheet of it, brightened.
+- A new kind of enemy: `python3 args.py game func_X` (arguments, results, tables of its functions), `python3 alike.py game list`
+  (finished functions most like them), autodraft.py, `python3 norm.py in.c out.c` (the project's names), then
+  `python3 guards.py /full/path/file.c game` (sets and removes the NON_MATCHING guards by what matches).
 - `python3 motgen.py func_X`: the C of a table of motion sounds (motionsteps.c), the lost `$t0` arguments included.

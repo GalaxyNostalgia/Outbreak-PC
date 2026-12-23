@@ -384,3 +384,13 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   symbol declared with its size and without `const`; an `s8`-extended index is an `s32` flag cast where used
   (motionsteps.c func_005E8620). `c == 0 ? b : a` gave the original's `movn` where `c ? a : b` gave `movz`.
 - Prototypes under a function's short name (`func_191F90`) count too: one without its second float crashed room 17.
+- An `if` chain and a `switch` differ in the order of the tests: `bne` to the next test is an `if`, `beq`s one after
+  another a `switch`. `m == 0x66 || m == 0x67` on a local is the range test (`addiu`, `sltiu`).
+- `rnd() & 7` with `static inline u16 rnd(void) { return func_001ADEF0(1); }` keeps the `andi 0xFFFF` that
+  `func_001ADEF0(1) & 0xFFFF & 7` loses; `if (rnd() & 1) x = a; else x = b;`, not `?:`.
+- `(s8)` results kept: `s32 how = (s8)f(); switch (how) ...; if ((s8)how == 3)` (dog.c func_005D8060). `FACING`'s heading is
+  `rot[1] & 0xFFFF`, not a `(u16)` cast. A chain of stores of one zero: `a = b = c = byte = 0` leaves an `andi`.
+- Arguments m2c loses in a *callee that passes them on* (`a2`, `a3`, `f12` untouched before a `jal`): leechboss.c
+  func_0068DF20, enemynet.c func_0060EB40 (its caller left out the pointer it had set long before). Read what each
+  caller has in those registers.
+- The hit boxes of enemies are `**D_006F4C..[0]` (a pointer to a pointer): enemyboss.c had one `*` too few.
