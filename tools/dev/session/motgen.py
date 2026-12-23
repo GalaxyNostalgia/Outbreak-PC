@@ -1,7 +1,7 @@
 # motgen.py func...: a per-motion table function (sounds by motion and frame) as C, from m2c's draft
 import re,sys,subprocess
 asm=open('asm/SLPM_654.28/game/text.s').read()
-SP={'func_00578DB0':4,'func_00578E40':4,'func_00578F00':5,'func_00578FA0':4,'func_00579240':4,'func_005792F0':2}
+SP={'func_00565790':3,'func_005658B0':4,'func_00565DA0':5,'func_00578DB0':4,'func_00578E40':4,'func_00578F00':5,'func_00578FA0':4,'func_00579240':4,'func_005792F0':2}
 def t0s(f):
     m=re.search('glabel '+f+r'\n(.*?)endlabel',asm,re.S)[1].split('\n')
     L=[re.sub(r'/\*.*?\*/','',l).split() for l in m]; L=[l for l in L if l]
@@ -19,7 +19,7 @@ def t0s(f):
     return out
 for f in sys.argv[1:]:
     d=subprocess.run(['python3','-I','tools/draft.py','f1.game',f],capture_output=True,text=True).stdout
-    T=[r for n,r in t0s(f) if n in('func_00578F00','func_00578FA0')]
+    T=[r for n,r in t0s(f) if n in('func_00578F00','func_00578FA0','func_00565DA0')]
     body=d[d.index('void '+f):].split('\n'); out=[]; run=[]
     def flush():
         global run
@@ -37,7 +37,7 @@ for f in sys.argv[1:]:
         m=re.match(r'(\s*)(func_\w+)\((.*)\);$',l)
         if m and m[2] in SP:
             a=[x for x in m[3].split(', ') if x!='speed']
-            if m[2] in('func_00578F00','func_00578FA0'):
+            if m[2] in('func_00578F00','func_00578FA0','func_00565DA0'):
                 r=T.pop(0); a.append(r)
                 if m[2]=='func_00578FA0' : pass
             l=f'{m[1]}{m[2]}({", ".join(a)}, speed);'
