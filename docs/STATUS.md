@@ -22,22 +22,28 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
   entered by warping with random input, with every enemy set on, without a crash or missing code; its enemies: the
   lickers (licker.c, type 00), the bursts of fire (fire.c, 3c), zombies (01 and 3d), crows (05, room 47) and the boss
   over the hall (lickerboss.c, 14, room 35 with scene flag 50). The lickers were hit and
-  killed standing, on a wall and lying, the boss hanging and while it beats about (`hits.py`). Not tried: hits while
-  either holds someone, its puzzles in order, its end (the boss's death sets event 0x12E and its set's
-  own; what follows wasn't run), a licker's hold ended by the partner.
-- English text with the fan patch's disc. Windows build tested under Wine (scenarios 1 to 4, random input; last on
-  2026-12-23 at night, all four). `--dump-frames` only works with `--headless`.
+  killed standing, on a wall and lying, the boss hanging and while it beats about (`hits.py`). Its end: the boss
+  dead, the firemen's movie, out by the front door, the ending, the results, the unlocks and saving (`save_s5`,
+  `fin.sh`). Not tried: hits while either holds someone, its puzzles in order, a licker's hold ended by the partner.
+- Scenario 5 (decisions, decisions), from `save_s5`: its opening, all 51 rooms that have exits to them (1-11, 36-38, 50-63
+  without 53, 65, 70-72, 76-78, 80-89, 91, 93-98) entered by warping, its jobs (jobs5.c: none of the puzzles was played yet), the scene in room 98 and
+  the countdown after it. Its enemies are the ones that are missing (1 below), except zombies and the dog.
+- English text with the fan patch's disc. Windows build tested under Wine (all five scenarios, random input; last on
+  2026-12-23 at night). `--dump-frames` only works with `--headless`.
 
 ## Missing, in the order planned
 
-1. Scenario 4's end: the boss dead (`FLAGS=50`, hits.py with FN=func_0057EFA0, room 35), then the scripts after it, the
-   ending scene, the results, the unlocks and a save for scenario 5 (as scenario 3's: `boat.sh`, `ride.sh`). Then
-   scenario 5, the same way: `sets.py` for its enemies, its jobs, its rooms.
-2. Playing scenarios 2, 3 and 4 through by hand (its puzzles in order). The other enemy kinds (about 1,000 functions of game
+1. Scenario 5's enemies, by type (kind's function; functions, instructions): 1a, the pair in room 71 (0069A200; 30,
+   2,800), 07 in room 37 (0069CA50; 53, 4,950), 17 in rooms 6, 8 and 10 (00579CB0; 51, 5,300), 06, the small ones in the
+   drains and rooms 61 to 63 and 70 (00693170; 104, 10,000), 2b, the big one: rooms 72, 74, 78 and 80 (006BE760; 115,
+   12,200). `PY=sets.py SAVE=save_s5 MAPF=map5.json sh sc3bg.sh sets 8 3600` lists where and behind which flag. Work on
+   each as on licker.c. Then its jobs one by one (the lock, the lamps, the machine, the safe), its bosses and its endings
+   (kind 0x10 picks one).
+2. Playing scenarios 2 to 5 through by hand (its puzzles in order). The other enemy kinds (about 1,000 functions of game
    aren't in C yet; many are these or online code).
-3. The other scenarios' jobs: func_006C7740 (0x29).
-4. VU1 programs 0x00-0x07, 0x09, 0x0B, 0x0C, 0x0F, 0x11, 0x12, 0x14, 0x16, 0x17, and their constants' functions in main
-   (001994B0, 001995D0, 001998C0, 00199AC0, 0019A090 to 0019BB50). One that is left out can
+3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
+4. VU1 programs 0x00-0x04, 0x07, 0x09, 0x0B, 0x0C, 0x0F, 0x11, 0x16, 0x17, and their constants' functions in main
+   (001994B0, 001995D0, 001998C0, 0019A090 to 0019A690, 0019AB70, 0019ADA0, 0019B950, 0019BB50). One that is left out can
    leave a DMA chain without an end: the game hangs (this is how 0x0E showed).
 5. Sound (none yet; game func_006A4D90 and main func_001ADC80 / func_001ADD00 queue several voice streams), then the GPU renderer.
 6. Community fixes and the third-person camera (`OPTIONS.md`).
@@ -47,7 +53,8 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
 ## The user's machine
 
 Game folder `Downloads\Biohazard`: test builds in `outbreak-pc-test\<date>\` (a new folder for each build;
-the older ones and their `saves` are left alone), the resume pack in `_decomp_input\resume`, disc fetches in `_decomp_input\stage\fetch`.
+the older ones and their `saves` are left alone), the resume pack in `_decomp_input\resume`, disc fetches in `_decomp_input\stage\fetch`
+(`hellfire1.gz`: scenario 4's movies and the scenarios' speech, in the pack now).
 
 ## Session scripts
 
@@ -79,6 +86,10 @@ the older ones and their `saves` are left alone), the resume pack in `_decomp_in
   filtered: `TF='h2200'` only the things that match (h + hp), `W` a line's width, `TL` lines. All sets on:
   `FLAGS=50,51,52,53,54,55,56,57,58,59,60,61,62,63`. The whole tour: rooms
   `29,51,50,34,49,47,28,46,45,44,43,41,38,37,36,31,35,48,32,42,40,33,30`, stop 22000, about 13 minutes.
+- `sh r5.sh name rooms stop`: scenario 5 (`save_s5`, `map5.json`, its exits known; with rooms "" it goes to every room not in the map's
+  `seen`). `NODUMP=1` writes no frames: a long tour's take 7 GB, clear `/tmp/claude-0/r_*/frames` in time.
+- `sh fin.sh name stop input`: scenario 4's end (`P=35,410,10450,300,7800,-32768 Z=0`); saving after it:
+  `CIRCLE@9900,CIRCLE@10020,CIRCLE@10140,CIRCLE@10260,CIRCLE@10380,CIRCLE@10500,LEFT@10595,CIRCLE@10630`.
 - `sh nmall.sh /full/path/file.c`: how many instructions differ in each guarded function of a game file.
 - With several rooms in `ONLY`, `FIRST` is the stay in each but the last, `STAY` in the last. `FLAGLOG=1` says when scene
   flags change, `HPSET=model,vb,hp` sets an enemy's hp; the things' lines show their hp, our position and action.
