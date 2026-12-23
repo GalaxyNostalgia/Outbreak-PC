@@ -330,18 +330,22 @@ template <bool FOG> struct Plain {
 };
 
 // Characters: vertices moved by one bone (kind 1) or four with weights (kind 2), lit by a
-// directional light and two point lights, with fog. 0x13 leaves out back faces, 0x15 doesn't.
-template <bool CULL> struct Skinned {
+// directional light and two point lights, with fog. 0x13 leaves out back faces, 0x15 doesn't; 0x10 (the things
+// of cutscenes) cuts what reaches outside like the rooms' programs, and has neither texture matrix nor scale.
+template <bool CULL, bool CUT = false> struct Skinned {
     Mat4 view, clip;
+    ClipOut cut;
     Vec4 scale, range, lx, ly, lz, reach;
     Vec4 diffuse[3], ambient[3], base;
     int32_t alpha;
 
     void start() {
-        scale = vec(1);
-        range = vec(2);
-        view = mat(3);
-        clip = mat(7);
+        uint32_t k = CUT ? 1 : 0;
+        scale = CUT ? Vec4{1, 1, 1, 1} : vec(1);
+        range = vec(2 - k);
+        view = mat(3 - k);
+        clip = mat(7 - k);
+        if (CUT) cut = {mat(10), true, range};
         lx = vec(14);                   // x: the direction, y and z: the point lights' places
         ly = vec(15);
         lz = vec(16);
@@ -361,7 +365,7 @@ template <bool CULL> struct Skinned {
             material(b.at + b.count);
             return pass(b);
         }
-        UvMat uv = uvmat(11);
+        UvMat uv = CUT ? UvMat{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 0, 0}} : uvmat(11);
         bool weights = b.kind == 2;
         strip(b, 5, [&](uint32_t a, Vertex &v) {
             Vec4 pos = vec(a), normal = vec(a + 1);
@@ -393,10 +397,16 @@ template <bool CULL> struct Skinned {
             Vec4 c = diffuse[0] * f0 + diffuse[1] * f1 + diffuse[2] * f2 + ambient[0] + ambient[1] * near1 +
                      ambient[2] * near2 + base;
 
-            set_uv(v, uv(vec(a + 2)), q);
+            Vec4 t = uv(vec(a + 2));
+            set_uv(v, t, q);
             set_colour(v, lower(c, 128.0f) * scale);
             v.rgba[3] = alpha;
             set_pos(v, at);
+            if (CUT) {
+                finish_room(v, mem(a).u[3] & 0xFFFF, point(clip, place), t, cut);
+                v.w += fog(range, p.w);
+                return;
+            }
             clip_test(point(clip, place));
             screen[0] = screen[1];
             screen[1] = screen[2];
@@ -411,6 +421,8 @@ template <bool CULL> struct Skinned {
         });
     }
 };
+
+using SkinnedCut = Skinned<false, true>;
 
 // Shadows: a texture in one colour. 0x08.
 struct Shadow {
@@ -474,7 +486,7 @@ Program programs[] = {
     {0x7809f599575fe104ull, 0x0D, NATIVE(Plain<true>)},
     {0x64762fcab10967c9ull, 0x0E, NATIVE(PlainRoom<true>)},
     {0xcde2da99a3fbe587ull, 0x0F, MISSING},
-    {0x650c32ec4eb0e312ull, 0x10, MISSING},
+    {0x650c32ec4eb0e312ull, 0x10, NATIVE(SkinnedCut)},
     {0xac1cee4083449bccull, 0x11, MISSING},
     {0xb22ae6f29256cc92ull, 0x12, MISSING},
     {0xb8364be8c532a495ull, 0x13, NATIVE(Skinned<true>)},
