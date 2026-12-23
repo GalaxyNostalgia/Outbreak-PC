@@ -24,6 +24,9 @@ on Windows, then rendering/audio, multiplayer on the Obsrv fan servers, the Engl
 
 ## Starting a fresh session
 
+`docs/STATUS.md` says where the work stands, what comes next, and how to use the session scripts
+(`tools/dev/session/`); update it before a session ends.
+
 1. Clone both repos side by side in `/home/claude` (`outbreak-pc` with `--recursive`, and
    `outbreak-decomp`), plus `https://github.com/matt-kempster/m2c` next to them.
 2. Packages: `apt install binutils-mips-linux-gnu gcc-multilib g++-multilib ninja-build cmake gdb`;

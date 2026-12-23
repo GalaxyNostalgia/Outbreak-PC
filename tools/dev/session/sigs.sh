@@ -1,0 +1,1 @@
+SIG=(--sig "s32 func_0061CD90(DrawObjFull *o, u8 set)" --sig "s32 func_0055D060(DrawObjFull *o, u16 m)" --sig "s8 func_00631060(DrawObjFull *o)" --sig "s32 func_00550F10(s32 up, DrawObjFull *o)" --sig "void func_0061E400(DrawObjFull *o)" --sig "void func_00630E90(DrawObjFull *o)" --sig "s8 func_00630FC0(DrawObjFull *o)")
