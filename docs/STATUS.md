@@ -13,8 +13,11 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
 - Scenario 3 (the hive), from a save: all 26 rooms (2-14, 16, 22, 24-34) entered by warping, their locks, lifts and
   air ducts (jobs1c.c), and its enemies: the leeches (leech.c), the man of leeches (leechman.c, leechbody.c), the
   zombies, the dog (dog.c) and the giant leech at the boat with what can be shot there (leechboss.c, shotthings.c).
-  Every kind was forced through its actions and looked at. Dying there leads to the results. Its end isn't
-  reached yet: see 1 below.
+  Most of their actions were forced (`POKE`) and looked at. Not seen on screen yet: the dog's hold on someone who is
+  down (2, 2) and most of its lying down; the giant leech's spit, tail and death (they ran, out of the camera's sight).
+  The big one of scenario 2 had its hit boxes read from the wrong place (enemyboss.c, fixed): not run again since.
+  The Windows build wasn't made since scenario 3's code came in. Dying there leads to the results. Its end isn't reached
+  yet: see 1 below.
 - English text with the fan patch's disc. Windows build tested under Wine (both scenarios, random input).
 
 ## Missing, in the order planned
