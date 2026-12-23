@@ -97,7 +97,7 @@ class S(gdb.Breakpoint):
             while q and len(L)<40:
                 b=rd(q,'<12B'); L.append("h%d "%rd(q+0x544,'<h')[0]+"%02x%s:%d.%d.%d(%d,%d,%d)"%(b[3],'' if b[1] else '-',b[8],b[9],b[10],*[round(v) if v==v else -9999 for v in rd(q+0x38,'<3f')])); q=rd(q+0x1C,'<I')[0]
             print("THINGS",room,'vb',vb,'us',[round(v) for v in rd(P+0x38,'<3f')],'act',rd(P+8,'<4B'),'hp',rd(P+0x544,'<h')[0],L,flush=True)
-        if self.n==120 and os.environ.get('ZONES'):
+        if self.n==int(os.environ.get('ZONES') or -1):
             z=rd(A('D_0023BD90'),'<I')[0]; k=0
             while z and k<200:
                 c=rd(z,'<10i'); print("ZONE",hex(z)[-5:],"kind",hex(rd(z+0x30,'<B')[0]),"on",rd(z+0x3C,'<B')[0],"x",min(c[0:8:2]),max(c[0:8:2]),"z",min(c[1:8:2]),max(c[1:8:2]),"y",c[8],c[9],[hex(v&0xffffffff) for v in rd(z+0x40,'<14i')],flush=True)

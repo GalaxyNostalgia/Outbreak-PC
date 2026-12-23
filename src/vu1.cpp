@@ -332,7 +332,8 @@ template <bool FOG> struct Plain {
 // Characters: vertices moved by one bone (kind 1) or four with weights (kind 2), lit by a
 // directional light and two point lights, with fog. 0x13 leaves out back faces, 0x15 doesn't; 0x10 (the things
 // of cutscenes) cuts what reaches outside like the rooms' programs, and has neither texture matrix nor scale.
-template <bool CULL, bool CUT = false> struct Skinned {
+// RIGID: without bones, the lights and matrices in the thing's own space; 0x12 leaves out back faces, 0x14 doesn't.
+template <bool CULL, bool CUT = false, bool RIGID = false> struct Skinned {
     Mat4 view, clip;
     ClipOut cut;
     Vec4 scale, range, lx, ly, lz, reach;
@@ -361,17 +362,20 @@ template <bool CULL, bool CUT = false> struct Skinned {
         alpha = to_int(d.w * scale.w);
     }
     void run(const Batch &b) {
-        if (b.kind != 1 && b.kind != 2) {
+        if (b.kind != 1 && (RIGID || b.kind != 2)) {
             material(b.at + b.count);
             return pass(b);
         }
         UvMat uv = CUT ? UvMat{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 0, 0}} : uvmat(11);
         bool weights = b.kind == 2;
-        strip(b, 5, [&](uint32_t a, Vertex &v) {
+        strip(b, RIGID ? 3 : 5, [&](uint32_t a, Vertex &v) {
             Vec4 pos = vec(a), normal = vec(a + 1);
             const VuQword &bone = mem(a + 3);
             Vec4 place, n;
-            if (weights) {
+            if (RIGID) {
+                place = pos;
+                n = normal;
+            } else if (weights) {
                 Vec4 w = vec(a + 4);
                 Mat4 m;
                 for (uint32_t c = 0; c < 4; c++)
@@ -423,6 +427,7 @@ template <bool CULL, bool CUT = false> struct Skinned {
 };
 
 using SkinnedCut = Skinned<false, true>;
+template <bool CULL> using Rigid = Skinned<CULL, false, true>;
 
 // Shadows: a texture in one colour. 0x08.
 struct Shadow {
@@ -467,7 +472,7 @@ struct Program {
     void (*run)(uint32_t top);
     unsigned long starts, runs;
 };
-#define NATIVE(P) start_one<P>, run_one<P>, 0, 0
+#define NATIVE(...) start_one<__VA_ARGS__>, run_one<__VA_ARGS__>, 0, 0
 #define MISSING nullptr, nullptr, 0, 0
 Program programs[] = {
     {0x0f5ad22fd497da41ull, 0x00, MISSING},
@@ -488,9 +493,9 @@ Program programs[] = {
     {0xcde2da99a3fbe587ull, 0x0F, MISSING},
     {0x650c32ec4eb0e312ull, 0x10, NATIVE(SkinnedCut)},
     {0xac1cee4083449bccull, 0x11, MISSING},
-    {0xb22ae6f29256cc92ull, 0x12, MISSING},
+    {0xb22ae6f29256cc92ull, 0x12, NATIVE(Rigid<true>)},
     {0xb8364be8c532a495ull, 0x13, NATIVE(Skinned<true>)},
-    {0x0540b155fffb678full, 0x14, MISSING},
+    {0x0540b155fffb678full, 0x14, NATIVE(Rigid<false>)},
     {0xd7431b51e7d3ae65ull, 0x15, NATIVE(Skinned<false>)},
     {0x0b6a56c4802a9c08ull, 0x16, MISSING},
     {0x42e9c3f760f9db8cull, 0x17, MISSING},

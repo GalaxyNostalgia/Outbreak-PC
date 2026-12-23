@@ -1,5 +1,5 @@
 # r4.sh name rooms stop: scenario 4 (hellfire), as sc3bg.sh; TF: only things that match
-cd /home/claude/outbreak-pc; ninja -C build/trace32 > /tmp/w/nj.log 2>&1 || { grep -E "error|undefined|isn't" /tmp/w/nj.log | cut -c1-300 | head -20; exit 1; }
+cd /home/claude/outbreak-pc; ninja -C build/trace32 > /tmp/w/nj.log 2>&1 || { echo BUILD FAILED; grep -E "error|undefined|isn't" /tmp/w/nj.log | cut -c1-300 | head -20; exit 1; }
 SAVE=save_s4 MAPF=map4.json sh /tmp/claude-0/sc3bg.sh "$@"
 cp /tmp/claude-0/r_$1/map.json /tmp/w/map_$1.json
 grep -v "^\[info\]\|^\[New\|^\[Thread\|^Breakp\|ld.so\|^Using\|^VB\|has no reg\|No frame\|No stack\|^Connected\|^Setup DVD\|No registers\|^EXITS" /tmp/claude-0/r_$1/log | python3 -c "
