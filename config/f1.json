@@ -50,7 +50,7 @@
     "0x006FB70C",
     "0x006FFF74",
     "0x006FFF80",
-    "0x006FFF8C"
+    "0x006E0AD0", "0x006E0D90", ["0x006E5940", "0x006E6EE0"], "0x0083A138", ["0x0020F960", "0x0020F974"], "0x002172CC", "0x0023B7A0", "0x00359928", ["0x00359A2C", "0x00359A6C"], "0x006FFF8C"
   ],
   "_overlays": "all the overlays on the disc (EDITOR.BIN isn't): the game switches between them; submain stays resident and main's code uses its variables",
   "owners": {
