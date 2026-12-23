@@ -329,6 +329,74 @@ template <bool FOG> struct Plain {
     }
 };
 
+// The same without a texture matrix or fog: 0x05.
+struct PlainUv {
+    Mat4 view, clip;
+    Vec4 scale;
+
+    void start() {
+        scale = vec(1);
+        view = mat(2);
+        clip = mat(6);
+    }
+    void run(const Batch &b) {
+        if (b.kind != 1) return pass(b);
+        strip(b, 3, [&](uint32_t a, Vertex &v) {
+            Vec4 pos = vec(a), p = point(view, pos);
+            float q = recip(p.w);
+            set_uv(v, vec(a + 2), q);
+            set_colour(v, vec(a + 1) * scale);
+            set_pos(v, p * q);
+            clip_test(point(clip, pos));
+            v.w = outside != 0 ? NO_DRAW : mem(a).u[3] & 0xFFFF;
+        });
+    }
+};
+
+// And without a texture: 0x06. Its vertices are only a colour and a place.
+struct Coloured {
+    struct Short {
+        int32_t rgba[4];
+        int32_t x, y, z;
+        uint32_t w;
+    };
+    struct {
+        uint32_t tag[4];
+        Short v[256 + 2];
+    } out;
+    Short before[2];
+    Mat4 view, clip;
+    Vec4 scale;
+
+    void start() {
+        scale = vec(1);
+        view = mat(2);
+        clip = mat(6);
+    }
+    void run(const Batch &b) {
+        if (b.kind != 1) return pass(b);
+        uint32_t n = b.count < 256 ? b.count : 256;
+        if (n == 0) return;
+        memcpy(out.tag, b.tag, 16);
+        out.tag[0] = (out.tag[0] & 0xFFFF8000u) | (n + 2);
+        out.v[0] = before[0];
+        out.v[1] = before[1];
+        for (uint32_t i = 0; i < n; i++) {
+            uint32_t a = b.at + i * 2;
+            Vertex v;
+            Vec4 pos = vec(a), p = point(view, pos);
+            set_colour(v, vec(a + 1) * scale);
+            set_pos(v, p * recip(p.w));
+            clip_test(point(clip, pos));
+            v.w = outside != 0 ? NO_DRAW : mem(a).u[3] & 0xFFFF;
+            memcpy(&out.v[i + 2], v.rgba, sizeof(Short));
+        }
+        before[0] = out.v[n];
+        before[1] = out.v[n + 1];
+        gs_gif_write(&out, 1 + (n + 2) * 2);
+    }
+};
+
 // Characters: vertices moved by one bone (kind 1) or four with weights (kind 2), lit by a
 // directional light and two point lights, with fog. 0x13 leaves out back faces, 0x15 doesn't; 0x10 (the things
 // of cutscenes) cuts what reaches outside like the rooms' programs, and has neither texture matrix nor scale.
@@ -480,8 +548,8 @@ Program programs[] = {
     {0x91941cb62f856c9bull, 0x02, MISSING},
     {0x50366cda3160d0e5ull, 0x03, MISSING},
     {0x54d4c1f4091d420bull, 0x04, MISSING},
-    {0x880474aee2971b4cull, 0x05, MISSING},
-    {0x3d5383613421d797ull, 0x06, MISSING},
+    {0x880474aee2971b4cull, 0x05, NATIVE(PlainUv)},
+    {0x3d5383613421d797ull, 0x06, NATIVE(Coloured)},
     {0x49ae4ce1672c1814ull, 0x07, MISSING},
     {0x2b070b8ffa656a65ull, 0x08, NATIVE(Shadow)},
     {0x0e752793cef810c4ull, 0x09, MISSING},
