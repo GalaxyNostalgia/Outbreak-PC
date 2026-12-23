@@ -16,7 +16,7 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
 ## Missing, in the order planned
 
 1. Scenario 3 (the hive): the save with it unlocked is `~/outbreak-work/save_s3` (in the resume pack). Left out so
-   far: game func_005446E0 (room 8's, by a table: 24 functions with what it leads to) and func_0058CE70 (charmove).
+   far: game func_005446E0 (room 8's, by a table: 24 functions with what it leads to), func_0058CE70 and func_0058AF00 (charmove).
    Disc data asked for: NETBIO02 744232960 (4 MB), NETBIO01 1314465792. Then its rooms with `rooms.sh`, as scenario 2.
 2. Playing scenario 2 through by hand (its puzzles in order). The other enemy kinds (about 1,500 functions of game
    aren't in C yet; many are these or online code), and func_005A17B0 / func_005A1AD0.
