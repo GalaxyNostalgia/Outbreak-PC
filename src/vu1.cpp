@@ -497,6 +497,49 @@ template <bool CULL, bool CUT = false, bool RIGID = false> struct Skinned {
 using SkinnedCut = Skinned<false, true>;
 template <bool CULL> using Rigid = Skinned<CULL, false, true>;
 
+// Effects lit by three directional lights (they have a normal where the unlit ones have none), without fog. 0x07.
+struct LitEffect {
+    Mat4 view, clip;
+    UvMat uv;
+    Vec4 lx, ly, lz;                    // the three directions' x, y and z
+    Vec4 light[3], everywhere;
+    Vec4 diffuse[3], base;
+    int32_t alpha;
+
+    void start() {
+        view = mat(1);
+        clip = mat(5);
+        lx = vec(9);
+        ly = vec(10);
+        lz = vec(11);
+        for (uint32_t i = 0; i < 3; i++) light[i] = vec(12 + i);
+        everywhere = vec(15) + vec(0);
+        uv = uvmat(16);
+    }
+    void run(const Batch &b) {
+        if (b.kind != 1) {
+            Vec4 d = vec(b.at + b.count);
+            for (uint32_t i = 0; i < 3; i++) diffuse[i] = lower(d * light[i] * 128.0f, 128.0f);
+            base = lower(everywhere * vec(b.at + b.count + 1), 128.0f);
+            alpha = to_int(d.w);
+            return pass(b);
+        }
+        strip(b, 3, [&](uint32_t a, Vertex &v) {
+            Vec4 pos = vec(a), n = vec(a + 1), p = point(view, pos);
+            float q = recip(p.w);
+            Vec4 c = base;
+            for (uint32_t i = 0; i < 3; i++)
+                c = c + diffuse[i] * higher((&lx.x)[i] * n.x + (&ly.x)[i] * n.y + (&lz.x)[i] * n.z, 0.0f);
+            set_uv(v, uv(vec(a + 2)), q);
+            set_colour(v, lower(c, 128.0f));
+            v.rgba[3] = alpha;
+            set_pos(v, p * q);
+            clip_test(point(clip, pos));
+            v.w = outside != 0 ? NO_DRAW : mem(a).u[3] & 0xFFFF;
+        });
+    }
+};
+
 // Shadows: a texture in one colour. 0x08.
 struct Shadow {
     Mat4 view, clip;
@@ -550,7 +593,7 @@ Program programs[] = {
     {0x54d4c1f4091d420bull, 0x04, MISSING},
     {0x880474aee2971b4cull, 0x05, NATIVE(PlainUv)},
     {0x3d5383613421d797ull, 0x06, NATIVE(Coloured)},
-    {0x49ae4ce1672c1814ull, 0x07, MISSING},
+    {0x49ae4ce1672c1814ull, 0x07, NATIVE(LitEffect)},
     {0x2b070b8ffa656a65ull, 0x08, NATIVE(Shadow)},
     {0x0e752793cef810c4ull, 0x09, MISSING},
     {0x78ad6a1fe1df7d23ull, 0x0A, NATIVE(Plain<false>)},
