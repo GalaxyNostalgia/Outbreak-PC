@@ -119,7 +119,9 @@ what the left hand holds while reloading (inhand.c: a magazine or a round, motio
 flames, glow, the black body); what's in the hand hasn't been yet.
 
 Tested after the fixes: random input in all five scenarios (twice, 8,000 to 9,500 v-blanks each), tours with every enemy set on (17 rooms of scenario 3, 24 of 4, 20 of 5), no crash and nothing
-left out; the address sanitizer on five runs, nothing found. Not tested: most of the fixed moments one by one in play (the shark's death, the wasp's stagger, being let fall, the shutters ...).
+left out; the address sanitizer on five runs (before burning.c, inhand.c and the last dozen fixes), nothing found; the Windows build under Wine (the shots to v-blank 9700, scenario 5 to 8000).
+One of three Wine runs of the shots was killed while closing, after its last frame; two repeats closed normally, cause not found. Build: `outbreak-pc-test\2026-12-24-checked`; the resume pack's
+contents didn't change, so the one there was left. Not tested: most of the fixed moments one by one in play (the shark's death, the wasp's stagger, being let fall, the shutters ...).
 
 Not in C still: game 391 functions (36,000 instructions of 230,000), single 22, submain 33. Most are online's (005CE000-005D3000), enemy kinds that no set of the five scenarios names
 (D_006D7110's 005A1BC0, 005C9360, 005DE430 ...) and tables of theirs. Reachable offline from code in C, small, and worth writing next: single 0082CB80-0082EA90, 0082F210-0082F410 (D_00839BA0,
