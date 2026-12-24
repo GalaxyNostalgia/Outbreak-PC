@@ -1,5 +1,5 @@
 # argx.py callee func...: for each call to callee, the last instructions that set a1, a2, a3, t0, f12, f13 (with what feeds a computed one)
-import re,subprocess,sys
+import os,re,subprocess,sys
 c=sys.argv[1].lstrip('0')
 for f in sys.argv[2:]:
     t=[l.strip() for l in subprocess.run(['sh','/tmp/claude-0/ss.sh','game','func_'+f],capture_output=True,text=True).stdout.split('\n') if l.strip()!='nop']
@@ -7,7 +7,7 @@ for f in sys.argv[2:]:
     for i,l in enumerate(t):
         if re.match(r'jal\s+func_0*'+c,l):
             out=[]
-            for r in ('a1','a2','a3','t0','f12','f13'):
+            for r in (os.environ.get('R','a1,a2,a3,t0,t1,t2,f12,f13').split(',')):
                 rng=[t[i+1]]+t[i-1:max(0,i-26):-1]; got=None
                 chain=[];want=r
                 for x in rng:
