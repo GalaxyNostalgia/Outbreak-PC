@@ -134,9 +134,9 @@ Speed: of the time the PC build takes, the game's own code is under 2% (sampled,
 
 ## Missing, in the order planned
 
-1. (Next.) Scenario 5 played through in order (what isn't tried above first: room 78's set of Thanatos, the manholes, the lift).
-2. Playing scenarios 2 to 5 through by hand (its puzzles in order). All kinds of enemies that the sets of scenarios 1 to 5 name are in C; of game
-   some 500 functions aren't (`smiss.py`; many are online code).
+1. (Next.) All five scenarios played through in order, 1 to 5: each from its start to its end by its own doors, items and puzzles, without warping. In scenario 5 also what
+   wasn't tried: room 78's set of Thanatos, the manholes, the lift. All kinds of enemies that the five scenarios' sets name are in C.
+2. The small functions still missing that offline play can reach (listed above, "The decompilation checked"); of game 391 aren't in C, most of them online's.
 3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
 4. (Done: the VU1 programs, see "Visual effects".)
 5. The GPU renderer.
