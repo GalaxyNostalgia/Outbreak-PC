@@ -69,7 +69,7 @@ class S(gdb.Breakpoint):
                 if self.fl: print('FLAGS vb',vb,['%s%d'%('+' if F[i]>>b&1 else '-',i*32+b) for i in range(32) for b in range(32) if (F[i]^self.fl[i])>>b&1][:40],flush=True)
                 self.fl=F
         P=A('((DrawObjFull*)&D_00476DD0)[0]')
-        if self.n>5 and vb>=FROM: w(P+0x544,'<h',2000)
+        if self.n>5 and vb>=FROM: w(P+0x544,'<h',int(os.environ.get('USHP','2000')))
         if PUT and room==PUT[0] and self.n==PUT[1] and PUTS.pop(0) if PUTS else False: w(P+0x38,'<3f',*PUT[2:5]); w(P+0x44,'<3f',*PUT[2:5]); PUT[5:] and (w(P+0x92,'<h',PUT[5]),w(P+0xC4C,'<h',PUT[5])); print('PUT',vb,flush=True)
         if CALL and CALL[0][0]=='%d+%d'%(room,self.n): CALLS.append('p '+CALL.pop(0)[1]); return True
         if GIVE and room==GIVE[0] and self.n==GIVE[1]:

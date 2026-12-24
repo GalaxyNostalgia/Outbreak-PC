@@ -1,0 +1,12 @@
+import re,sys
+s=open(sys.argv[1]).read()
+s=re.sub(r'\n\s*(f32|s32|u8|s8|s16|u16|s64|u32|void \*|Vec3|DrawObjFull \*|EnemySet \*)\s*\*?(temp|var|sp)\w*;','',s)
+s=re.sub(r'\(s64\)\(\(s64\)\((.*?)\) << 0x38\) >> 0x38',r'(s8)(\1)',s)
+s=re.sub(r'\(s64\)\((\w+) << 0x3([80])\) >> 0x3\2',lambda m:('(s8)' if m[2]=='8' else '(s16)')+m[1],s)
+s=s.replace('(s32)D_0023BF7C','SKIP').replace('D_0023BF7C','SKIP').replace('func_','f_').replace('D_006F4DC0[t->unkBA1]','SPD')
+s=re.sub(r'\n\s*break;\n','\n BRK\n',s)
+s=re.sub(r'\n +',lambda m:'\n'+' '*((len(m[0])-1)//2),s)
+s=re.sub(r'f_0055C030\(t, 1\.0f\) > 0','ENDED',s); s=re.sub(r'\(s32\)\(f_001ADEF0\(1\) & 0xFFFF\)','rnd()',s); s=s.replace('f_001ADEF0(1) & 0xFFFF','rnd()')
+s=re.sub(r'\n( *)\*\(Vec3 \*\)t->unk1([AB])C\.v = \*\(Vec3 \*\)t->unk(C70|1AC)\.v;\n\s*t->unk1\2C\.v\[3\] = t->unk\3\.v\[3\];',r'\n\1t->unk1\2C = t->unk\3;',s)
+s=re.sub(r'\n *switch \(t->act\[2\]\) \{\n *case 0:\n *t->act\[2\]\+\+;',lambda m:m[0].split('switch')[0]+'SW2 case 0: ++;',s)
+print(s)
