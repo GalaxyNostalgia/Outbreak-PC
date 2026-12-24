@@ -274,6 +274,10 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - A small value tested raw for 0 but sign- or zero-extended before each compare with a constant is
   an `s32` local assigned through a cast and cast again where compared: `r = (s8)f(); ... if (r != 0)
   ... if ((s8)r == 1)` (itemacts.c func_00581B30, func_005C3150).
+- **After writing a NON_MATCHING function, run `python3 tools/dev/difftest.py <overlay> --file x.c -n 400 --where`** (decomp repo): it runs ours and the original on the same
+  made-up memory and prints what differs, with the instructions. Of 1,889 functions 53 turned out wrong this way: a table's element width, `(a && b) || else` where the
+  original has a nested `if`, a call moved behind the test of what it writes through a pointer (`floor == 3 && y <= f(&floor)`), a store that belongs in one branch only
+  (a `nop` hidden by show.py makes it look like a delay slot), `continue` for `return`, a missing fall through. `difftrace.py` shows where the two part.
 - An unused argument register kept intact (`andi a2,a1,0xFF` with a1 free): it is passed on to the
   callees, which take it too (itemacts.c func_00619760).
 - Later-declared locals get lower `s` registers. A struct copy (`*(Vec3 *)a = *(Vec3 *)b`) loads

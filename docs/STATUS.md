@@ -91,6 +91,45 @@ random input in all scenarios; tours with enemies in 16 rooms of scenario 3, 18 
 Not tested: against a real PS2's picture; the weapon parts, effect 63 and c1 to c5 weren't looked at one by one; the other weapons' shells.
 Two runs with the same input can drift apart (the game's random numbers): compare only runs that agree up to the moment looked at.
 
+### The decompilation checked against the original (2026-12-24, night)
+
+Two thirds of the functions in C compile to the original's bytes; the rest (1,889 definitions, `NON_MATCHING`) were only believed right. Now
+`decomp/tools/dev/difftest.py` runs each beside the original, on made-up memory, and compares calls, arguments, memory and results. 128 differed at first, more with
+more runs, and each was read against the asm. **53 functions were wrong, some without effect in play; all are fixed**; the others are noted below. What was wrong, by what it did:
+
+- Held by an enemy: how long and what counts as getting free were read from tables of bytes as if of shorts (grabbed.c D_006DD1A0, D_006DD1C0); being let fall by one
+  never noticed the ground (func_00612EF0, func_00613480: the height was asked for after the floor was tested).
+- Enemies' notice of partners was written to the wrong place (enemyupd.c func_00605140). Thanatos stopped turning, chose his way by the wrong point, moved his motion on twice
+  a frame at some starts, and flags of one byte were written as four, over their neighbours. The boss of scenario 2: the length of flinches, its turning, its walk. The giant
+  wasp's action after being hit from the side, a shark's death, crows (a hold never let go of, a wrong heading and motion); four kinds look for us a frame later than ours did.
+- Damage that kills returned "no" (charcond.c func_0062E4F0). A hit shape's flag was cleared each frame (hits.c func_005A9DB0).
+- A room part of scenario 5 stood where the part two further on belongs (jobs5.c func_006C7330); the two shutters' strength (jobs23.c func_00586F00); the walk to
+  another room by a script when the player is down (func_00587770); a sound of moving parts played when it shouldn't (roomsounds.c func_006A31E0).
+- The title's wheel of save files read its places from the wrong table entries. Error messages on the save screens moved the cursor's timer.
+- Online only: the message of the map's marks sent bytes beyond its buffer (marks.c; the address sanitizer's only finding, clean now).
+
+Left as they are, on purpose: the PC's clock (func_001BFF68), locals the original leaves uninitialised, `sceDmaChcr` bits nobody reads here, the order of calls that don't
+affect each other, Thanatos's distance kept in a global. Differences for values the game never has are most of what the tool still prints (about 90 lines).
+
+Reached by the comparison: 89% of these functions' instructions (1,540 of 1,889 to 90% or more). The rest, and whether the values are ones the game has, only playing shows. The tool
+was tried on the functions that do match: 3,790 of the 3,791 it could compare agree.
+
+Found on the way and written: **enemies on fire** (burning.c: flames, glow, smoke, the body going black and back; EnemySet.unk45 & 8; before, the PC left it out with a message) and
+what the left hand holds while reloading (inhand.c: a magazine or a round, motion 0x192). The fire was looked at (three zombies lit through gdb, room 27:
+flames, glow, the black body); what's in the hand hasn't been yet.
+
+Tested after the fixes: random input in all five scenarios (twice, 8,000 to 9,500 v-blanks each), tours with every enemy set on (17 rooms of scenario 3, 24 of 4, 20 of 5), no crash and nothing
+left out; the address sanitizer on five runs, nothing found. Not tested: most of the fixed moments one by one in play (the shark's death, the wasp's stagger, being let fall, the shutters ...).
+
+Not in C still: game 391 functions (36,000 instructions of 230,000), single 22, submain 33. Most are online's (005CE000-005D3000), enemy kinds that no set of the five scenarios names
+(D_006D7110's 005A1BC0, 005C9360, 005DE430 ...) and tables of theirs. Reachable offline from code in C, small, and worth writing next: single 0082CB80-0082EA90, 0082F210-0082F410 (D_00839BA0,
+what a partner does), game 00540C00, 00540E10, 00551450, 005510C0, 00552DF0, 005539F0, 00553FD0, 005544E0 (rooms' own actions), 00556CE0, 00558620, 0055D070, 0055D6D0, 00577EE0, 00583720, 00583F10, 00584440,
+00585490, 0058C880, 005A4390, 005A6630, 005AC0F0, 00623C20, 00629B30, 006321D0, 00635780, 006366C0, 00637D30 (a partner's looks), 00652820, 00663560, 00682CC0, 006833D0, 00686DF0-0068B1B0 (NPCs).
+A run that needs one says so: `[error] left out: ... isn't decompiled yet`.
+
+Speed: of the time the PC build takes, the game's own code is under 2% (sampled, scenarios 1 and 5); nearly all is the software renderer. Work on speed belongs there
+(the GPU renderer), not in the decompiled code.
+
 ## Missing, in the order planned
 
 1. (Next.) Scenario 5 played through in order (what isn't tried above first: room 78's set of Thanatos, the manholes, the lift).
@@ -176,5 +215,6 @@ The movies of `end5.gz` aren't in it. (Packs before 2026-12-24 late had a hole o
   `PY=zt.py`: our player into every zone of each room, CIRCLE pressed.
 - Room 74 (the roof) has no known exit to it: map5.json's entry 999 warps there; `PUT=74,20,15700,800,2400` puts us on it.
 - `python3 motgen.py func_X`: the C of a table of motion sounds (motionsteps.c), the lost `$t0` arguments included.
+- `python3 tools/dev/difftest.py game --file x.c` (decomp repo): does the C that doesn't match do the same as the original? Run it on every new function; `difftrace.py` shows where the two part.
 - `python3 -I vuparts.py`: which VU1 program every model part on the disc asks for. `PY=litfx.py WANT=7 sh sc3bg.sh ...`: the effects that use one.
   `AT=9110:head gdb -x fxcall.py --args ...`: every zombie's head comes off then. `sh play.sh name save seed from stop`: random input without gdb.
