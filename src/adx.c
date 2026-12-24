@@ -27,7 +27,7 @@ int adx_open(AdxFile *a, const IsoFile *file, uint32_t base, uint32_t size) {
     a->rate = (int)be32(h + 8);
     a->total = (int32_t)be32(h + 12);
     if (a->rate < 4000 || a->rate > 96000 || a->total <= 0) return -1;
-    const uint8_t *l = h[0x12] == 3 ? h + 0x18 : h + 0x28;       /* version 3 or 4; short headers have no loop */
+    const uint8_t *l = h[0x12] == 3 ? h + 0x18 : h + 0x24;       /* version 3 or 4; short headers have no loop */
     if (data >= (uint32_t)(l - h) + 0x14 + 6 && be32(l) == 1) {
         a->loop_start = (int32_t)be32(l + 4);
         a->loop_from = be32(l + 8);
@@ -96,6 +96,7 @@ static int block(AdxFile *a) {
         if (a->at_end) a->ended = 1;
         return 0;
     }
+    if (a->loops && a->sample == a->loop_start && !a->looped) memcpy(a->loop_hist, a->hist, sizeof a->hist);
     for (int ch = 0; ch < a->channels; ch++) {
         uint8_t b[BLOCK];
         for (int i = 0; i < BLOCK; i++) b[i] = a->ring[(a->tail + (uint32_t)i) % RING];
@@ -121,6 +122,8 @@ static int block(AdxFile *a) {
     if (a->loops && a->sample + 32 >= a->loop_end) {
         a->npcm = a->loop_end - a->sample;
         a->sample = a->loop_start;
+        a->looped = 1;
+        memcpy(a->hist, a->loop_hist, sizeof a->hist);  /* the block there was made to follow those */
     } else {
         if (!a->loops && a->sample + 32 > a->total) a->npcm = a->total - a->sample;
         a->sample += 32;

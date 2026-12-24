@@ -212,6 +212,7 @@ typedef struct {
     AdxFile file[2];            /* the one that plays and the next */
     int cur;
     uint32_t starved_told;
+    int told_end;               /* (the log) */
 } AdxtHandle;
 
 static AdxtHandle g_adxt[MAX_ADXT];
@@ -246,6 +247,11 @@ static int open_file(AdxFile *a, s32 ptid, s32 fid) {
 
 /* Stops the handle (a queue is forgotten only when it was the one playing, as CRI does). */
 static void stop(AdxtHandle *h) {
+    if (audio_trace() && h->stat != ADXT_STOP) {
+        const AdxFile *a = &h->file[h->cur];
+        log_info("sound: stream %d stopped %s, %.2f of %.2f s played (v-blank %u)", (int)(h - g_adxt), h->stat == ADXT_PLAYEND ? "after its end" : "early",
+                 a->rate ? (double)a->sample / a->rate : 0.0, a->rate ? (double)a->total / a->rate : 0.0, pc_vblank_count);
+    }
     audio_lock();
     h->stat = ADXT_STOP;
     h->ready = 0;
@@ -278,6 +284,7 @@ static void begin(AdxtHandle *h, int ok) {
     h->fresh = 1;
     h->ready = 0;
     h->stat = ADXT_PREP;
+    h->told_end = 0;
     if (!ok) {                  /* nothing to play: over at once, and nobody waits for it */
         h->stat = ADXT_PLAYEND;
         h->ready = 1;
@@ -329,7 +336,7 @@ void func_00132908(ADXT adxt, s32 n) {}
 void adx_server(void) {
     for (int i = 0; i < MAX_ADXT; i++) {
         AdxtHandle *h = &g_adxt[i];
-        if (h->stat != ADXT_PREP && h->stat != ADXT_PLAYING) continue;
+        if (h->stat != ADXT_PREP && h->stat != ADXT_PLAYING && (h->stat != ADXT_PLAYEND || h->told_end)) continue;
         audio_lock();
         for (int k = 0; k < 2; k++) adx_fill(&h->file[k], 0x8000);
         if (h->seamless && h->nqueue && !h->file[!h->cur].open) open_queued(h, &h->file[!h->cur]);
@@ -338,7 +345,10 @@ void adx_server(void) {
             if (!h->wait) h->stat = ADXT_PLAYING;
         }
         uint32_t starved = h->file[h->cur].starved;
+        int over = h->stat == ADXT_PLAYEND && !h->told_end;
+        h->told_end = h->stat == ADXT_PLAYEND;
         audio_unlock();
+        if (over && audio_trace()) log_info("sound: stream %d ended (v-blank %u)", i, pc_vblank_count);
         if (starved != h->starved_told && starved)
             log_warn("adx: the disc was too slow, stream %d was silent for %u ms (v-blank %u)", i, starved / 48, pc_vblank_count);
         h->starved_told = starved;

@@ -26,8 +26,9 @@ typedef struct AdxFile {
 
     /* decoding */
     int coef[2];
-    int hist[2][2];
+    int hist[2][2], loop_hist[2][2];        /* the last two samples; what they were where the loop starts */
     int32_t sample;             /* the next one to be decoded */
+    int looped;
     int16_t pcm[2][32];
     int npcm, ipcm;
     int ended;
