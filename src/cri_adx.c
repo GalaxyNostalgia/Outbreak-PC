@@ -211,6 +211,11 @@ void ADXT_SetReloadSct(ADXT adxt, s32 sct) { if (adxt) ((AdxtHandle *)adxt)->rel
 void ADXT_Pause(ADXT adxt, s32 on) { if (adxt) ((AdxtHandle *)adxt)->paused = on; }
 /* Until ADX playback is written, a started stream has finished at once (ADXT_STAT_PLAYEND). */
 void ADXT_StartAfs(ADXT adxt, s32 ptid, s32 fid) { if (adxt) ((AdxtHandle *)adxt)->stat = 5; }
+/* Files played one after another (the lines of several messages): the same. */
+void func_0012A3F8(ADXT adxt, s32 ptid, s32 fid) { (void)adxt; (void)ptid; (void)fid; }
+s32 func_0012A630(ADXT adxt) { (void)adxt; return 0; }
+void func_0012A570(ADXT adxt, s32 loop) { (void)adxt; (void)loop; }
+void func_0012A4C0(ADXT adxt) { if (adxt) ((AdxtHandle *)adxt)->stat = 5; }
 void ADXT_SetWaitPlayStart(ADXT adxt, s32 flag) {}
 s32 ADXT_IsReadyPlayStart(ADXT adxt) { return 1; }
 void func_00132908(ADXT adxt, s32 n) { if (adxt) ((AdxtHandle *)adxt)->unk6D = n; }

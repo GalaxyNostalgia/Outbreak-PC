@@ -409,3 +409,8 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - An enemy that does nothing may just not see anyone: its sight (unkBCC, unkBD0) comes from its set; the hellfire boss's
   is 100. Look at unkBF8 (how much it notices each player; 250 is enough for it) before suspecting its code.
 - A build that fails while its output goes through `grep` leaves the old program: stop the script on it.
+- A table in data.data.s with raw `.word 0x006xxxxx` values: they point into functions splat merged into the one before. Name them in
+  symbol_addrs and split again, as above.
+- Stack-passed results m2c loses: a call followed by `M2C_ERROR() != 0` means that the callee returns something; read its last branches.
+- `f32 start = f();` with `f` returning `u32` gives the long conversion (`bltz`, `srl`, `or`, `add.s`); an `s32` gives a plain `cvt.s.w`.
+- An index into a table of motions is (offset - 4) / 6 in the asm's symbol: chk.py's `!sym` shows one that is off by an entry.

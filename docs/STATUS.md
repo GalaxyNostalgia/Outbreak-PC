@@ -26,26 +26,38 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
   dead, the firemen's movie, out by the front door, the ending, the results, the unlocks and saving (`save_s5`,
   `fin.sh`). Not tried: hits while either holds someone, its puzzles in order, a licker's hold ended by the partner.
 - Scenario 5 (decisions, decisions), from `save_s5`: its opening, all 51 rooms that have exits to them (1-11, 36-38, 50-63
-  without 53, 65, 70-72, 76-78, 80-89, 91, 93-98) entered by warping, its jobs (jobs5.c: none of the puzzles was played yet), the scene in room 98 and
-  the countdown after it. Its enemies are the ones that are missing (1 below), except zombies and the dog.
+  without 53, 65, 70-72, 74, 76-78, 80-89, 91, 93-98) entered by warping, the scene in room 98 and the countdown after it.
+  Its enemies, each in its rooms with hits and deaths (under gdb, `hits.py`; not by playing through):
+  - 1a, the sharks (shark.c), room 71: swim, jump over the pier, bite. Not tried: a hit on the one that jumps.
+  - 07, the giant spiders (spider.c), room 37: floor, walls, ceiling, the leap, the spit from a wall. Not seen: the spit from the
+    ceiling, the kick behind, letting itself down.
+  - 17, the hunters of the water (hunter.c), rooms 6, 8, 10: in and out of the water, the claw, swallowing at low hp and being shot out
+    of it. Not seen: the catch at the edge, the bite in the water.
+  - 06, the giant wasps (wasp.c), rooms 61, 62, 63: dive, sting, come back from the nest. Not seen: rooms 50, 59, 70 for long.
+  - 2b, Thanatos: thanatos.c (whole; can't be killed) in rooms 80, 81, 83, 85: comes after us through doors and through the wall of
+    room 83, runs, strikes; thanatos2.c (one arm; rooms 72 and 74): claw, hammer, leap, the leaps in a row on the roof, death, the
+    ending. The first form's jump between the floors (room 80, up and
+    down) and being brought down were seen too. Not seen: room 86's jump, its set in room 78 (flag 50).
+  Sets by scene flag (`FLAGS=`): 17: 5; 07: 7; 06: 6, 8 (room 62), 13 (room 70); 1a: 14; 2b: 10 (room 80, also 81-91 as it follows), 11 (72),
+  12 (74), 50 (78); zombies 1-4, 7, 9; dogs 3, 10; 3d: 99.
+  Its puzzles, each started by its scene bit and solved with the pad (`jobs.py`): the lift's code in room 78 (right and wrong), the
+  sixteen lamps in 57, the clock in 82 (right and wrong) and its bars, the chains in the fireplace of 87, the centrifuge in 5
+  (both ways), the machine in 96 with its movie, the charges in 85 and 86. The endings from the roof: one vaccine, two, none, with the right partner, infected;
+  the movies 46 and 55 of partition 2 and the credits were watched. Not tried: the manholes' choice of where to go, the lift ride with someone in it,
+  walking to each puzzle and using its items, the chain from start to end.
 - English text with the fan patch's disc. Windows build tested under Wine (all five scenarios, random input; last on
   2026-12-23 at night). `--dump-frames` only works with `--headless`.
 
 ## Missing, in the order planned
 
-1. Scenario 5's enemies, by type (kind's function; functions, instructions): 1a, the pair in room 71 (0069A200; 30,
-   2,800), 07 in room 37 (0069CA50; 53, 4,950), 17 in rooms 6, 8 and 10 (00579CB0; 51, 5,300), 06, the small ones in the
-   drains and rooms 61 to 63 and 70 (00693170; 104, 10,000), 2b, the big one: rooms 72, 74, 78 and 80 (006BE760; 115,
-   12,200). `PY=sets.py SAVE=save_s5 MAPF=map5.json sh sc3bg.sh sets 8 3600` lists where and behind which flag. Work on
-   each as on licker.c. Then its jobs one by one (the lock, the lamps, the machine, the safe), its bosses and its endings
-   (kind 0x10 picks one).
-2. Playing scenarios 2 to 5 through by hand (its puzzles in order). The other enemy kinds (about 1,000 functions of game
-   aren't in C yet; many are these or online code).
+1. Scenario 5 played through in order (what isn't tried above first: room 78's set of Thanatos, the manholes, the lift).
+2. Playing scenarios 2 to 5 through by hand (its puzzles in order). All kinds of enemies that the sets of scenarios 1 to 5 name are in C; of game
+   some 500 functions aren't (`smiss.py`; many are online code).
 3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
 4. VU1 programs 0x00-0x04, 0x07, 0x09, 0x0B, 0x0C, 0x0F, 0x11, 0x16, 0x17, and their constants' functions in main
    (001994B0, 001995D0, 001998C0, 0019A090 to 0019A690, 0019AB70, 0019ADA0, 0019B950, 0019BB50). One that is left out can
    leave a DMA chain without an end: the game hangs (this is how 0x0E showed).
-5. Sound (none yet; game func_006A4D90 and main func_001ADC80 / func_001ADD00 queue several voice streams), then the GPU renderer.
+5. Sound (none yet; the queue of voice streams is there, func_0012A3F8 and its like in cri_adx.c do nothing), then the GPU renderer.
 6. Community fixes and the third-person camera (`OPTIONS.md`).
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
 8. File 2. Also: the English intro movie in NETBIO01, and the Japanese button hints still in some pictures.
@@ -101,11 +113,22 @@ The pack there was refreshed on 2026-12-24 (23 parts): it has `save_s5`, `maps/m
 - `sh boat.sh [stop] [every]`: the chain at the boat; `sh ride.sh stop from every [to]`: scenario 3's whole end (`X=",..."`
   more input). Saving at the end: LEFT before CIRCLE (the question's default is no).
 - `PY=/tmp/claude-0/hits.py HITS=3900:0:0:5,5000:0:2:100 sh sc3bg.sh ...`: hits given to a kind's enemies (vb:which:how
-  hard:damage), and what they do then.
+  hard:damage[:unk143]; 64 there brings Thanatos down), and what they do then; `KEEP=5000:bf8:h:1000` keeps a field of theirs at a value.
 - `python3 calls.py game 5B4A70,5AD5B0 func...`: what the argument registers hold at each call to those (m2c loses them);
   `python3 motions.py 5B4600 func...`: the motion and start frame of each call to a kind's "start a motion".
   `sh cpc.sh "message"` commits and pushes this repo. `PY=lt.py`: the names of the files the game loads.
 - A new kind of enemy: `python3 args.py game func_X` (arguments, results, tables of its functions), `python3 alike.py game list`
   (finished functions most like them), autodraft.py, `python3 norm.py in.c out.c` (the project's names), then
   `python3 guards.py /full/path/file.c game` (sets and removes the NON_MATCHING guards by what matches).
+- `python3 chk.py /full/path/file.c [func...]`: a guarded function's loads, stores, calls, constants and symbols against the original's
+  (`!`: only on one side; orig/ours): a real field, call or constant there is a bug. `python3 argx.py callee caller...` (`R=a1,t0`): what the
+  registers hold at each call. `sd.py ADDR n h`: main's small data. `clean.py`: a draft shortened for reading. `dk.sh`: drafts a kind.
+- `sh two.sh`: one build, then /tmp/w/j1 and /tmp/w/j2 (shell files that set the variables and call r5.sh) at once. Never start two
+  r5.sh yourself: their builds collide. `USHP=300`: our player's hp.
+- A scenario's puzzles: `PY=rsdump.py sh r5.sh ...` (STAY=40, all rooms) keeps the rooms' scripts in /tmp/w/rs (kept too in the pack:
+  `~/outbreak-work/roomscripts`); `python3 rscr.py all D0` lists the scenario's jobs each room starts, `python3 rscr.py 78` a room's
+  whole script. The bit of an `ED n 1` / `E3 n 1` before a job is what its zone sets: `AT="78+800:s37" PY=jobs.py sh r5.sh p 78 8000`
+  sets it and prints the job's steps and each flag that changes. `DISC=dir`: another disc folder (ending movies: `req_end5.txt` / `end5.gz` in stage/fetch).
+  `PY=zt.py`: our player into every zone of each room, CIRCLE pressed.
+- Room 74 (the roof) has no known exit to it: map5.json's entry 999 warps there; `PUT=74,20,15700,800,2400` puts us on it.
 - `python3 motgen.py func_X`: the C of a table of motion sounds (motionsteps.c), the lost `$t0` arguments included.
