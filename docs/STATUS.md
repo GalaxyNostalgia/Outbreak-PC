@@ -46,7 +46,7 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
   the movies 46 and 55 of partition 2 and the credits were watched. Not tried: the manholes' choice of where to go, the lift ride with someone in it,
   walking to each puzzle and using its items, the chain from start to end.
 - English text with the fan patch's disc. Windows build tested under Wine (all five scenarios, random input; last on
-  2026-12-23 at night). `--dump-frames` only works with `--headless`.
+  2026-12-24 in the evening). `--dump-frames` only works with `--headless`.
 
 ## Missing, in the order planned
 
@@ -68,7 +68,8 @@ Game folder `Downloads\Biohazard`: test builds in `outbreak-pc-test\<date>\` (a 
 the older ones and their `saves` are left alone), the resume pack in `_decomp_input\resume`, disc fetches in `_decomp_input\stage\fetch`
 (`hellfire1.gz`: scenario 4's movies and the scenarios' speech).
 
-The pack there was refreshed on 2026-12-24 (23 parts): it has `save_s5`, `maps/map5.json` and `hellfire1.gz`'s data.
+The pack there was refreshed on 2026-12-24 in the evening (23 parts): with `save_s5`, `maps/map5.json`, `roomscripts`. Replacing its parts:
+stage each old one first (three a call; the upload takes minutes), then commit with the time it returns. The movies of `end5.gz` aren't in it.
 
 ## Session scripts
 
