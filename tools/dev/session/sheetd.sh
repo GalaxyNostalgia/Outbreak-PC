@@ -1,5 +1,5 @@
 # sheetd.sh dir frames...: contact sheet of that run's frames, brightened with B=1.8
-cd $1/frames; shift; python3 - "$@" <<'P'
+rm -f /tmp/claude-0/m.png; cd $1/frames || exit 1; shift; python3 - "$@" <<'P'
 import glob,re,sys,os
 from PIL import Image,ImageDraw
 n=[(int(re.findall(r'(\d+)',f)[0]),f) for f in sorted(glob.glob('*.ppm'))]
