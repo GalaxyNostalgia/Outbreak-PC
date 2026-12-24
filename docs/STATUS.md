@@ -50,7 +50,7 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
 
 ## The order the user chose (2026-12-24)
 
-The vanilla game first: **1. sound (done, to be heard), 2. the VU1 programs that are missing, 3. every scenario played through in order, 4. the GPU renderer.** Then the
+The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (next), 4. the GPU renderer.** Then the
 modifications (`OPTIONS.md`: 16:9, 60 fps, controllers and mouse, the third-person mode, ...), online play, voice chat, File 2.
 
 ### Sound: in since 2026-12-24 (night), not yet heard by anyone
@@ -73,15 +73,31 @@ Not tested: by ear, a real sound device, the reverb against a PS2's, how loud th
 the volume and mono options, online's sounds. Not written, as no bank here uses them: LFOs, cross-fades, what follows key or velocity (synth.c warns if a bank does),
 sequence codes E4 to EE and F9 to FB (tsnddrv.c warns).
 
+### Visual effects: in since 2026-12-24 (late)
+
+- **Every effect looked up by number was left out on the PC, except number 0**: muzzle flashes, smoke, blood, shells and more. submain/geom.c declared the
+  list of loaded effects one entry long, and gcc takes a loop over `x[1]` to end at the first. The list has its length now, and the game's code is built with
+  `-fno-aggressive-loop-optimizations` (CMakeLists.txt), so that a table declared too short can't do this again.
+- VU1 program 07 is written (`LitEffect` in vu1.cpp; its constants in main/memory.c func_001995D0), and the effects' own lights (scene.c func_00681FD0).
+- **No other missing program is used by anything on the disc.** `vuparts.py` reads the settings of every part of all 1157 models in NETBIO00.DAT: only 07 (109 parts, all in the
+  EFxx / DEF01 models) is asked for. The 11 parts with 0F's flags have bone weights, so they get 10, which exists. The programs are chosen by those settings and by a few
+  fixed ones in main/charload.c, enemyload.c, loader.c. So 00-04, 09, 0B, 0C, 0F, 11, 16, 17 and their constants' functions stay unwritten; vu1.cpp still warns if one is ever uploaded.
+- What 07 draws: shells (effects 14 to 1d, by weapon, func_0055E400), what comes off a weapon thrown away empty (bf, c0, 5a, 5b: func_005AE8E0), effect 63 (scenarios 4 and 5),
+  c1 to c5 (scenarios 1 and 2), and the pieces of a head (75, func_005ADBA0). `PY=litfx.py` lists the effects that use a program in a scenario.
+- The pieces of a head can't be seen, on the PS2 either: their quarter of the texture is empty on the disc, in all five scenarios.
+
+Tested: the same shots before and after, frame by frame (scenario 1, `input_gun.txt`: flash, smoke, blood, the shell; the shell also enlarged 15 times: shape, texture, light);
+random input in all scenarios; tours with enemies in 16 rooms of scenario 3, 18 of 4, 16 of 5: no crash, nothing left out; the Windows build under Wine (the shots, scenario 5).
+Not tested: against a real PS2's picture; the weapon parts, effect 63 and c1 to c5 weren't looked at one by one; the other weapons' shells.
+Two runs with the same input can drift apart (the game's random numbers): compare only runs that agree up to the moment looked at.
+
 ## Missing, in the order planned
 
-1. (After VU1.) Scenario 5 played through in order (what isn't tried above first: room 78's set of Thanatos, the manholes, the lift).
+1. (Next.) Scenario 5 played through in order (what isn't tried above first: room 78's set of Thanatos, the manholes, the lift).
 2. Playing scenarios 2 to 5 through by hand (its puzzles in order). All kinds of enemies that the sets of scenarios 1 to 5 name are in C; of game
    some 500 functions aren't (`smiss.py`; many are online code).
 3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
-4. (Next. None of the missing ones was asked for in the sound runs of 2026-12-24, about 2 minutes in each scenario: find where they are used first.) VU1 programs 0x00-0x04, 0x07, 0x09, 0x0B, 0x0C, 0x0F, 0x11, 0x16, 0x17, and their constants' functions in main
-   (001994B0, 001995D0, 001998C0, 0019A090 to 0019A690, 0019AB70, 0019ADA0, 0019B950, 0019BB50). One that is left out can
-   leave a DMA chain without an end: the game hangs (this is how 0x0E showed).
+4. (Done: the VU1 programs, see "Visual effects".)
 5. The GPU renderer.
 6. Community fixes and the third-person camera (`OPTIONS.md`).
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
@@ -96,7 +112,7 @@ the older ones and their `saves` are left alone), the resume pack in `_decomp_in
 The pack leaves out NETBIO00.DAT and most of NETBIO01.DAT: both are whole in the workspace and lie in `_decomp_input\stage\full` in 250 MB parts (NETBIO00 .000-.003, NETBIO01
 .000-.004). After unpacking, stage those (one a call; each takes a minute or two) and run `sh tools/dev/resume_join.sh <staged full dir>`: it joins them, the end of NETBIO01 comes from the pack.
 Replacing the pack's parts: stage each old one first (three a call), then commit with the time it returns; parts beyond the new last one must go (unpacking joins every part it finds).
-The movies of `end5.gz` aren't in it.
+The movies of `end5.gz` aren't in it. (Packs before 2026-12-24 late had a hole of 3 MB in NETBIO01's end, scenario 3's speech; filled.)
 
 ## Session scripts
 
@@ -160,3 +176,5 @@ The movies of `end5.gz` aren't in it.
   `PY=zt.py`: our player into every zone of each room, CIRCLE pressed.
 - Room 74 (the roof) has no known exit to it: map5.json's entry 999 warps there; `PUT=74,20,15700,800,2400` puts us on it.
 - `python3 motgen.py func_X`: the C of a table of motion sounds (motionsteps.c), the lost `$t0` arguments included.
+- `python3 -I vuparts.py`: which VU1 program every model part on the disc asks for. `PY=litfx.py WANT=7 sh sc3bg.sh ...`: the effects that use one.
+  `AT=9110:head gdb -x fxcall.py --args ...`: every zombie's head comes off then. `sh play.sh name save seed from stop`: random input without gdb.
