@@ -48,9 +48,28 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
 - English text with the fan patch's disc. Windows build tested under Wine (all five scenarios, random input; last on
   2026-12-24 in the evening). `--dump-frames` only works with `--headless`.
 
+## The order the user chose (2026-12-24)
+
+The vanilla game first: **1. sound, 2. the VU1 programs that are missing, 3. every scenario played through in order, 4. the GPU renderer.** Then the
+modifications (`OPTIONS.md`: 16:9, 60 fps, controllers and mouse, the third-person mode, ...), online play, voice chat, File 2.
+
+### Sound: what is there and what isn't
+
+The game's side is in C and runs: `main/sebank.c` (banks: which sound, how loud, from where), `main/sdr.c` (the commands to the driver),
+`main/options.c` (the ADX streams: music, speech). Nothing on the PC's side plays:
+- `src/cri_adx.c`: a started stream counts as finished at once (ADXT_StartAfs sets PLAYEND). To do: decode ADX (from the partitions,
+  `adx_partition_file`), loops, volume, pause, wait-to-start (ADXT_SetWaitPlayStart / IsReadyPlayStart), the queue for messages in a row
+  (func_0012A3F8, 0012A4C0). Careful: messages wait for their stream, so their timing changes once it really plays.
+- `src/tsnddrv.c`: reads the sound driver's command stream and drops it; each query answers 0. To do: the commands (sdr.c builds them), the
+  .snd banks (sequences and PS2 ADPCM waves; sebank.c's comments have the layout), 48 voices with pitch, envelope, pan, reverb.
+- `src/sofdec.c`: the movies' sound (ADX in the .sfd) is skipped.
+- `src/sound.c`, `src/display.c`: no audio device is opened yet (SDL2 is linked in already): one mixer at 48 kHz for all three.
+Nobody can listen in the workspace: write what is played to a .wav (`--dump-audio`), look at levels, length and spectrum, check that sounds start on the
+v-blank the game asks for them, and let the user listen.
+
 ## Missing, in the order planned
 
-1. Scenario 5 played through in order (what isn't tried above first: room 78's set of Thanatos, the manholes, the lift).
+1. (Third, after sound and VU1.) Scenario 5 played through in order (what isn't tried above first: room 78's set of Thanatos, the manholes, the lift).
 2. Playing scenarios 2 to 5 through by hand (its puzzles in order). All kinds of enemies that the sets of scenarios 1 to 5 name are in C; of game
    some 500 functions aren't (`smiss.py`; many are online code).
 3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
