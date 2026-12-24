@@ -15,6 +15,7 @@
 #include "overlay.h"
 #include "disctext.h"
 #include "stubs.h"
+#include "remote.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -111,6 +112,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--dump-audio") && i + 1 < argc) wav = argv[++i];
         else if (!strcmp(argv[i], "--saves") && i + 1 < argc) pc_mc2_set_dir(argv[++i]);
         else if (!strcmp(argv[i], "--input") && i + 1 < argc) pc_pad_script(argv[++i]);
+#ifdef OUTBREAK_REMOTE
+        else if (!strcmp(argv[i], "--remote") && i + 1 < argc) remote_init(argv[++i]);
+#endif
         else if (argv[i][0] != '-') iso = argv[i];
     }
     if (!iso) {

@@ -17,6 +17,7 @@
 #endif
 #include "libpad2.h"
 #include "log.h"
+#include "remote.h"
 
 /* PS2 pad button bits, as the 16-bit value (first byte << 8 | second byte) has them */
 enum {
@@ -124,6 +125,10 @@ static void pad_poll(uint16_t *buttons, uint8_t stick[4]) {
             stick[3] = axis(SDL_CONTROLLER_AXIS_LEFTY);
         }
     }
+#endif
+#ifdef OUTBREAK_REMOTE
+    b |= pc_remote_buttons;
+    if (pc_remote_stick[2] != 0x80 || pc_remote_stick[3] != 0x80) memcpy(stick, pc_remote_stick, 4);
 #endif
     *buttons = b;
 }

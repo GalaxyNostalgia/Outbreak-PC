@@ -4,6 +4,7 @@
  * these functions hand them to the GS model (gs.c) instead of DMA, and SyncV shows the
  * displayed buffer in the window.
  */
+#include "remote.h"
 #include "libgraph.h"
 #include "audio.h"
 #include "display.h"
@@ -177,6 +178,9 @@ s32 sceGsSyncV(s32 mode) {
         pc_raise_intc(2);
         in_vblank = 0;
     }
+#ifdef OUTBREAK_REMOTE
+    if (!in_vblank) remote_vblank();
+#endif
     return g_field;
 }
 

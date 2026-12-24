@@ -9,6 +9,7 @@
  * The memory layouts (pages, blocks, columns) follow the GS User's Manual; the column orders are
  * computed rather than tabled (see addr8/addr4).
  */
+#include "remote.h"
 #include "gs.h"
 #include "gs_draw.h"
 #include "log.h"
@@ -597,6 +598,7 @@ static void trace_prim(const GsState *d, const char *kind, const Vertex *a, cons
 }
 
 static void draw_sprite(const Vertex *v0, const Vertex *v1) {
+    if (pc_skip_draw) return;
     const GsState d = *current_state();
     trace_prim(&d, "sprite", v0, v1);
     if (d.fast) {
@@ -650,6 +652,7 @@ static void draw_sprite(const Vertex *v0, const Vertex *v1) {
 }
 
 static void draw_triangle(const Vertex *a, const Vertex *b, const Vertex *c) {
+    if (pc_skip_draw) return;
     const GsState d = *current_state();
     trace_prim(&d, "triangle", a, c);
     if (d.fast) {
@@ -706,6 +709,7 @@ static void draw_triangle(const Vertex *a, const Vertex *b, const Vertex *c) {
 }
 
 static void draw_line(const Vertex *a, const Vertex *b) {
+    if (pc_skip_draw) return;
     const GsState d = *current_state();
     trace_prim(&d, "line", a, b);
     gsr_flush();

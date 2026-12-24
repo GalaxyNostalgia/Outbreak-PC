@@ -3,6 +3,7 @@
  * micro code the game uploads only tells which one is meant.
  */
 #include "vif1.h"
+#include "remote.h"
 #include "gs.h"
 #include "log.h"
 
@@ -106,7 +107,7 @@ static void execute(void) {
     case 0x30: memcpy(vif.row, vif.buf, 16); break;
     case 0x31: memcpy(vif.col, vif.buf, 16); break;
     default:
-        if (cmd >= 0x60) unpack();
+        if (cmd >= 0x60 && !pc_skip_draw) unpack();
         break;
     }
 }
@@ -162,7 +163,7 @@ void vif1_data(const uint32_t *p, uint32_t words) {
             }
         } else if (vif.cmd == 0x4A) {
             for (uint32_t i = 0; i < n; i++) micro_word(p[i]);
-        } else {
+        } else if (vif.cmd < 0x60 || !pc_skip_draw) {
             memcpy(vif.buf + vif.have, p, n * 4);
         }
         p += n;

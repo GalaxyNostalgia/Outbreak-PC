@@ -8,6 +8,7 @@
 //   some programs by the material's colours.
 // Strips go on from one batch to the next: every batch's packet repeats the last two vertices of
 // the one before. In a vertex's position, w = 0x8000 means "don't draw the triangle ending here".
+extern "C" int pc_skip_draw;     // remote.c
 #include "vif1.h"
 extern "C" {
 #include "gs.h"
@@ -637,7 +638,7 @@ extern "C" void vu1_run(int entry, uint32_t top, uint32_t) {
         if (current->start) current->start();
     } else {
         current->runs++;
-        if (current->run) current->run(top);
+        if (current->run && !pc_skip_draw) current->run(top);
     }
 }
 

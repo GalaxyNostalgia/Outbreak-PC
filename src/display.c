@@ -1,4 +1,5 @@
 #include "display.h"
+#include "remote.h"
 #include "gs.h"
 #include "log.h"
 #include "vif1.h"
@@ -59,10 +60,7 @@ static uint32_t hash_pixels(int n) {
     return h;
 }
 
-static void dump_frame(int w, int h, const char *tag) {
-    if (!g_dump_dir) return;
-    char path[512];
-    snprintf(path, sizeof path, "%s/frame_%05d%s.ppm", g_dump_dir, g_frame, tag);
+static void write_ppm(const char *path, int w, int h) {
     FILE *f = fopen(path, "wb");
     if (!f) return;
     fprintf(f, "P6\n%d %d\n255\n", w, h);
@@ -71,12 +69,25 @@ static void dump_frame(int w, int h, const char *tag) {
         fwrite(rgb, 1, 3, f);
     }
     fclose(f);
+}
+
+static void dump_frame(int w, int h, const char *tag) {
+    if (!g_dump_dir) return;
+    char path[512];
+    snprintf(path, sizeof path, "%s/frame_%05d%s.ppm", g_dump_dir, g_frame, tag);
+    write_ppm(path, w, h);
     g_dumped++;
     log_info("display: wrote %s", path);
 }
 
 static int grab(int *w, int *h) {
     return gs_read_display(g_pixels, w, h, MAX_W, MAX_H);
+}
+
+/* The picture on screen now, for remote.c. */
+void display_shot(const char *path) {
+    int w, h;
+    if (grab(&w, &h)) write_ppm(path, w, h);
 }
 
 #ifdef HAVE_SDL2
@@ -113,6 +124,7 @@ void display_vsync(void) {
         vu1_report();
         exit(0);
     }
+    if (g_headless && !g_dump_dir) return;
     if (!grab(&w, &h)) return;
     uint32_t hs = hash_pixels(w * h);
     if (hs != g_last_hash) {

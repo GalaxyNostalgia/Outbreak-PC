@@ -1,6 +1,7 @@
-# rscr.py room[,room...] [op-hex...]: the room scripts (kept by rsdump.py in /tmp/w/rs) as a list of ops, each with the C function that does it;
+# rscr.py room[,room...] [op-hex...]: the room scripts (kept by rsdump.py in '+RS+') as a list of ops, each with the C function that does it;
 # with ops only the lines of those (rscr.py all D1: every job the rooms start). Its output is game data: keep it out of the repos.
 import struct,sys,re,glob
+import os; RS=os.environ.get('RS','/tmp/w/rs')
 R='/home/claude/outbreak-decomp/'; B=R+'build/SLPM_654.28/'
 def segs(p):
     d=open(p,'rb').read(); off=struct.unpack_from('<I',d,28)[0]; n=struct.unpack_from('<H',d,44)[0]; r=[]
@@ -17,12 +18,12 @@ doc={}
 for f in glob.glob(R+'src/SLPM_654.28/*/*.c'):
     for m in re.finditer(r'/\*((?:(?!\*/).)*)\*/\s*\n(?:#ifdef[^\n]*\n)?[a-z][\w \*]*?func_00([0-9A-F]{6})\(',open(f).read(),re.S): doc.setdefault(m[2],' '.join(m[1].split())[:70])
 want=[int(x,16) for x in sys.argv[2:]]
-rooms=sorted(int(re.findall(r'_(\d+)\.',x)[0]) for x in glob.glob('/tmp/w/rs/*')) if sys.argv[1]=='all' else [int(x) for x in sys.argv[1].split(',')]
+rooms=sorted(int(re.findall(r'_(\d+)\.',x)[0]) for x in glob.glob(''+RS+'/*')) if sys.argv[1]=='all' else [int(x) for x in sys.argv[1].split(',')]
 IFS=set()
 i=0
 while w(0x6E3640+4*i,G)!=0xFFFFFFFF: IFS.add(w(0x6E3640+4*i,G)); i+=1
 for room in rooms:
-    d=open('/tmp/w/rs/room_%d.bin'%room,'rb').read(); tbl,lo=struct.unpack_from('<2I',d); S=[(tbl,d[8+tbl-lo:])]; tbl+=0x8000 if room else 0
+    d=open(''+RS+'/room_%d.bin'%room,'rb').read(); tbl,lo=struct.unpack_from('<2I',d); S=[(tbl,d[8+tbl-lo:])]; tbl+=0x8000 if room else 0
     ent=[w(tbl+4*q,S) for q in range(16 if room else 32)]
     ends=sorted(set(ent))
     for k,p in enumerate(ent):

@@ -85,6 +85,15 @@ static int64_t host_read(const IsoFile *f, uint32_t offset, void *dst, uint32_t 
     return (int64_t)fread(dst, 1, size, g_host[f->lba].f);
 }
 
+/* (remote.c) A copy of the process shares its files' positions with the original: open its own. */
+void iso_reopen(void) {
+    for (int i = 0; i < g_nhost; i++)
+        if (g_host[i].f) {
+            fclose(g_host[i].f);
+            g_host[i].f = NULL;
+        }
+}
+
 static int seek(uint64_t off) {
 #ifdef _WIN32
     return _fseeki64(g_iso, (long long)off, SEEK_SET);
