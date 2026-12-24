@@ -1,4 +1,4 @@
-# Where the work stands (2026-12-23)
+# Where the work stands (2026-12-24)
 
 For the next session: read `CLAUDE.md` first, then this. Keep this file current: it replaces a chat's memory.
 
@@ -56,9 +56,7 @@ Game folder `Downloads\Biohazard`: test builds in `outbreak-pc-test\<date>\` (a 
 the older ones and their `saves` are left alone), the resume pack in `_decomp_input\resume`, disc fetches in `_decomp_input\stage\fetch`
 (`hellfire1.gz`: scenario 4's movies and the scenarios' speech).
 
-The pack there is of 2026-12-23 19:30 until it is refreshed (the machine was off at the session's end): it lacks `save_s5`
-(made again with `fin.sh`, or from the zip of that night's build, `saves-scenario5`), `maps/map5.json` (a tour makes it) and
-`hellfire1.gz`'s data (`sh tools/dev/apply.sh <staged fetch folder> hellfire1`).
+The pack there was refreshed on 2026-12-24 (23 parts): it has `save_s5`, `maps/map5.json` and `hellfire1.gz`'s data.
 
 ## Session scripts
 
@@ -94,6 +92,8 @@ The pack there is of 2026-12-23 19:30 until it is refreshed (the machine was off
   `seen`). `NODUMP=1` writes no frames: a long tour's take 7 GB, clear `/tmp/claude-0/r_*/frames` in time.
 - `sh fin.sh name stop input`: scenario 4's end (`P=35,410,10450,300,7800,-32768 Z=0`); saving after it:
   `CIRCLE@9900,CIRCLE@10020,CIRCLE@10140,CIRCLE@10260,CIRCLE@10380,CIRCLE@10500,LEFT@10595,CIRCLE@10630`.
+- `sh wt.sh name save|- stop input`: the Windows build under Wine (wants the stripped exe in `/tmp/w/win`, Xvfb on :7), log in
+  `/tmp/w/wine_name.log`.
 - `sh nmall.sh /full/path/file.c`: how many instructions differ in each guarded function of a game file.
 - With several rooms in `ONLY`, `FIRST` is the stay in each but the last, `STAY` in the last. `FLAGLOG=1` says when scene
   flags change, `HPSET=model,vb,hp` sets an enemy's hp; the things' lines show their hp, our position and action.
