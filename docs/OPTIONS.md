@@ -61,10 +61,25 @@ What the user wants of it (2026-12-24): camera and movement as in the RE 4 remak
 Seen in the mod's release video and in a player's 14-minute one (watched as stills; nothing of the mod is used):
 - walking: we stand left of the middle, seen from the waist or knees up; the camera turns round us freely, also to our face;
 - aiming: the camera comes closer behind the shoulder, a small dot in the middle; the gun follows it up and down, also at a zombie on the
-  ground; walking goes on while aiming and shooting. The mod has a reload button too (not decided here: the user wants no quick reload in the vanilla game);
+  ground; walking goes on while aiming and shooting. The mod has a reload button too, wanted here as well: in this mode only, the vanilla game keeps its item page;
 - its author says that the framing needs other settings for characters of other heights: take it from the character's own bones here;
 - weak spots: partners walk between the camera and us (fade them), we are often nearly black (the lights are the fixed camera's), windows
   show an empty black background, the camera is pressed to the wall in narrow places.
+
+Mouse and crosshair: the mouse turns the camera (captured while playing, free in menus; its own sensitivity, for aiming too, and inverted
+axes), left button fires, right aims, all of it can be remapped, and it works beside a controller without a setting. The crosshair is a simple
+one in the middle while aiming, with size, colour and an off switch. Shots are things that fly in this game (`game/shots.c`,
+`game/gunfire.c`), so the mode only has to send them toward what the crosshair is on.
+
+**Our character must never vanish.** In the mod it does, for instance when searching under a desk in decisions, decisions. The reason is in the game:
+each fixed camera has four bits (roomcams.c unk190, copied to D_0048AEA0-A3 when it is picked) that leave out our character, the others and
+their shadows, because it looks from inside or right behind us; `submain/ingame.c` func_00345210 obeys them. A free camera on top of
+such a fixed one shows nobody. `PY=camh.py CNT=1 CAMS=0x34 sh r5.sh ...` lists them: 20 of 156 cameras in 25 of scenario 5's rooms. So in this mode:
+- the bits don't count while the free camera is on;
+- searching and picking up keep the free camera, moved so that desk and character are both seen;
+- close-ups that are a puzzle or something to read (func_0058EB70: the clock, the lamps, the code) keep the game's own camera, bits and all, and come back after;
+- the same check for everything else a fixed camera switches: room parts, lights, D_0048AE9C.
+Test: every search place and close-up of every room, with a picture before, during and after.
 
 What the game's code already has for it:
 - `game/roomcams.c` func_0058E7B0: each fixed camera names the room parts it shows (unk154, a bit each), its lights and its switches. A free
