@@ -50,33 +50,38 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
 
 ## The order the user chose (2026-12-24)
 
-The vanilla game first: **1. sound, 2. the VU1 programs that are missing, 3. every scenario played through in order, 4. the GPU renderer.** Then the
+The vanilla game first: **1. sound (done, to be heard), 2. the VU1 programs that are missing, 3. every scenario played through in order, 4. the GPU renderer.** Then the
 modifications (`OPTIONS.md`: 16:9, 60 fps, controllers and mouse, the third-person mode, ...), online play, voice chat, File 2.
 
-### Sound: what is there and what isn't
+### Sound: in since 2026-12-24 (night), not yet heard by anyone
 
-The game's side is in C and runs: `main/sebank.c` (banks: which sound, how loud, from where), `main/sdr.c` (the commands to the driver),
-`main/options.c` (the ADX streams: music, speech). Nothing on the PC's side plays:
-- `src/cri_adx.c`: a started stream counts as finished at once (ADXT_StartAfs sets PLAYEND). To do: decode ADX (from the partitions,
-  `adx_partition_file`), loops, volume, pause, wait-to-start (ADXT_SetWaitPlayStart / IsReadyPlayStart), the queue for messages in a row
-  (func_0012A3F8, 0012A4C0). Careful: messages wait for their stream, so their timing changes once it really plays.
-- `src/tsnddrv.c`: reads the sound driver's command stream and drops it; each query answers 0. To do: the commands (sdr.c builds them), the
-  .snd banks (sequences and PS2 ADPCM waves; sebank.c's comments have the layout), 48 voices with pitch, envelope, pan, reverb.
-- `src/sofdec.c`: the movies' sound (ADX in the .sfd) is skipped.
-- `src/sound.c`, `src/display.c`: no audio device is opened yet (SDL2 is linked in already): one mixer at 48 kHz for all three.
-Nobody can listen in the workspace: write what is played to a .wav (`--dump-audio`), look at levels, length and spectrum, check that sounds start on the
-v-blank the game asks for them, and let the user listen.
+- `src/audio.cpp`: one mixer at 48 kHz. With a window it runs on SDL's audio thread; headless, each v-blank mixes its 800.8 frames, so a run
+  gives the same sound every time. `--dump-audio FILE.wav` writes what is played, `OUTBREAK_TRACE_SOUND=1` logs every stream, sound and bank.
+- `src/adx.c` (decoding, loops, reading ahead) and `src/cri_adx.c` (the game's ADXT calls: start, wait, pause, volume, the queue without gaps).
+  Only the game's thread reads the disc. A loop goes back with the predictor's state too (CRI's snapshot); without that 18 of 83 loops clicked.
+- `src/tsnddrv.c`: the sound driver's commands and its sequences (240 ticks a second, 16 sounds a port, 14 ports). `src/synth.c`: Sony's bank format, PS2 ADPCM,
+  48 voices, envelopes, pan, pitch, the chip's reverb. The reverb's set-ups are read from the disc (DRIVE.DAT, Sony's libsd), not kept here.
+- The movies have no sound in them: every .sfd here holds video only, and the game starts an ADX stream beside it. `src/sofdec.c` shows its pictures
+  by the sound's clock, so they stay together on a PC that is too slow.
+
+Tested by measuring (`tools/dev/wavcheck.py FILE.wav LOG`): ADX against ffmpeg's decoder, samples against a decoder written apart (correlation above 0.99, pitch and
+level as the banks say), all 83 loops, every sound of every bank (each ends, or stops when told), sounds start 3 to 7 ms after the request; the openings of
+scenarios 1 and 2 with their movies and speech (ends within 0.03 s); scenarios 3 to 5 with random input, 2.5 minutes each, without a warning;
+the audio thread under Xvfb with SDL's dummy device; the Windows build headless under Wine.
+Not tested: by ear, a real sound device, the Windows build with SDL's audio, the reverb against a PS2's, how loud the parts are against each other on a PS2,
+the volume and mono options, online's sounds. Not written, as no bank here uses them: LFOs, cross-fades, what follows key or velocity (synth.c warns if a bank does),
+sequence codes E4 to EE and F9 to FB (tsnddrv.c warns).
 
 ## Missing, in the order planned
 
-1. (Third, after sound and VU1.) Scenario 5 played through in order (what isn't tried above first: room 78's set of Thanatos, the manholes, the lift).
+1. (After VU1.) Scenario 5 played through in order (what isn't tried above first: room 78's set of Thanatos, the manholes, the lift).
 2. Playing scenarios 2 to 5 through by hand (its puzzles in order). All kinds of enemies that the sets of scenarios 1 to 5 name are in C; of game
    some 500 functions aren't (`smiss.py`; many are online code).
 3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
 4. VU1 programs 0x00-0x04, 0x07, 0x09, 0x0B, 0x0C, 0x0F, 0x11, 0x16, 0x17, and their constants' functions in main
    (001994B0, 001995D0, 001998C0, 0019A090 to 0019A690, 0019AB70, 0019ADA0, 0019B950, 0019BB50). One that is left out can
    leave a DMA chain without an end: the game hangs (this is how 0x0E showed).
-5. Sound (none yet; the queue of voice streams is there, func_0012A3F8 and its like in cri_adx.c do nothing), then the GPU renderer.
+5. The GPU renderer.
 6. Community fixes and the third-person camera (`OPTIONS.md`).
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
 8. File 2. Also: the English intro movie in NETBIO01, and the Japanese button hints still in some pictures.
@@ -87,8 +92,10 @@ Game folder `Downloads\Biohazard`: test builds in `outbreak-pc-test\<date>\` (a 
 the older ones and their `saves` are left alone), the resume pack in `_decomp_input\resume`, disc fetches in `_decomp_input\stage\fetch`
 (`hellfire1.gz`: scenario 4's movies and the scenarios' speech).
 
-The pack there was refreshed on 2026-12-24 in the evening (23 parts): with `save_s5`, `maps/map5.json`, `roomscripts`. Replacing its parts:
-stage each old one first (three a call; the upload takes minutes), then commit with the time it returns. The movies of `end5.gz` aren't in it.
+The pack leaves out NETBIO00.DAT and most of NETBIO01.DAT: both are whole in the workspace and lie in `_decomp_input\stage\full` in 250 MB parts (NETBIO00 .000-.003, NETBIO01
+.000-.004). After unpacking, stage those (one a call; each takes a minute or two) and run `sh tools/dev/resume_join.sh <staged full dir>`: it joins them, the end of NETBIO01 comes from the pack.
+Replacing the pack's parts: stage each old one first (three a call), then commit with the time it returns; parts beyond the new last one must go (unpacking joins every part it finds).
+The movies of `end5.gz` aren't in it.
 
 ## Session scripts
 

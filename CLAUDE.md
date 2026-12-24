@@ -45,9 +45,9 @@ on Windows, then rendering/audio, multiplayer on the Obsrv fan servers, the Engl
 
 Before a session ends (or when the user asks), refresh the pack: `sh tools/dev/resume_pack.sh`,
 then write `~/outbreak-work/pack/*` to the same `_decomp_input/resume/` folder on the user's
-machine (same names, so they replace the old ones). The pack leaves out NETBIO00.DAT (the rooms, 904 MB,
-whole in the workspace since doors work): join `_decomp_input/stage/full/NETBIO00.DAT.000`-`003` into
-`~/outbreak-work/f1disc/NETBIO00.DAT` again (staging takes minutes; repeat the call until it's ok).
+machine (same names, so they replace the old ones). The pack leaves out NETBIO00.DAT and most of
+NETBIO01.DAT: stage `_decomp_input/stage/full/NETBIO00.DAT.000`-`003` and `NETBIO01.DAT.000`-`004` (one a call, it takes minutes) and run
+`sh outbreak-pc/tools/dev/resume_join.sh <staged dir>`.
 
 ## The loop
 
@@ -366,6 +366,8 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   are main/memory.c's D_00212760...; its output is game code, keep it out of the repos).
 - `docs/OPTIONS.md`: what is planned as options (English, community fixes, third-person camera).
 - `src/`: the platform layer (disc/ISO reader, Sony I/O, GS model, display, audio, movie stubs).
+- Sound: `src/audio.cpp` (mixer, SDL2, .wav), `src/adx.c` + `src/cri_adx.c` (music, speech, movies' sound), `src/tsnddrv.c` + `src/synth.c` (sound
+  effects). Nobody can listen here: `--dump-audio x.wav` with `OUTBREAK_TRACE_SOUND=1`, then `tools/dev/wavcheck.py x.wav log`.
 - Decomp: `src/SLPM_654.28/<overlay>/*.c`, headers in `include/`, docs in `docs/`.
 
 - Scenario 2 ("below freezing point") to test: a save with it unlocked (`~/outbreak-work/save_s2`, in the resume
