@@ -55,6 +55,26 @@ matrix `D_003062E0`), the player's heading and aim (`game/charmove.c`), and the 
 side: rooms are built for their fixed cameras, so missing walls and hidden objects have to be dealt with
 (the mod shows the geometry of the nearest original camera). It must stay off online unless Obsrv's rules allow it.
 
+What the user wants of it (2026-12-24): camera and movement as in the RE 4 remake, switched on and off while playing. So in this mode
+(and only in it) movement goes by the camera; with it off everything is the original's.
+
+Seen in the mod's release video and in a player's 14-minute one (watched as stills; nothing of the mod is used):
+- walking: we stand left of the middle, seen from the waist or knees up; the camera turns round us freely, also to our face;
+- aiming: the camera comes closer behind the shoulder, a small dot in the middle; the gun follows it up and down, also at a zombie on the
+  ground; walking goes on while aiming and shooting. The mod has a reload button too (not decided here: the user wants no quick reload in the vanilla game);
+- its author says that the framing needs other settings for characters of other heights: take it from the character's own bones here;
+- weak spots: partners walk between the camera and us (fade them), we are often nearly black (the lights are the fixed camera's), windows
+  show an empty black background, the camera is pressed to the wall in narrow places.
+
+What the game's code already has for it:
+- `game/roomcams.c` func_0058E7B0: each fixed camera names the room parts it shows (unk154, a bit each), its lights and its switches. A free
+  camera can show every part that any camera of the room shows, and take the lights of the fixed camera whose zone we are in.
+- `game/charmove.c` func_00556800: the aim has a pitch of its own (unkBC8, up to 45 degrees either way), and `game/charmot.c` func_005A69B0
+  mixes the level and up / down motions by it: free aim up and down needs only the stick or mouse to set it.
+- func_00549860 (what lies between two points) for keeping the camera out of walls.
+- Missing: motions for walking while aiming (the legs' layers from the walk, the upper body's from the aim), and where a shot goes by the dot
+  instead of by the picked target.
+
 ## Order
 
 File 1 playable to the end of a scenario, then sound and the GPU renderer, then these (loading
