@@ -67,8 +67,9 @@ modifications (`OPTIONS.md`: 16:9, 60 fps, controllers and mouse, the third-pers
 Tested by measuring (`tools/dev/wavcheck.py FILE.wav LOG`): ADX against ffmpeg's decoder, samples against a decoder written apart (correlation above 0.99, pitch and
 level as the banks say), all 83 loops, every sound of every bank (each ends, or stops when told), sounds start 3 to 7 ms after the request; the openings of
 scenarios 1 and 2 with their movies and speech (ends within 0.03 s); scenarios 3 to 5 with random input, 2.5 minutes each, without a warning;
-the audio thread under Xvfb with SDL's dummy device; the Windows build headless under Wine.
-Not tested: by ear, a real sound device, the Windows build with SDL's audio, the reverb against a PS2's, how loud the parts are against each other on a PS2,
+the audio thread under Xvfb with SDL's dummy device; the Windows build under Wine with a window and SDL's dummy device (scenario 2's opening and a movie, scenario 5 with
+random input). Build given to the user: `outbreak-pc-test\2026-12-24-night-sound` (run-game-record-sound.bat also writes sound.wav and logs every sound); they mean to listen on 2026-12-25.
+Not tested: by ear, a real sound device, the reverb against a PS2's, how loud the parts are against each other on a PS2,
 the volume and mono options, online's sounds. Not written, as no bank here uses them: LFOs, cross-fades, what follows key or velocity (synth.c warns if a bank does),
 sequence codes E4 to EE and F9 to FB (tsnddrv.c warns).
 
@@ -78,7 +79,7 @@ sequence codes E4 to EE and F9 to FB (tsnddrv.c warns).
 2. Playing scenarios 2 to 5 through by hand (its puzzles in order). All kinds of enemies that the sets of scenarios 1 to 5 name are in C; of game
    some 500 functions aren't (`smiss.py`; many are online code).
 3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
-4. VU1 programs 0x00-0x04, 0x07, 0x09, 0x0B, 0x0C, 0x0F, 0x11, 0x16, 0x17, and their constants' functions in main
+4. (Next. None of the missing ones was asked for in the sound runs of 2026-12-24, about 2 minutes in each scenario: find where they are used first.) VU1 programs 0x00-0x04, 0x07, 0x09, 0x0B, 0x0C, 0x0F, 0x11, 0x16, 0x17, and their constants' functions in main
    (001994B0, 001995D0, 001998C0, 0019A090 to 0019A690, 0019AB70, 0019ADA0, 0019B950, 0019BB50). One that is left out can
    leave a DMA chain without an end: the game hangs (this is how 0x0E showed).
 5. The GPU renderer.
