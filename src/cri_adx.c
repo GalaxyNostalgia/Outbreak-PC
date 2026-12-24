@@ -3,13 +3,15 @@
  * On a PS2, CRI's library streams ADX sound from the disc on its own threads and keeps a file
  * system of "partitions": AFS archives whose table of contents is read once, so files inside
  * can be opened by number. Here the partitions are real: they read the AFS archives from the
- * user's disc image (iso9660.c). Sound playback is still to do: the ADXT calls keep their
- * settings and report "stopped".
+ * user's disc image (iso9660.c). The streams (ADXT) are decoded by adx.c and mixed in audio.cpp.
  */
+#include "adx.h"
+#include "audio.h"
 #include "cri.h"
 #include "iso9660.h"
 #include "log.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,6 +41,8 @@ typedef struct {
 } Partition;
 
 static Partition g_pt[MAX_PT];
+
+extern uint32_t pc_vblank_count;
 
 static uint32_t le32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
@@ -182,56 +186,202 @@ s32 ADXF_ReadNw(ADXF adxf, s32 nsct, void *buf) {
 
 s32 ADXF_GetStat(ADXF adxf) { return adxf ? ((AdxfHandle *)adxf)->stat : 0; }
 
-/* ---- ADXT: sound streams (playback to do) ---- */
+/* ---- ADXT: sound streams ----
+ *
+ * A handle plays one sound, or a queue of them without a gap between ("seamless"). What the game sees of
+ * it is CRI's: preparing (2) until the first data is there, playing (3), ended (5). One told to wait stays
+ * at 2, ready, until it is let go; a paused one counts as playing. Here the data is there at once, so a
+ * stream is ready on the v-blank after its start.
+ *
+ * The sound's end is seen by the mixer, on the audio thread: whatever both sides use is changed under
+ * audio_lock(). The files are only opened, read and closed on the game's thread (adx_server). */
+
+enum { ADXT_STOP, ADXT_DECINFO, ADXT_PREP, ADXT_PLAYING, ADXT_DECEND, ADXT_PLAYEND };
+#define MAX_QUEUE 16            /* as many as CRI's takes */
+#define MAX_ADXT 8
 
 typedef struct {
-    s32 maxnch;
+    int used;
     s32 stat;
-    s32 vol;
-    s32 svrfreq;
-    s32 reloadSct;
-    s32 paused;
-    s32 unk6D;
+    s32 vol;                    /* tenths of a decibel, 0 to -960 (silence) */
+    float gain;                 /* what was mixed last: volumes slide */
+    int fresh;                  /* the first sound after a start: no slide */
+    s8 paused, wait, ready;
+    struct { s32 ptid, fid; } queue[MAX_QUEUE];
+    int nqueue, seamless, loop;
+    AdxFile file[2];            /* the one that plays and the next */
+    int cur;
+    uint32_t starved_told;
 } AdxtHandle;
 
-void ADXT_Init(void) { log_info("adx: ADXT_Init (sound playback is not implemented yet)"); }
+static AdxtHandle g_adxt[MAX_ADXT];
+static int g_mono;              /* the sound option */
+
+void ADXT_Init(void) { log_info("adx: ADXT_Init"); }
+void ADXPS2_SetupVoice(s32 nStereo, s32 nMono) {}
 
 ADXT ADXT_Create(s32 maxnch, void *work, s32 worksize) {
-    AdxtHandle *h = calloc(1, sizeof(*h));
-    if (h) h->maxnch = maxnch;
-    return h;
+    for (int i = 0; i < MAX_ADXT; i++)
+        if (!g_adxt[i].used) {
+            g_adxt[i].used = 1;
+            return &g_adxt[i];
+        }
+    log_error("adx: too many streams");
+    return NULL;
 }
 
-void ADXT_Stop(ADXT adxt) { if (adxt) ((AdxtHandle *)adxt)->stat = 0; }
+static int open_file(AdxFile *a, s32 ptid, s32 fid) {
+    IsoFile f;
+    uint32_t base, size;
+    a->open = 0;                /* (its ring is used again) */
+    if (adx_partition_file(ptid, fid, &f, &base, &size) != 0 || adx_open(a, &f, base, size) != 0) {
+        log_warn("adx: file %d of partition %d isn't a sound (v-blank %u)", fid, ptid, pc_vblank_count);
+        return -1;
+    }
+    if (audio_trace())
+        log_info("sound: stream file %d of partition %d: %d Hz, %d channel(s), %.2f s%s (v-blank %u, %.3f s)", fid, ptid, a->rate,
+                 a->channels, (double)a->total / a->rate, a->loops ? ", loops" : "", pc_vblank_count, (double)audio_frames() / AUDIO_RATE);
+    return 0;
+}
+
+/* Stops the handle (a queue is forgotten only when it was the one playing, as CRI does). */
+static void stop(AdxtHandle *h) {
+    audio_lock();
+    h->stat = ADXT_STOP;
+    h->ready = 0;
+    if (h->seamless) h->nqueue = 0;
+    h->seamless = 0;
+    h->file[0].open = h->file[1].open = 0;
+    audio_unlock();
+}
+
+/* The queue's first sound into `a`; 0 if there was one that can be played. */
+static int open_queued(AdxtHandle *h, AdxFile *a) {
+    while (h->nqueue > 0) {
+        s32 ptid = h->queue[0].ptid, fid = h->queue[0].fid;
+        for (int i = 1; i < h->nqueue; i++) h->queue[i - 1] = h->queue[i];
+        h->nqueue--;
+        if (h->loop) {
+            h->queue[h->nqueue].ptid = ptid;
+            h->queue[h->nqueue].fid = fid;
+            h->nqueue++;
+        }
+        if (open_file(a, ptid, fid) == 0) return 0;
+        if (h->loop) return -1;
+    }
+    return -1;
+}
+
+static void begin(AdxtHandle *h, int ok) {
+    audio_lock();
+    h->cur = 0;
+    h->fresh = 1;
+    h->ready = 0;
+    h->stat = ADXT_PREP;
+    if (!ok) {                  /* nothing to play: over at once, and nobody waits for it */
+        h->stat = ADXT_PLAYEND;
+        h->ready = 1;
+    }
+    audio_unlock();
+}
+
+void ADXT_StartAfs(ADXT adxt, s32 ptid, s32 fid) {
+    AdxtHandle *h = adxt;
+    if (!h) return;
+    stop(h);
+    begin(h, open_file(&h->file[0], ptid, fid) == 0);
+}
+
+/* One more file to play after the others (func_0012A4C0 starts them). */
+void func_0012A3F8(ADXT adxt, s32 ptid, s32 fid) {
+    AdxtHandle *h = adxt;
+    if (!h || h->nqueue >= MAX_QUEUE) return;
+    h->queue[h->nqueue].ptid = ptid;
+    h->queue[h->nqueue].fid = fid;
+    h->nqueue++;
+}
+s32 func_0012A630(ADXT adxt) { return adxt ? ((AdxtHandle *)adxt)->nqueue : -1; }
+void func_0012A570(ADXT adxt, s32 loop) { if (adxt) ((AdxtHandle *)adxt)->loop = loop != 0; }
+
+void func_0012A4C0(ADXT adxt) {
+    AdxtHandle *h = adxt;
+    if (!h) return;
+    h->seamless = 0;            /* (the queue just filled is kept) */
+    stop(h);
+    h->seamless = 1;
+    begin(h, open_queued(h, &h->file[0]) == 0);
+}
+
+void ADXT_Stop(ADXT adxt) { if (adxt) stop(adxt); }
 void func_0012A628(ADXT adxt) { (void)adxt; }
-s32 ADXT_GetStat(ADXT adxt) { return adxt ? ((AdxtHandle *)adxt)->stat : 0; }   /* 0: ADXT_STAT_STOP */
+s32 ADXT_GetStat(ADXT adxt) { return adxt ? ((AdxtHandle *)adxt)->stat : ADXT_STOP; }
 void ADXT_SetOutVol(ADXT adxt, s32 vol) { if (adxt) ((AdxtHandle *)adxt)->vol = vol; }
-void ADXT_SetSvrFreq(ADXT adxt, s32 freq) { if (adxt) ((AdxtHandle *)adxt)->svrfreq = freq; }
-void ADXT_SetReloadSct(ADXT adxt, s32 sct) { if (adxt) ((AdxtHandle *)adxt)->reloadSct = sct; }
-void ADXT_Pause(ADXT adxt, s32 on) { if (adxt) ((AdxtHandle *)adxt)->paused = on; }
-/* Until ADX playback is written, a started stream has finished at once (ADXT_STAT_PLAYEND). */
-void ADXT_StartAfs(ADXT adxt, s32 ptid, s32 fid) { if (adxt) ((AdxtHandle *)adxt)->stat = 5; }
-/* Files played one after another (the lines of several messages): the same. */
-void func_0012A3F8(ADXT adxt, s32 ptid, s32 fid) { (void)adxt; (void)ptid; (void)fid; }
-s32 func_0012A630(ADXT adxt) { (void)adxt; return 0; }
-void func_0012A570(ADXT adxt, s32 loop) { (void)adxt; (void)loop; }
-void func_0012A4C0(ADXT adxt) { if (adxt) ((AdxtHandle *)adxt)->stat = 5; }
-void ADXT_SetWaitPlayStart(ADXT adxt, s32 flag) {}
-s32 ADXT_IsReadyPlayStart(ADXT adxt) { return 1; }
-void func_00132908(ADXT adxt, s32 n) { if (adxt) ((AdxtHandle *)adxt)->unk6D = n; }
-void func_00133168(void) {}
+void ADXT_Pause(ADXT adxt, s32 on) { if (adxt) ((AdxtHandle *)adxt)->paused = on != 0; }
+void ADXT_SetWaitPlayStart(ADXT adxt, s32 flag) { if (adxt) ((AdxtHandle *)adxt)->wait = flag != 0; }
+s32 ADXT_IsReadyPlayStart(ADXT adxt) { return adxt ? ((AdxtHandle *)adxt)->ready : -1; }
+void func_00133168(s32 mono) { g_mono = mono != 0; }
+/* How CRI's servers share their time and how far they read ahead: nothing to set here */
+void ADXT_SetSvrFreq(ADXT adxt, s32 freq) {}
+void ADXT_SetReloadSct(ADXT adxt, s32 sct) {}
+void func_00132908(ADXT adxt, s32 n) {}
+
+/* Once a v-blank, on the game's thread. */
+void adx_server(void) {
+    for (int i = 0; i < MAX_ADXT; i++) {
+        AdxtHandle *h = &g_adxt[i];
+        if (h->stat != ADXT_PREP && h->stat != ADXT_PLAYING) continue;
+        audio_lock();
+        for (int k = 0; k < 2; k++) adx_fill(&h->file[k], 0x8000);
+        if (h->seamless && h->nqueue && !h->file[!h->cur].open) open_queued(h, &h->file[!h->cur]);
+        if (h->stat == ADXT_PREP) {
+            h->ready = 1;
+            if (!h->wait) h->stat = ADXT_PLAYING;
+        }
+        uint32_t starved = h->file[h->cur].starved;
+        audio_unlock();
+        if (starved != h->starved_told && starved)
+            log_warn("adx: the disc was too slow, stream %d was silent for %u ms (v-blank %u)", i, starved / 48, pc_vblank_count);
+        h->starved_told = starved;
+    }
+}
+
+/* On the audio thread. */
+void adx_mix(float *mix, int frames) {
+    for (int i = 0; i < MAX_ADXT; i++) {
+        AdxtHandle *h = &g_adxt[i];
+        if (h->stat != ADXT_PLAYING || h->paused) continue;
+        float to = h->vol <= -960 ? 0.0f : h->vol >= 0 ? 1.0f : powf(10.0f, (float)h->vol / 200.0f);
+        float from = h->fresh ? to : h->gain;
+        h->gain = to;
+        h->fresh = 0;
+        int done = 0;
+        while (done < frames) {
+            AdxFile *a = &h->file[h->cur];
+            done += adx_render(a, mix + done * 2, frames - done, done ? to : from, to, g_mono);
+            if (done >= frames) break;
+            a->open = 0;
+            if (!h->file[!h->cur].open) {
+                if (h->seamless && h->nqueue) break;    /* one shorter than a v-blank: the next is opened in a moment */
+                h->stat = ADXT_PLAYEND;
+                break;
+            }
+            h->cur = !h->cur;
+        }
+    }
+}
 
 /* ---- the CRI v-blank wait the frame loop uses while the middleware runs ---- */
 
 s32 sceGsSyncV(s32 mode);
 
 /* On a PS2: lock the Sofdec server, wait for the v-blank with ADX's server running, unlock.
-   Here the ADX server has nothing to do yet, so it is the v-blank wait. */
+   Here the streams are served in every v-blank (audio_vblank). */
 void func_0015F790(void) { sceGsSyncV(0); }
 /* CRI: hold/release the disc for the game's own reads (nothing to share on PC) */
 void func_0012BAB8(void) {}
 void func_0012BAD0(void) {}
-/* ADX server, run once a frame by the game (sound playback is still to do) */
+/* ADX servers the game runs once a frame and once a v-blank: audio_vblank does their work */
 void func_0012BC38(void) {}
+void func_0012BC20(s32 unused) {}
 
 /* Sofdec (movies): sofdec.c */

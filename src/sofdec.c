@@ -7,11 +7,14 @@
  * Sofdec does on the PS2: RGBA, in 16x16 macroblocks of 1 KB stored column by column, in the work
  * area the game gave the player, so the game's own upload code sends it to the GS unchanged.
  *
- * Movie sound (ADX) is still to do: the audio stream is skipped.
+ * The movies of this game have no sound in them (their streams hold video only): the game plays an ADX
+ * stream beside each (cri_adx.c). So the picture goes by the sound's clock (audio_clock_vblanks): the
+ * two stay together also on a PC that can't draw every v-blank in time.
  */
 #include <stdlib.h>
 #include <string.h>
 
+#include "audio.h"
 #include "common.h"
 #include "cri.h"
 #include "iso9660.h"
@@ -39,8 +42,8 @@ typedef struct {
     uint32_t file_base, file_size, file_pos;
     plm_t *plm;
     double fps;
-    /* timing: frames shown so far (all files), against v-blanks since the start */
-    uint32_t start_vblank;
+    /* timing: frames shown so far (all files), against the sound's clock since the start */
+    double start_clock;
     int shown;
     /* pictures: two in the work area, used in turn */
     uint8_t *pic[2];
@@ -91,7 +94,7 @@ static int open_entry(Player *p, int i) {
     p->file_pos = 0;
     plm_buffer_t *buf = plm_buffer_create_with_callbacks(load_cb, seek_cb, tell_cb, p->file_size, p);
     p->plm = plm_create_with_buffer(buf, 1);
-    plm_set_audio_enabled(p->plm, 0);          /* ADX, not MPEG audio: still to do */
+    plm_set_audio_enabled(p->plm, 0);
     plm_set_loop(p->plm, 0);
     if (!plm_probe(p->plm, 512 * 1024) || plm_get_width(p->plm) <= 0) {
         log_error("sofdec: file %d of partition %d isn't a movie we can play (v-blank %u)", p->entry[i].fid, p->entry[i].ptid, pc_vblank_count);
@@ -119,7 +122,7 @@ static int open_entry(Player *p, int i) {
 
 static void start(Player *p) {
     p->shown = 0;
-    p->start_vblank = pc_vblank_count;
+    p->start_clock = audio_clock_vblanks();
     p->stat = p->nentry && open_entry(p, 0) == 0 ? STAT_PLAYING : STAT_ERROR;
 }
 
@@ -237,7 +240,7 @@ void mwPlyGetCurFrm(MwPly *ply, MwsfdFrmObj *frm) {
     memset(frm, 0, sizeof *frm);
     if (p->stat != STAT_PLAYING) return;
     /* the frame due now; frames we're behind on are decoded and dropped */
-    int due = (int)((pc_vblank_count - p->start_vblank) * p->fps / VBLANK_HZ);
+    int due = (int)((audio_clock_vblanks() - p->start_clock) * p->fps / VBLANK_HZ);
     if (p->shown > due) return;
     plm_frame_t *f = NULL;
     do {

@@ -5,6 +5,7 @@
  * displayed buffer in the window.
  */
 #include "libgraph.h"
+#include "audio.h"
 #include "display.h"
 #include "gs.h"
 #include "log.h"
@@ -48,6 +49,7 @@ void sceGsResetGraph(s16 mode, s16 inter, s16 omode, s16 ffmode) {
     log_info("gs: reset (interlace %d, mode %d, %s)", inter, omode, ffmode ? "field" : "frame");
     gs_reset();
     display_open();
+    audio_open();
 }
 
 static void set_disp(sceGsDispEnv *d, s16 psm, s16 w, s16 h) {
@@ -161,6 +163,7 @@ s32 sceGsSyncV(s32 mode) {
     (void)mode;
     display_vsync();
     pc_vblank_count++;
+    audio_vblank();
     check_x87();
     g_field ^= 1;
     {   /* CSR: VSINT (bit 3) and FIELD (bit 13) */

@@ -55,8 +55,7 @@ s32 sceDevctl(const char *name, s32 cmd, void *arg, u32 argLen, void *buf, u32 b
 }
 
 /* SIF RPC: the EE side binds to an IOP server and calls it. The PC has no IOP; each driver the
-   game talks to is answered here. So far: the Tamsoft sound driver (channels 0 and 1), whose
-   answers are all zero (no sound yet). */
+   game talks to is answered here. So far: the Tamsoft sound driver (channels 0 and 1; tsnddrv.c). */
 typedef struct {
     u32 pkt_addr;
     u32 rpc_id;

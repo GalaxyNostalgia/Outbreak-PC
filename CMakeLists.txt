@@ -44,8 +44,8 @@ else()
   add_compile_options(-fno-pie)
 endif()
 
-set(PLATFORM_SOURCES src/iso9660.c src/sce_io.c src/libc_extra.c src/log.c src/gs.c src/display.c src/sce_graph.c src/cri_adx.c src/sce_cdvd.c src/overlay.c src/disctext.c src/tsnddrv.c
-    src/ps2ram.c src/hw.c src/kernel.c src/sce_sif.c src/sound.c src/asm.c src/dma.c src/vif1.c src/pad.c src/mc2.c src/usbkb.c src/dnas.c src/sofdec.c src/texcache.cpp src/gsraster.cpp src/vu1.cpp)
+set(PLATFORM_SOURCES src/iso9660.c src/sce_io.c src/libc_extra.c src/log.c src/gs.c src/display.c src/sce_graph.c src/cri_adx.c src/adx.c src/audio.cpp src/synth.c src/sce_cdvd.c src/overlay.c src/disctext.c src/tsnddrv.c
+    src/ps2ram.c src/hw.c src/kernel.c src/sce_sif.c src/asm.c src/dma.c src/vif1.c src/pad.c src/mc2.c src/usbkb.c src/dnas.c src/sofdec.c src/texcache.cpp src/gsraster.cpp src/vu1.cpp)
 # floats in SSE registers: single precision like the PS2's, the same on Windows and Linux
 add_compile_options(-msse2 -mfpmath=sse)
 
@@ -56,6 +56,8 @@ target_compile_options(platform PRIVATE -Wall -Wextra -Wno-unused-parameter -fno
 # the rasterizer: SSE4.1 (every PC since about 2008), and optimized in every build type; Windows gives
 # its threads a stack that is only 4-byte aligned
 set_source_files_properties(src/gsraster.cpp PROPERTIES COMPILE_OPTIONS "-O3;-msse4.1;-mstackrealign")
+# sound: optimized in every build type; it runs on SDL's thread, whose stack Windows aligns to 4 bytes only
+set_source_files_properties(src/adx.c src/audio.cpp src/synth.c src/cri_adx.c src/tsnddrv.c PROPERTIES COMPILE_OPTIONS "-O2;-mstackrealign")
 set_source_files_properties(src/texcache.cpp src/vu1.cpp PROPERTIES COMPILE_OPTIONS "-O2;-mstackrealign")
 target_compile_definitions(platform PRIVATE _FILE_OFFSET_BITS=64 PLATFORM_PC)
 

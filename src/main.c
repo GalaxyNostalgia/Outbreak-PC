@@ -8,6 +8,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#include "audio.h"
 #include "display.h"
 #include "iso9660.h"
 #include "log.h"
@@ -97,7 +98,7 @@ static void crash_report_init(void) {}
 #endif
 
 int main(int argc, char **argv) {
-    const char *iso = NULL, *dump = NULL;
+    const char *iso = NULL, *dump = NULL, *wav = NULL;
     int test = 0, headless = 0;
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);       /* Windows buffers it into a file: a crash would lose the end */
@@ -107,16 +108,18 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--headless")) headless = 1;
         else if (!strcmp(argv[i], "--keep-going")) keep_going = 1;
         else if (!strcmp(argv[i], "--dump-frames") && i + 1 < argc) dump = argv[++i];
+        else if (!strcmp(argv[i], "--dump-audio") && i + 1 < argc) wav = argv[++i];
         else if (!strcmp(argv[i], "--saves") && i + 1 < argc) pc_mc2_set_dir(argv[++i]);
         else if (!strcmp(argv[i], "--input") && i + 1 < argc) pc_pad_script(argv[++i]);
         else if (argv[i][0] != '-') iso = argv[i];
     }
     if (!iso) {
-        fprintf(stderr, "usage: %s [--test] [--headless] [--keep-going] [--dump-frames DIR] [--saves DIR] [--input BUTTON@VBLANK+FRAMES,...] <your %s disc image.iso>\n",
+        fprintf(stderr, "usage: %s [--test] [--headless] [--keep-going] [--dump-frames DIR] [--dump-audio FILE.wav] [--saves DIR] [--input BUTTON@VBLANK+FRAMES,...] <your %s disc image.iso>\n",
                 argv[0], GAME_ELF);
         return 2;
     }
     display_init(headless || test, dump);
+    audio_init(headless || test, test ? NULL : wav);
     if (sizeof(void *) != 4) {
         log_error("this must be a 32-bit build");
         return 1;
