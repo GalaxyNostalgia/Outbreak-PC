@@ -29,6 +29,20 @@ a change in the C code instead of a patch of the running game.
 What changes the game for others online (loading times, characters) has to be checked against the
 Obsrv servers and PS2 players before it is allowed there.
 
+## Wanted by the user (2026-12-24)
+
+The vanilla game first (see `STATUS.md`), then these, each a switch that is off by default:
+
+- **16:9**, as above. **60 fps** by drawing pictures between the game's 30 steps a second, never by running the steps faster:
+  speeds, timers and enemies stay as they are (camera cuts aren't blended). Needs the GPU renderer.
+- **Controllers**: Xbox, PlayStation and third-party ones. `src/pad.c` takes any pad SDL has a mapping for, the first one connected.
+  Missing: vibration (libdbc's motors), remapping of pad and keyboard, a file of mappings for pads SDL doesn't know, a dead zone,
+  the pad's own button pictures, and the choice of Circle or Cross (B or A) to confirm.
+- **Partners**: clearer commands (wait, follow, give me that). **Quicksave** offline. **Subtitles, text size, brightness.**
+- **Proximity voice chat**, after online play: its own connection beside the game's, off by default, push to talk, mute per player.
+
+Not wanted: camera-relative ("modern") movement and faster item handling (quick reload, weapon swap, trading). They stay as in the original.
+
 ## Third-person camera
 
 An over-the-shoulder camera as an option next to the original fixed ones, in the style of HeySnippy's
