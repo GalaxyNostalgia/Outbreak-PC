@@ -168,6 +168,9 @@ bool passes(int a) {
 }
 
 void main() {
+    // Whole numbers, as the GS keeps them: rooms are drawn in several layers whose depths have to come out
+    // equal, and two cards' interpolation (or one's, of another order of corners) needn't agree to the last bit.
+    gl_FragDepth = floor(gl_FragCoord.z * 4294967296.0 + 0.5) / 4294967296.0;
     vec4 at = EXACT(tc), colour = EXACT(col);
     ivec4 c = clamp(ivec4(floor(colour + 0.5)), 0, 255);
     if (TEXTURE != 0) {

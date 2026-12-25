@@ -100,7 +100,7 @@ static void crash_report_init(void) {}
 
 int main(int argc, char **argv) {
     const char *iso = NULL, *dump = NULL, *wav = NULL;
-    int test = 0, headless = 0;
+    int test = 0, headless = 0, fast = 0;
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);       /* Windows buffers it into a file: a crash would lose the end */
     crash_report_init();
@@ -112,7 +112,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--dump-audio") && i + 1 < argc) wav = argv[++i];
         else if (!strcmp(argv[i], "--saves") && i + 1 < argc) pc_mc2_set_dir(argv[++i]);
         else if (!strcmp(argv[i], "--input") && i + 1 < argc) pc_pad_script(argv[++i]);
-        else if (!strcmp(argv[i], "--fast")) display_fast();
+        else if (!strcmp(argv[i], "--fast")) fast = 1, display_fast();
         else if (i + 1 < argc && display_option(argv[i], argv[i + 1])) i++;
 #ifdef OUTBREAK_REMOTE
         else if (!strcmp(argv[i], "--remote") && i + 1 < argc) remote_init(argv[++i]);
@@ -125,7 +125,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     display_init(headless || test, dump);
-    audio_init(headless || test, test ? NULL : wav);
+    audio_init(headless || test || fast, test ? NULL : wav);     /* without a sound card, time goes by the v-blanks */
     if (sizeof(void *) != 4) {
         log_error("this must be a 32-bit build");
         return 1;

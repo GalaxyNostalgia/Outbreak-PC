@@ -5,6 +5,7 @@
  *       --out: PREFIX<file>_000.ppm ..., the picture at each v-blank, at the original's size (--big: as it was drawn)
  *       --frames: with --out, the game's two frames at the end instead (the one just drawn isn't on screen yet)
  *       --cmp: draws with both renderers and prints how far apart the pictures are
+ *       --cmp --each: every picture that came on screen, not the two frames at the end
  *   OUTBREAK_TRACE_GS=from-to (v-blanks of the capture) as in the game
  */
 #include "gs.h"
@@ -29,7 +30,9 @@ static double now(void) {
 }
 
 static uint32_t pixels[8192 * 4096], other[1024 * 1024];
-static int use_gpu, big, cmp, frames, loops = 1;
+static int use_gpu, big, cmp, frames, each, loops = 1;
+static uint32_t *kept[4096];             /* --each: the software renderer's pictures */
+static void compare(const char *name, int w, int h);
 static const char *out;
 
 static void write_ppm(const char *path, const uint32_t *p, int w, int h) {
@@ -63,7 +66,18 @@ static int play(const uint8_t *data, size_t n, const char *name, int what, int *
         case 'V': {
             static const uint32_t regs[5] = {0x00, 0x70, 0x80, 0x90, 0xA0};
             for (int i = 0; i < 5; i++) memcpy(&priv[regs[i] / 8], p + i * 8, 8);
-            if (what == 1 && !frames) {
+            if (what == 3 && vb < 4096 && gs_read_display(pixels, w, h, 1024, 1024)) {
+                size_t size = (size_t)*w * (size_t)*h * 4;
+                if (!use_gpu) {
+                    kept[vb] = realloc(kept[vb], size);
+                    memcpy(kept[vb], pixels, size);
+                } else if (vb & 1) {            /* the game draws every second one */
+                    char id[240];
+                    snprintf(id, sizeof id, "%s@%d", name, vb);
+                    memcpy(other, kept[vb], size);
+                    compare(id, *w, *h);
+                }
+            } else if (what == 1 && !frames) {
                 int ok = big && use_gpu ? gpu_read_display(pixels, w, h, sizeof pixels / 4) : gs_read_display(pixels, w, h, 1024, 1024);
                 if (ok) {
                     char path[600];
@@ -145,6 +159,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--gpu")) use_gpu = 1;
         else if (!strcmp(argv[i], "--big")) big = 1;
         else if (!strcmp(argv[i], "--frames")) frames = 1;
+        else if (!strcmp(argv[i], "--each")) each = 1;
         else if (!strcmp(argv[i], "--cmp")) cmp = 1;
         else argv[++files] = argv[i];
     }
@@ -178,12 +193,12 @@ int main(int argc, char **argv) {
         if (cmp) {
             use_gpu = 0;
             gs_use_renderer(&gsr_software);
-            play(data, n, name, 2, &w, &h);
+            play(data, n, name, each ? 3 : 2, &w, &h);
             memcpy(other, pixels, sizeof other);
             use_gpu = 1;
             gs_use_renderer(&gpu_renderer);
-            play(data, n, name, 2, &w, &h);
-            compare(name, w, h);
+            play(data, n, name, each ? 3 : 2, &w, &h);
+            if (!each) compare(name, w, h);
         } else {
             double t = now();
             int shown = 0;
