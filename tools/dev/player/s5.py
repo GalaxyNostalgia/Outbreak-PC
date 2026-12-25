@@ -167,3 +167,43 @@ def down5(x, z, y, back=160):               # down the ladder whose hatch is at 
         until(lambda: P.pos()[1] < y + 10 and not P.busy(), 400, 10, 'DOWN'); g.run(20); P.wait()
         if P.pos()[1] < y + 20: return
     raise Stuck('not down the ladder')
+def street():                               # room 72: up the scaffold, over its gap and down beyond; he comes from the sky
+    if P.pos()[1] < 390: P.go(7580, 4720, near=20, fear=0); P.turn(0x8000); g.run(20, 'UP'); P.press(); g.run(40); until(lambda: P.pos()[1] > 390 and not P.busy(), 300, 10, 'UP'); P.wait(); P.fine.clear()
+    for x, z, h in ((7560, 4080, 0x8000), (7680, 3000, 0x4000), (7860, 2880, 0x8000), (7920, 2520, 0x4000)): P.hop(x, z, h)
+    P.fine.clear()
+def boss(): return next((t for t in P.things() if t['kind'] == 0x2B), None)
+SPOTS = [(8300, 3150), (8250, 2100), (7800, 1350), (8900, 1350), (8900, 2100), (8600, 1700), (8450, 2700), (8000, 1500)]
+def flee(d=600):                            # to the place furthest from him that doesn't lead past him
+    b = boss()['pos']; p = P.pos()
+    def worth(q):
+        a = math.atan2(q[0] - p[0], q[1] - p[2]); w = math.atan2(b[0] - p[0], b[2] - p[2]); t = abs(math.remainder(a - w, 2 * math.pi))
+        return math.hypot(q[0] - b[0], q[1] - b[2]) - (500 if t < 1 else 0) - 2 * max(0, 250 - math.hypot(q[0] - p[0], q[1] - p[2]))
+    q = max(SPOTS, key=worth)
+    try: P.go(*q, near=60, fear=0, tries=1, limit=d // 5)
+    except Stuck: pass
+def boss5(n=200, down=0, guns=(23, 14), most=99):    # until he has no more than down left, or most shots are gone
+    top = P.hp()
+    for i in range(n):
+        if P.hp() <= 0: raise Stuck('dead')
+        if P.state()[0] != 2: return True
+        b = boss()
+        if not b or b['hp'] <= down or b['act'][0] == 4: return True
+        if P.held(): P.shake()
+        if P.hp() < 700:
+            for id in (309, 300):
+                if has(id): P.use(id); break
+        if has(257) and has(23) and P.rounds(next(t[0] for t in P.slots() if t and t[1] == 23)) <= 2 and math.dist(b['pos'][::2], P.pos()[::2]) > 500:
+            try: load(257, 23)
+            except Stuck: g.run(10)
+            continue
+        if P.hand() not in [t[0] for t in P.slots() if t and t[1] in guns] or P.rounds() <= 0:
+            k = next((k for k in guns if has(k) and P.rounds(next(t[0] for t in P.slots() if t and t[1] == k)) > 0), None)
+            if k is None: return False
+            P.equip(k); continue
+        d = math.dist(b['pos'][::2], P.pos()[::2]); a = b['act']
+        if a[0] == 5: g.run(10); continue
+        if b['pos'][1] > 60 or d < 380 or a[:2] in ((2, 2), (2, 3)): flee(); continue       # (up there, or about to strike)
+        if not P.clear(P.pos(), b['pos']): P.go(b['pos'][0], b['pos'][2], near=d - 60, fear=0, tries=1, limit=60) if d > 700 else flee(); continue
+        h = b['hp']; k = P.rounds(); P.shoot(b, n=1 if k < 10 else 2, r=1200); g.run(12); print('   ', g.vb, 'him', h, '->', boss() and boss()['hp'], a, 'us', P.hp(), int(d), 'rounds', k, P.rounds())
+        most -= k > P.rounds()
+        if most <= 0: return True
