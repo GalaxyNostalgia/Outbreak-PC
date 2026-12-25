@@ -207,3 +207,25 @@ def boss5(n=200, down=0, guns=(23, 14), most=99):    # until he has no more than
         h = b['hp']; k = P.rounds(); P.shoot(b, n=1 if k < 10 else 2, r=1200); g.run(12); print('   ', g.vb, 'him', h, '->', boss() and boss()['hp'], a, 'us', P.hp(), int(d), 'rounds', k, P.rounds())
         most -= k > P.rounds()
         if most <= 0: return True
+ROOF = [(14900, 1500), (14900, 2300), (15600, 2350), (16200, 2300), (16200, 1500), (15500, 1500)]
+def shooter():                              # the roof: the vaccine into the ampoule shooter, and at him
+    global SPOTS
+    SPOTS = ROOF
+    has(32) or fetch(32); flee(); flee()
+    has(312) and load(312, 32); P.equip(32)
+    for i in range(60):
+        if P.hp() <= 0: raise Stuck('dead')
+        b = boss()
+        if not b or b['hp'] <= 0 or P.state()[0] != 2: return
+        if P.held(): P.shake()
+        d = math.dist(b['pos'][::2], P.pos()[::2])
+        if P.rounds() <= 0: g.run(30); return
+        if b['act'][0] == 5: g.run(10)
+        elif b['pos'][1] > 860 or d < 300 or b['act'][:2] in ((2, 2), (2, 3), (2, 4)): flee()
+        else: P.shoot(b, n=1, r=900)
+def safe5(d=450, n=30):                     # until he is on the ground, d away and not about to leap
+    for i in range(n):
+        b = boss()
+        if P.held(): P.shake()
+        if not b or b['pos'][1] < 860 and math.dist(b['pos'][::2], P.pos()[::2]) > d and b['act'][:2] not in ((2, 2), (2, 3), (2, 4)): return
+        flee()
