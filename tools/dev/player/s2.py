@@ -28,7 +28,7 @@ def dial(n):                                # the number into a lock with four d
         if i < 3: g.tap('RIGHT', 3, 8)
     g.tap('CIRCLE', 4, 30)
 def clear(r=700, most=10, n=40):            # shoots who is on their feet (over one that lies or is getting up a shot goes to waste)
-    P.equip()
+    arm()
     for i in range(n):
         if P.held(): P.shake()
         f = P.foes(r)

@@ -351,6 +351,7 @@ class Player:
             g.tap('CROSS', 4, 24)
         self.wait(wait)
     def take(self, id=None, i=None, tries=6, at=None):   # picks an item up
+        if all(self.slots()): raise Stuck('the pockets are full')      # (it would go for what is in the first one)
         t = next(t for t in self.items() if t['owner'] == 0 and (id is None or t['id'] == id) and (i is None or t['i'] == i)); x, y, z = t['pos']; n = 0; had = self.slots()
         self.level = None
         for q in [at] if at else self.near(x, y, z):
