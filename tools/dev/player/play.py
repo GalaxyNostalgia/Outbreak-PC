@@ -7,6 +7,7 @@ from game import *
 def s16(a): return (int(a) + 0x8000 & 0xFFFF) - 0x8000
 
 class Stuck(Exception): pass
+class Dead(Exception): pass
 
 class Player:
     R = None                                    # our sphere's radius
@@ -94,9 +95,14 @@ class Player:
             q = self.me + i * 0x10E0
             if g.rd(q, 'b') and g.rd(q + 0x1e2, 'H') == self.room(): r.append(g.rd(q + 0x38, '3f'))
         return r
-    fine = set()                            # rooms with passages too narrow for the usual grid
+    class Fine(dict):                       # rooms with passages too narrow for the usual grid: how fine it has to be
+        def add(self, r): self[r] = 15 if self.get(r) == 30 else self.get(r, 30)
+        def full(self, r): return self.get(r) == 15
+        def discard(self, r): self.pop(r, None)
+    fine = Fine()
     def flood(self, at=None):
-        g = self.g; m = self.me; self.cell = 30 if self.room() in self.fine else 60
+        g = self.g; m = self.me; self.cell = self.fine.get(self.room(), 60)
+        if self.state()[0] == 13 or self.hp() <= 0 and self.act()[0] == 4: raise Dead('he died in room %d' % self.room())
         for i in range(200):                # (the walls are gone while a scene loads)
             if self.state()[0] == 2: break
             g.run(20)
@@ -139,7 +145,7 @@ class Player:
             self.g.run(2, 'LEFT', 'CIRCLE'); self.g.run(2, 'CROSS'); self.g.run(2, 'RIGHT', 'CIRCLE'); self.g.run(2, 'SQUARE')
         return False
     def gun(self): return self.g.rd(self.me + 0xc88, 'B')
-    def hand(self): return self.g.rd(self.me + 0xc7f, 'B')
+    def hand(self): return self.g.rd(self.me + 0xc7c, 'B')     # (0xc7f is what was used last)
     def rounds(self, i=None): return self.g.rd(self.g.addr('D_003967D0') + (self.hand() if i is None else i) * 60 + 0x24, 'h')
     def equip(self, id=None):               # takes a weapon in hand: our own (the special slot), or item id
         g = self.g; self.wait()
@@ -214,7 +220,12 @@ class Player:
         return not self.foes(r)
     def busy(self):
         a = self.act(); return self.state()[0] != 2 or a[0] != 1 or a[1] > 11 and a[1] not in (72, 73, 74, 75, 76, 77, 78, 116, 117, 118, 119, 222) or self.g.rd(self.g.addr('D_0048BF60') + 0x3c, 'b') > 1
+    def scene(self, n=9000):                # waits a cutscene out (or a room's change)
+        for i in range(n // 20):
+            if self.state()[0] == 2: return
+            self.g.run(20)
     def wait(self, n=600, skip=True):           # until we can move again
+        self.scene()
         for i in range(n // 10):
             if not self.busy(): return True
             if skip and i % 4 == 3: self.g.run(3, 'CIRCLE'); self.g.run(7)
@@ -243,7 +254,7 @@ class Player:
             p = self.pos()
             if math.hypot(p[0] - x, p[2] - z) <= near: return True
             left, w = self.path(x, z, max(0, near - 10), fear)
-            if left > max(near, self.cell * 1.5) and room not in self.fine: self.fine.add(room); continue
+            if left > max(near, self.cell * 1.5) and not self.fine.full(room): self.fine.add(room); continue
             if left > max(near, self.cell * 1.5): raise Stuck('no way to %d,%d: nearest %d away at %s' % (x, z, left, w[-1]))
             w = w[1:] or w
             if left <= self.cell * 1.5 and near < self.cell and self.line(w[-1], (x, z), p[1]) : w.append((x, z))
@@ -255,6 +266,7 @@ class Player:
                 if self.g.vb - t0 > limit: raise Stuck('took too long to %d,%d at %s' % (x, z, p))
                 if self.held(): self.shake()
                 if self.busy():
+                    self.scene()
                     if not self.wait(1200): raise Stuck('busy: act %s state %s' % (self.act(), self.state()))
                     break
                 while i < len(w) - 1 and math.hypot(p[0] - w[i][0], p[2] - w[i][1]) < 40: i += 1
@@ -324,9 +336,9 @@ class Player:
             if not self.menu(): break
             g.tap('CROSS', 4, 24)
         self.wait(wait)
-    def take(self, id=None, i=None, tries=6):   # picks an item up
+    def take(self, id=None, i=None, tries=6, at=None):   # picks an item up
         t = next(t for t in self.items() if t['owner'] == 0 and (id is None or t['id'] == id) and (i is None or t['i'] == i)); x, y, z = t['pos']; n = 0; had = self.slots()
-        for q in self.near(x, y, z):
+        for q in [at] if at else self.near(x, y, z):
             if n >= tries: break
             try: self.go(*q, near=20)
             except Stuck: continue
@@ -347,7 +359,7 @@ class Player:
                 if self.reachable(x, w, self.cell) and self.free(x, f, w):
                     q = math.hypot(p[0] - x, p[2] - w) + (0 if r == d else 200)
                     if best is None or q < best[0]: best = (q, x, w)
-        if best is None and self.room() not in self.fine: self.fine.add(self.room()); return self.reach(z, d)
+        if best is None and not self.fine.full(self.room()): self.fine.add(self.room()); return self.reach(z, d)
         return best and best[1:]
     def front(self, z):                     # where to stand before a door
         self.flood(); p = self.pos(); best = None; h = z['p'][6] if z['kind'] == 0 else 0; nx, nz = math.sin(h * math.pi / 32768), math.cos(h * math.pi / 32768)
@@ -357,7 +369,7 @@ class Player:
             side = abs(dx * nz - dz * nx) if z['kind'] == 0 else 0
             c = side * 3 + abs(d - 75) + math.hypot(p[0] - x, p[2] - w) * .02
             if best is None or c < best[0]: best = (c, x, w)
-        if best is None and self.room() not in self.fine: self.fine.add(self.room()); return self.front(z)
+        if best is None and not self.fine.full(self.room()): self.fine.add(self.room()); return self.front(z)
         if best is None: raise Stuck('nowhere to stand at %s' % z)
         return best[1:]
     def at(self, z):                        # right up against it, facing it
@@ -374,6 +386,65 @@ class Player:
                     k = g.rd(s + 80, 'I')
                     if k not in (0, 1): r.setdefault(k, []).append((x, z, h * 0x2000))
         return r
+    def hops(self):                         # steps and ledges we could climb from here, one of each: (kind, x, z, heading)
+        r = []
+        for k, v in self.edges(100, True).items():
+            if k & 0xffff == 1: continue
+            left = list(v)
+            while left:                     # the middle of each stretch
+                h = left[0][2]; same = [t for t in left if t[2] == h]; grp = [same[0]]; grew = True
+                while grew:
+                    grew = False
+                    for t in same:
+                        if t not in grp and any(abs(t[0] - u[0]) + abs(t[1] - u[1]) <= self.cell * 1.5 for u in grp): grp.append(t); grew = True
+                left = [t for t in left if t not in grp]
+                mx, mz = sum(t[0] for t in grp) / len(grp), sum(t[1] for t in grp) / len(grp)
+                grp.sort(key=lambda t: abs(t[0] - mx) + abs(t[1] - mz)); r += [(k, *t, len(grp) - .1 * i) for i, t in enumerate(grp[:3])]
+        return r
+    def hop(self, x, z, h, tries=3):        # climbs the step there; whether it took us anywhere
+        for k in range(tries):
+            a = self.pos(); room = self.room()
+            self.go(x, z, near=12, tries=3); self.turn(h, 0x100); q = None
+            for i in range(20):             # right up against it
+                self.g.run(6, 'UP'); p = self.pos()
+                if q and math.hypot(p[0] - q[0], p[2] - q[2]) < 2: break
+                q = p
+            self.press(); self.g.run(30)
+            self.wait(1500, skip=False); b = self.pos()
+            if self.room() != room or abs(b[1] - a[1]) > 40 or math.hypot(b[0] - x, b[2] - z) > 90: return True
+        return False
+    def way(self, ok, depth=4):             # climbs, up to depth steps, until ok() (tried out on snapshots first)
+        g = self.g; seen = []
+        def look(d, path):
+            if ok(): return path
+            N = {(n[0], round(n[1] / 40), n[2]) for n in self.flood()}
+            if any(len(N & o) > .5 * len(N) for o in seen) or d == 0: return None
+            seen.append(N); name = '_way%d' % d; g.snap(name)
+            try:
+                for k, x, z, h, n in sorted(self.hops(), key=lambda t: -t[4]):
+                    g.back(name)
+                    try:
+                        if not self.hop(x, z, h, 2): continue
+                    except Stuck: continue
+                    r = look(d - 1, path + [(x, z, h)])
+                    if r: return r
+            finally: pass
+            return None
+        g.snap('_way'); r = look(depth, []); g.back('_way')
+        for d in range(1, depth + 1):
+            if '_way%d' % d in g.snaps: g.drop('_way%d' % d)
+        g.drop('_way')
+        if r is None: return None
+        for x, z, h in r:
+            if not self.hop(x, z, h): raise Stuck('the step at %d,%d stays' % (x, z))
+        return r
+    def near_to(self, x, z, r=150, y=None):      # whether we can walk to within r of there
+        return any(math.hypot(a[0] - x, a[2] - z) <= r and (y is None or abs(a[1] - y) < 160) for a in self.flood())
+    def travel(self, x, z, near=60, y=None):     # go, over steps and ledges if need be
+        if not self.near_to(x, z, max(near, 90), y):
+            w = self.way(lambda: self.near_to(x, z, max(near, 90), y)); print('  over', w)
+            if w is None: raise Stuck('no way to %d,%d even by climbing' % (x, z))
+        return self.go(x, z, near=near)
     def jobs(self):                         # the timed jobs that run: (kind, step, arguments)
         g = self.g; b = g.addr('D_00387670'); r = []
         for i in range(10):
@@ -433,6 +504,16 @@ class Player:
                 except Stuck: pass
             z = z or (c and c[0]) or None
         if z is None: raise Stuck('no door to %s here' % room)
+        def can():
+            was = self.fine.get(here)
+            try: self.front(z); return True
+            except Stuck:
+                self.fine.discard(here)
+                if was: self.fine[here] = was
+                return False
+        if not can():
+            w = self.way(can); print('  over', w)
+            if w is None: raise Stuck('no way to the door to %s' % room)
         for k in range(tries):
             try: self.go(*self.front(z), near=16)
             except Stuck:
