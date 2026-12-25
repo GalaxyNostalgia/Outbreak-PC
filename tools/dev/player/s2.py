@@ -33,7 +33,7 @@ def clear(r=700, most=10, n=40):            # shoots who is on their feet (over 
         if P.held(): P.shake()
         f = P.foes(r)
         if not f or most <= 0 or P.rounds() <= 0: break
-        up = [t for t in f if t['act'][0] in (1, 2, 3) and t['act'][1] not in (35, 36)]
+        up = [t for t in f if t['act'][0] in (1, 2, 3) and t['act'][1] not in (35, 36) and P.clear(P.pos(), t['pos'])]
         if not up:
             if all(t['act'][0] == 1 and t['act'][1] == 35 for t in f): break
             g.run(30); continue
@@ -184,7 +184,7 @@ def fend(r=700, most=20, n=60):             # shoots from a distance, backing of
         if P.held(): P.shake()
         f = P.foes(r)
         if not f or most <= 0 or P.rounds() <= 0 and arm() <= 0: break
-        up = [t for t in f if not (t['act'][0] == 1 and t['act'][1] in (35, 36))]
+        up = [t for t in f if not (t['act'][0] == 1 and t['act'][1] in (35, 36)) and P.clear(P.pos(), t['pos'])]     # (not at one behind a wall or a window)
         if not up: break
         p = P.pos(); d = math.hypot(up[0]['pos'][0] - p[0], up[0]['pos'][2] - p[2])
         if d < 190 and i % 4 != 3: away(); continue

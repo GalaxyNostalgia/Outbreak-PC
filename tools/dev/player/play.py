@@ -251,21 +251,21 @@ class Player:
         return False
     def face(self, x, z, tol=0x300, n=600):
         p = self.pos(); return self.turn(int(math.atan2(x - p[0], z - p[2]) * 32768 / math.pi), tol, n)
-    def go(self, x, z, near=30, run=True, fear=250, tries=8, limit=4000):
-        room = self.room(); t0 = self.g.vb
+    def go(self, x, z, near=30, run=True, fear=250, tries=8, limit=4000, y=None):       # (y: which of two floors, one above the other)
+        room = self.room(); t0 = self.g.vb; there = lambda p: y is None or abs(p[1] - y) < 150
         for k in range(tries * 6):
             p = self.pos()
-            if math.hypot(p[0] - x, p[2] - z) <= near: return True
-            left, w = self.path(x, z, max(0, near - 10), fear)
+            if math.hypot(p[0] - x, p[2] - z) <= near and there(p): return True
+            left, w = self.path(x, z, max(0, near - 10), fear, y)
             if left > max(near, self.cell * 1.5) and not self.fine.full(room): self.fine.add(room); continue
-            if left > max(near, self.cell * 1.5): raise Stuck('no way to %d,%d: nearest %d away at %s' % (x, z, left, w[-1]))
+            if left > max(near, self.cell * 1.5): self.fine.discard(room); raise Stuck('no way to %d,%d: nearest %d away at %s' % (x, z, left, w[-1]))
             w = w[1:] or w
             if left <= self.cell * 1.5 and near < self.cell and self.line(w[-1], (x, z), p[1]) : w.append((x, z))
             i = 0; last = (p, self.g.vb); steps = recalc = 0
             while True:
                 if self.room() != room: return True
                 p = self.pos()
-                if math.hypot(p[0] - x, p[2] - z) <= near: return True
+                if math.hypot(p[0] - x, p[2] - z) <= near and there(p): return True
                 if self.g.vb - t0 > limit: raise Stuck('took too long to %d,%d at %s' % (x, z, p))
                 if self.held(): self.shake()
                 if self.busy():
@@ -279,7 +279,7 @@ class Player:
                     i = max(i, j); recalc = 8
                 recalc -= 1
                 if i == len(w) - 1 and math.hypot(p[0] - w[i][0], p[2] - w[i][1]) < 14:
-                    if math.hypot(p[0] - x, p[2] - z) <= max(near, self.cell * 1.5): return True
+                    if math.hypot(p[0] - x, p[2] - z) <= max(near, self.cell * 1.5) and there(p): return True
                     break
                 crawl = self.act()[1] >= 0x70
                 if self.g.vb - last[1] > (300 if crawl else 60):
@@ -305,11 +305,13 @@ class Player:
             return z
     def press(self, b='CIRCLE'): self.g.run(4, b); self.g.run(4)
     def near(self, x, y, z, d=85):          # free places round a point, the nearest first
-        p = self.pos(); r = []; self.flood()
+        p = self.pos(); r = []; self.flood(); L = [n[1] for n in self.nodes if math.hypot(n[0] - x, n[2] - z) < 200]
+        self.level = max((v for v in L if y - 260 < v < y + 60), default=None) if L and max(L) - min(L) > 200 else None    # (two floors there, one above the other)
         for a in range(16):
             for k in (d, d * 1.25, d * .8, d * 1.5):
                 q, w = x + math.sin(a * math.pi / 8) * k, z + math.cos(a * math.pi / 8) * k
-                f, _ = self.floor(q, p[1] + 60, w)
+                f, _ = self.floor(q, (p[1] if self.level is None else self.level) + 60, w)
+                if self.level is not None and not any(math.hypot(n[0] - q, n[2] - w) <= self.cell and abs(n[1] - self.level) < 150 for n in self.nodes): continue
                 if self.reachable(q, w, self.cell) and self.free(q, f, w): r.append((k * 3 + math.hypot(p[0] - q, p[2] - w), q, w))
         return [t[1:] for t in sorted(r)]
     def bag(self): return [(t['i'], t['id'], t['n']) for t in self.items(True) if t['owner'] == self.g.rd(self.me + 0xb98, 'B') + 1 or t['owner'] == 1 + self.g.rd(self.me + 3, 'B') and False]
@@ -340,9 +342,10 @@ class Player:
         self.wait(wait)
     def take(self, id=None, i=None, tries=6, at=None):   # picks an item up
         t = next(t for t in self.items() if t['owner'] == 0 and (id is None or t['id'] == id) and (i is None or t['i'] == i)); x, y, z = t['pos']; n = 0; had = self.slots()
+        self.level = None
         for q in [at] if at else self.near(x, y, z):
             if n >= tries: break
-            try: self.go(*q, near=20)
+            try: self.go(*q, near=20, y=self.level)
             except Stuck: continue
             n += 1; self.face(x, z); self.press()
             for k in range(40):
@@ -351,6 +354,8 @@ class Player:
                 if not any(u['i'] == t['i'] and u['owner'] == 0 and u['flags'] & 1 and u['i'] in [w['p'][0] for w in self.zones() if w['kind'] == 0x80] for u in self.items(True)): self.wait(); return True
                 if k in (8, 20, 28): self.press()
                 if k > 12 and not self.busy(): break
+        if n < tries and not self.fine.full(self.room()) and not at:        # (nothing near it on this grid: a finer one)
+            self.fine.add(self.room()); return self.take(id, i, tries, at)
         raise Stuck('could not take %s' % t)
     def reach(self, z, d=95):                   # a place from where the zone is in front of us
         best = None; p = self.pos(); self.flood()
@@ -367,7 +372,7 @@ class Player:
         self.flood(); p = self.pos(); best = None; h = z['p'][6] if z['kind'] == 0 else 0; nx, nz = math.sin(h * math.pi / 32768), math.cos(h * math.pi / 32768)
         for x, y, w, _ in self.nodes:
             dx, dz = x - z['x'], w - z['z']; d = math.hypot(dx, dz)
-            if d > 260 or abs(y - z['y'][0]) > 150: continue
+            if d > 260 or not z['y'][0] - 150 < y < z['y'][0] + 150: continue
             side = abs(dx * nz - dz * nx) if z['kind'] == 0 else 0
             c = side * 3 + abs(d - 75) + math.hypot(p[0] - x, p[2] - w) * .02
             if best is None or c < best[0]: best = (c, x, w)
