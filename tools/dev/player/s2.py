@@ -2,7 +2,13 @@
 def begin():
     until(lambda: 'e32' in P.flags(), 200, 20); P.wait(); P.door(2); g.run(60); mark('r2')
 def monica():                               # onto the crates (the scene with Monica), down again, up the stairs and into the air duct
-    P.hop(4680, 9000, 0x8000); P.go(4400, 8780, near=60); g.run(60); P.wait(); mark('r2c')
+    for k in range(6):                      # (a partner in the way: it may take him back through the opening)
+        if P.room() == 1: P.door(2)
+        g.run(240)
+        try:
+            if P.hop(4680, 9000, 0x8000, 1) and P.room() == 2: break
+        except Stuck: pass
+    P.go(4400, 8780, near=60); g.run(60); P.wait(); mark('r2c')
     hop(4020, 7260, 0x8000)
     P.go(3900, 7125, near=16); P.turn(-0x4000, 0x60); until(lambda: P.pos()[0] <= 3857, 60, 3, 'UP'); P.turn(-0x8000, 0x60); until(lambda: P.room() == 17, 200, 10, 'UP'); g.run(60); P.wait(); mark('r17')
     P.go(3850, 5100, near=30); until(lambda: P.pos()[2] < 4990, 60, 5, 'UP'); P.turn(-0x4000, 0x60); g.run(20, 'UP'); P.press(); until(lambda: P.room() != 17, 200, 10, 'UP'); g.run(120); P.wait(); mark('vent')
@@ -33,9 +39,37 @@ def clear(r=700, most=10, n=40):            # shoots who is on their feet (over 
             g.run(30); continue
         k = P.rounds(); P.shoot(up[0], n=1, r=r); most -= k - P.rounds()
     return not P.foes(r)
-def memo(z, pages=6):                       # reads what lies there
-    touch(z); g.tap('LEFT', 4, 14); g.tap('CIRCLE', 4, 100)
-    for i in range(pages): g.tap('RIGHT', 4, 60)
+def memo(z, pages=6):                       # reads what lies there, once nobody disturbs
+    for k in range(8):
+        calm(500); touch(z)
+        if P.held(): P.shake(); continue
+        g.tap('LEFT', 4, 14); g.tap('CIRCLE', 4, 100)
+        for i in range(pages):
+            if P.held(): break
+            g.tap('RIGHT', 4, 60)
+        else: return
+        P.shake(); P.wait()
+def heal(below=1500):                       # with what we have, else with what lies in the room
+    for id in (309, 301, 300, 302):
+        if P.hp() >= below: return
+        if not has(id):
+            if not any(t['id'] == id and t['owner'] == 0 and t['flags'] & 1 and abs(t['pos'][1] - P.pos()[1]) < 200 for t in P.items()) or all(P.slots()) and P.slots()[0][1] != 13503: continue     # (with full pockets it takes the wrench's place)
+            try: fetch(id, 1)
+            except Stuck: continue
+        P.use(id)
+def arm():                                  # takes a loaded gun in hand; how many rounds it has
+    b = g.addr('D_003967D0')
+    if P.rounds(P.gun()) > 0: P.equip(); return P.rounds()
+    for t in P.slots():
+        if t and t[1] in (0, 1, 2, 3, 4) and P.rounds(t[0]) > 0: P.equip(t[1]); return P.rounds()
+    return 0
+def calm(r=500, n=40):                      # until nobody on his feet is near: shoots, or keeps away while the partners do it
+    for i in range(n):
+        if P.held(): P.shake()
+        up = [t for t in P.foes(r) if not (t['act'][0] == 1 and t['act'][1] in (35, 36))]
+        if not up: return True
+        if arm() > 0: fend(r, 3, 6)
+        else: away(); g.run(60)
 def mate(k): return P.me + k * 0x10E0       # partner k's character
 def owns(k, id):                            # his slot with item id
     ix = g.rd(mate(k) + 0xc84, '4B'); b = g.addr('D_003967D0')
@@ -65,7 +99,11 @@ def ask(id, tries=6):                       # asks the partner who has item id f
         for i in range(4): P.menu() and g.tap('CROSS', 4, 30)
     raise Stuck('he keeps %d' % id)
 def mix(a, b):                              # puts two items together
-    P.use(a, 1, next(k for k, t in enumerate(P.slots()) if t and t[1] == b))
+    for k in range(4):
+        P.use(a, 1, next(k for k, t in enumerate(P.slots()) if t and t[1] == b))
+        if not (has(a) and has(b)): return
+        calm(400)
+    raise Stuck('they do not mix')
 def climb(x, z, h, way='UP', far=300):      # a ladder within the room
     y = P.pos()[1]
     for k in range(6):
@@ -77,30 +115,32 @@ def climb(x, z, h, way='UP', far=300):      # a ladder within the room
     P.wait(); g.run(30)
 def wrench():                               # room 10's frozen wrench, thawed at the sink of room 15; the two panels of room 9, the handle, the lift's valve
     fetch(13504); P.door(9); P.door(13); P.door(15); P.take(309); useat(13504); fetch(301); mark('wrench')
-    P.door(13); P.door(9); useat(13503, place(13503, 3300, 2110)); useat(13503, place(13503, 2950, 2498)); g.run(120); P.wait(); fetch(13507)
+def panels():
+    P.door(13); P.door(9); fend(800); useat(13503, place(13503, 3300, 2110)); fend(500); useat(13503, place(13503, 2950, 2498)); g.run(120); P.wait(); fetch(13507); fend(500)
     useat(13507); g.run(120); P.wait()
-    for id in (309, 301):
-        if has(id): P.use(id)
+    calm(700); heal()
     mark('valve1')
 def store():                                # down the shaft: the number on room 3's desk, the chemical in room 8's locker
-    shaft('DOWN'); P.go(2830, 2050, near=16); P.turn(-0x4000, 0x100); g.run(20, 'UP'); P.press(); g.run(180); until(lambda: P.pos()[0] < 2640, 40, 10, 'UP')
-    g.run(300); P.go(2560, 2050, near=30); g.run(200); clear(900)
+    calm(1200); heal(); shaft('DOWN')
+    for k in range(20):                     # out by the door at the bottom, which a partner may have opened
+        if P.pos()[0] < 2650: break
+        P.turn(-0x4000, 0x100); g.run(30, 'UP')
+        if 'e33' not in P.flags(): P.press(); g.run(150)
+    mark('r3o'); heal(); calm(700)
     memo(next(z for z in P.zones() if z['kind'] == 5 and z['p'][0] == 5)); P.menu() and g.tap('CROSS', 4, 60); P.wait(); mark('memo')
     w = g.rd(g.addr('D_0048AC10'), 'I'); num = g.bytes(g.addr('D_006D6570') + 4 * (2 if w >> 30 & 1 else w >> 29 & 1), 4)     # (what the memo says)
-    P.door(6); P.door(8); clear(700)
+    heal(1900); P.door(6); P.door(8); fend(900, 3)
+    if any(t['id'] == 1 and t['owner'] == 0 for t in P.items()): fetch(1, 2)
+    calm(900)
     for k in range(5):
         touch(next(z for z in P.zones() if z['kind'] == 3 and z['p'][0] == 0)); g.run(60); g.tap('LEFT', 4, 14); g.tap('CIRCLE', 4, 60); dial(num); g.run(360); P.wait()
         if 'e16' in P.flags(): break
-        clear(500)
+        calm(500)
     P.fine[8] = 15; P.take(13501, at=(4445, 3965)); mark('vp017')
 def vjolt():                                # Alyssa has the other one (or it lies in room 5's inner part)
-    P.door(6); P.door(3)
-    for id in (309, 300):
-        try: fetch(id, 1); P.use(id)
-        except Stuck: pass
-    P.door(4); P.door(5)
+    calm(500); P.door(6); P.door(3); mark('r3v'); calm(700); heal(2200); P.door(4); P.door(5); calm(700)
     P.go(3300, 4020, near=30); P.turn(0, 0x100); g.run(20, 'UP'); P.press(); g.run(60); g.run(30, 'UP'); P.wait(); g.run(120)
-    if any(t['id'] == 13500 for t in P.items()): fetch(13500)
+    if any(t['id'] == 13500 and t['owner'] == 0 for t in P.items()): fetch(13500)
     P.go(3300, 4180, near=20); P.turn(-0x8000, 0x100); g.run(20, 'UP'); P.press(); g.run(60); g.run(40, 'UP'); P.wait()
     if not has(13500): ask(13500)
     mix(13501, 13500); mark('vjolt')
@@ -108,5 +148,59 @@ def hall():                                 # the plant's roots; up the three la
     P.door(4); P.door(26); g.run(100); P.go(1850, 4760, near=50); P.face(1899, 4927); P.use(13502); g.run(500)
     climb(1860, 4800, -0x4000); useat(13507); g.run(300); P.wait(); z = next(z for z in P.zones() if z['kind'] == 3 and z['p'][0] == 5); touch(z); g.run(20); g.tap('LEFT', 4, 14); g.tap('CIRCLE', 4, 60); P.wait(); g.run(200)
     climb(1860, 4599, -0x4000); P.door(22); fetch(300); P.use(300); P.door(26); climb(1860, 4800, -0x4000); mark('l12')
-def go2(start=0):
-    for f in (begin, monica, wrench, store, vjolt, hall)[start:]: print(f.__name__); f()
+def parts(fs, tries=6, least=900):          # one part after another; one that fails, or ends with little health, is tried again from where it began, a little later
+    for f in fs:
+        print(f.__name__); n = 'at_' + f.__name__; g.snap(n); best = None; low = min(least, P.hp() - 1)
+        for k in range(tries):
+            try:
+                f(); h = P.hp()
+                if best is None or h > best: best = h; g.snap('best')
+                if h >= low: break
+                print('  ', f.__name__, 'try', k, 'health', h)
+            except Exception as e:
+                if type(e).__name__ not in ('Stuck', 'Dead', 'StopIteration'): raise
+                print('  ', f.__name__, 'try', k, repr(e)[:120])
+            if k < tries - 1: g.back(n); g.run(23 * (k + 1))
+        else:
+            if best is None: raise Stuck('%s: no way through' % f.__name__)
+            g.back('best')
+def go2(start=0, end=None): parts((begin, monica, wrench, panels, store, vjolt, hall)[start:end])
+def away(far=450):                          # to the reachable place furthest from who is near
+    F = [t['pos'] for t in P.foes(900)]
+    if not F: return
+    N = P.flood(); p = P.pos(); near = lambda q: min(math.hypot(q[0] - f[0], q[2] - f[2]) for f in F)
+    C = sorted((n for n in N if math.hypot(n[0] - p[0], n[2] - p[2]) < 900), key=lambda n: -min(near(n), far) + .15 * math.hypot(n[0] - p[0], n[2] - p[2]))
+    for q in C[:3]:
+        try: P.go(q[0], q[2], near=50, tries=2); return
+        except Stuck: continue
+def fend(r=700, most=20, n=60):             # shoots from a distance, backing off
+    arm()
+    for i in range(n):
+        if P.held(): P.shake()
+        f = P.foes(r)
+        if not f or most <= 0 or P.rounds() <= 0 and arm() <= 0: break
+        up = [t for t in f if not (t['act'][0] == 1 and t['act'][1] in (35, 36))]
+        if not up: break
+        p = P.pos(); d = math.hypot(up[0]['pos'][0] - p[0], up[0]['pos'][2] - p[2])
+        if d < 190 and i % 4 != 3: away(); continue
+        if up[0]['act'][0] not in (1, 2, 3): g.run(15); continue
+        k = P.rounds(); P.shoot(up[0], n=1, r=r); most -= k - P.rounds()
+    return not P.foes(r)
+def give(id, n=20):                         # holds it out until a partner takes it
+    k = next((k for k in (1, 2, 3) if g.rd(mate(k), 'b') and g.rd(mate(k) + 0x1e2, 'H') == P.room() and not all(g.rd(mate(k) + 0xc84, '4B'))), None)
+    if k is None: return False
+    p = g.rd(mate(k) + 0x38, '3f')
+    try: P.go(p[0], p[2], near=100, tries=2)
+    except Stuck: return False
+    s = next(i for i, t in enumerate(P.slots()) if t and t[1] == id)
+    for i in range(6):
+        if P.menu(): break
+        P.wait(200); g.tap('START', 4, 50)
+    if s & 1: g.tap('RIGHT', 4, 14)
+    if s & 2: g.tap('DOWN', 4, 14)
+    g.tap('CIRCLE', 4, 20); g.tap('DOWN', 4, 14); g.tap('DOWN', 4, 14); g.tap('CIRCLE', 4, 30)
+    for i in range(n):
+        if not has(id) or P.held(): break
+        g.run(40)
+    for i in range(6): P.menu() and g.tap('CROSS', 4, 24)
+    P.wait(); return not has(id)

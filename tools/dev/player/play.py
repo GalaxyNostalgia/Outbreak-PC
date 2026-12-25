@@ -174,7 +174,10 @@ class Player:
             q = g.rd(a + 0x38, '3f'); p = self.pos()
             if math.hypot(q[0] - p[0], q[2] - p[2]) > r: break
             if abs(s16(int(math.atan2(q[0] - p[0], q[2] - p[2]) * 32768 / math.pi) - self.head())) > 0x800: g.run(4); self.face(q[0], q[2], 0x400)
-            g.run(26, 'R1'); g.run(4, 'R1', 'CIRCLE'); g.run(26, 'R1')
+            for i in range(20):             # (the weapon has to be up)
+                g.run(4, 'R1')
+                if self.act()[:2] == (2, 1): break
+            g.run(3, 'R1'); g.run(4, 'R1', 'CIRCLE'); g.run(26, 'R1')
         g.run(10); return hp()
     def unequip(self):                      # the hands free
         for k in range(4):
@@ -324,10 +327,9 @@ class Player:
         g.tap('CIRCLE', 4, 20)
         for i in range(act): g.tap('DOWN', 4, 14)
         g.tap('CIRCLE', 4, 20)
-        if act2 is not None:                # (the cursor starts on the first of the other items)
-            c = 0 if k else 1
-            if (act2 ^ c) & 1: g.tap('RIGHT' if act2 & 1 else 'LEFT', 4, 14)
-            if (act2 ^ c) & 2: g.tap('DOWN', 4, 14)
+        if act2 is not None:                # (the cursor starts on the first slot)
+            if act2 & 1: g.tap('RIGHT', 4, 14)
+            if act2 & 2: g.tap('DOWN', 4, 14)
             g.tap('CIRCLE', 4, 20)
         for i in range(6):
             if not self.menu(): break
@@ -528,6 +530,9 @@ class Player:
                 if i > 6 and self.room() == here and self.state()[0] == 2 and not self.busy(): break
         raise Stuck('the door to %s stays shut: act %s msg %s' % (room, self.act(), self.msg()))
 
+class Live(io.StringIO):                    # what a script prints, also as it goes
+    def __init__(self, path): super().__init__(); self.f = open(path, 'w')
+    def write(self, s): self.f.write(s); self.f.flush(); return super().write(s)
 def serve(name, save, exe=None):
     from game import Game
     path = '/tmp/w/play_%s.sock' % name
@@ -545,7 +550,7 @@ def serve(name, save, exe=None):
             x = c.recv(65536)
             if not x: break
             d += x
-        o = io.StringIO(); ns['g'].limit = time.time() + float(ns.get('LIMIT', 100))
+        o = Live('/tmp/w/live_%s' % name if os.path.isdir('/tmp/w') else os.devnull); ns['g'].limit = time.time() + float(ns.get('LIMIT', 100))
         with contextlib.redirect_stdout(o):
             try: exec(compile(d[:-1].decode(), '<do>', 'exec'), ns)
             except BaseException: print(''.join(traceback.format_exc().split('\n', 0))[-1800:])

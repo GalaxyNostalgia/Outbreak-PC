@@ -1,9 +1,11 @@
 # Scenario 1 from its start to its end, by the pad (run in a server of play.py: exec(open(...).read()); then the parts in order, or go_all()).
-def boot(first=True):                       # through the title to play; first: a save without anything unlocked
+def boot(first=True, right=0):              # through the title to play; first: a save without anything unlocked; right: scenarios to the right
     g.draw(0)
     seq = [(1300, 'START')] + [(x, 'CIRCLE') for x in (1700, 1900, 2100, 2300, 2500, 2700)] + [(x, 'START') for x in (2900, 3000, 3100)] if first else \
           [(1950, 'START')] + [(x, 'CIRCLE') for x in (2150, 2350, 2550, 2750, 2950)] + [(x, 'START') for x in (3150, 3200, 3250, 3300)]
-    for at, b in seq: g.run(at - g.vb); g.run(6, b)
+    for at, b in seq:
+        if right and at == 2550: g.run(2540 - g.vb); [g.tap('RIGHT', 4, 50) for i in range(right)]
+        g.run(max(at - g.vb, 1)); g.run(6, b)
     g.run(150)
 def mark(n): g.snap(n); print('*', n, 'room', P.room(), 'vb', g.vb, 'hp', P.hp(), '%d,%d,%d' % P.pos())
 def useat(item, z=None, **kw):              # uses an item at its place (a zone of kind 4)
