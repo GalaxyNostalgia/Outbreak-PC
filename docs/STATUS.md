@@ -39,15 +39,42 @@ Enemy groups (`EnemySet.flag`, the bits at D_0048BBC0, set by script op 0x164): 
 - English text with the fan patch's disc. Windows build tested under Wine (all five scenarios, random input; last on
   2026-12-24 in the evening). `--dump-frames` only works with `--headless`.
 
-**The build of 2026-12-25** (`outbreak-pc-test\\2026-12-25-all-five`; its WHERE-TO-LOOK.txt says what to try; `saves-all-scenarios` is `save_c5`): under Wine all five scenarios
+**The build before the graphics card** (`outbreak-pc-test\\2026-12-25-all-five`; its WHERE-TO-LOOK.txt says what to try; `saves-all-scenarios` is `save_c5`): under Wine all five scenarios
 from that save with random input to v-blank 9500, headless, and scenario 5 with a window and SDL's dummy audio to 6000: every run ended normally, without an error in its log. Not tested: on real
 Windows, by ear, and this build with the English disc (it wasn't in the workspace). The run that was killed while closing on 2026-12-24 didn't happen again; that workspace may simply
 have been out of memory, as happened here once with many snapshots open. The resume pack was refreshed (20 parts; the old 16 are in `_old_2026-12-24`).
 
+**The newest build** (`outbreak-pc-test\2026-12-25-graphics-card-2`; WHERE-TO-LOOK.txt says what to try and which logs to send; `run-speed-test.bat` plays scenario 4 with each renderer
+as fast as it goes): under Wine, Mesa's software driver, all five scenarios from `save_c5` with random input to v-blank 7000 at the original resolution, scenario 1 to 4300 at the
+window's (x3): every run ended normally, no warning in the logs, nothing read back or loaded in play. F9 to F12 tried under Wine on the build before it (`2026-12-25-graphics-card`, the same without the
+last corrections of red, menu depths and menu gaps). Not tested: a real card, real Windows, the English disc, by ear. The resume pack's contents didn't change: it was left as it is.
+
 ## The order the user chose (2026-12-24)
 
-The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (done), 4. the GPU renderer (next).** Then the
+The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (done), 4. the graphics card renderer (in; the user has to try it on a real card, see below).** Then the
 modifications (`OPTIONS.md`: 16:9, 60 fps, controllers and mouse, the third-person mode, ...), online play, voice chat, File 2.
+
+### The graphics card renderer: in since 2026-12-25, not yet seen on a real card
+
+`src/gpu.cpp` (OpenGL 3.3 + ARB_clip_control; how and why: `DESIGN.md`, "The two renderers"). It's the default with a window; the software renderer is the reference
+(F9, `--renderer software`) and takes over if OpenGL can't start (tried under Wine with a driver that has only 2.1). F10 / `--resolution` changes the resolution, F11 full
+screen, F12 writes `report-N.gsc` + `.bmp`: the exact frame, for gsreplay. Every ten seconds the log has a `speed:` line: v-blanks a second, the program's time for each,
+the card's, and how much was drawn, read back and loaded (in play the last two should be 0).
+
+**Compared** with `tools/dev/gsreplay` (`sh tools/dev/gsreplay/build.sh`): a capture holds what the GS was sent (`g.capture(path, n)` in the player, `gs_capture`, F12), and is
+drawn with both. 291 short captures from all five scenarios and seven longer ones: every room that can be warped to, title, menus, map, item page, options, movies, shots with muzzle flash, three fights, a
+door's fade (these frame by frame), fog, fire, the streets, the river. At the original resolution, on Mesa's software driver:
+- movies: identical. Elsewhere 0.4 to 0.7% of the pixels are more than 2 (of 255) apart, 0.04 to 0.1% more than 4, 0.006 to 0.03% more than 16: single pixels on edges.
+- What is left is the rounding of see-through layers by the driver, which blends in 8 bits. `OUTBREAK_GPU_EXACT=2` works out what a card that blends exactly would give
+  (0.06% more than 2 apart), `=1` lets the shader blend as the GS does (0.04%).
+- The worst is hellfire's burning lobby (room 35, many layers of smoke): 9% more than 2 apart, 0.3% more than 4.
+
+**Speed**, on the workspace's processor (2.1 GHz), per v-blank, from captures of the bar with a shot and of a door: software renderer 13.6 to 15.6 ms on one processor; the program's
+part of the graphics card renderer 1.5 to 3.4 ms (measured with a driver that draws nothing, `GALLIUM_NOOP=1`), the same at three times the resolution. The card's own time can't be known here.
+
+**Not tested: any real card or driver**, real Windows, a screen with another rate than 60. Not compared: effects that need a certain moment (burning zombies, wasps,
+the bosses), other characters. Things to suspect first if a card shows something wrong: flickering between layers (the shader's `gl_FragDepth` rounding), lines between
+surfaces (the 1/32 pixel in the vertex shader), red tint (`halve_red`), slow (the `speed:` line; copies are whole passes over a frame, two a frame are normal).
 
 ### Sound: in since 2026-12-24 (night), not yet heard by anyone
 
@@ -125,8 +152,7 @@ what a partner does), game 00540C00, 00540E10, 00551450, 005510C0, 00552DF0, 005
 00585490, 0058C880, 005A4390, 005A6630, 005AC0F0, 00623C20, 00629B30, 006321D0, 00635780, 006366C0, 00637D30 (a partner's looks), 00652820, 00663560, 00682CC0, 006833D0, 00686DF0-0068B1B0 (NPCs).
 A run that needs one says so: `[error] left out: ... isn't decompiled yet`.
 
-Speed: of the time the PC build takes, the game's own code is under 2% (sampled, scenarios 1 and 5); nearly all is the software renderer. Work on speed belongs there
-(the GPU renderer), not in the decompiled code.
+Speed: of the time the PC build took, the game's own code was under 2% (sampled, scenarios 1 and 5); nearly all was the software renderer.
 
 ## Missing, in the order planned
 
@@ -134,7 +160,7 @@ Speed: of the time the PC build takes, the game's own code is under 2% (sampled,
 2. The small functions still missing that offline play can reach (listed above, "The decompilation checked"); of game 391 aren't in C, most of them online's.
 3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
 4. (Done: the VU1 programs, see "Visual effects".)
-5. **(Next.) The GPU renderer.**
+5. (Done 2026-12-25: the graphics card renderer, see above.) **Next: what the user finds with it on a real card**, then the modifications.
 6. Community fixes and the third-person camera (`OPTIONS.md`).
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
 8. File 2. Also: the English intro movie in NETBIO01, and the Japanese button hints still in some pictures.
@@ -161,6 +187,8 @@ Plays the test build with the pad, about 700 v-blanks a second without drawing. 
 - `run/`: put these in `/tmp/w`. `sh srv.sh NAME save_c4` starts a server from a save of `~/outbreak-work` (its name, not a path), `./pl NAME < x.py` runs code in it;
   x.py begins with `exec(open('/tmp/w/h.py').read(),globals())`. `sheet.py` puts p0.png to p5.png on one picture. Pipe what a loop prints through `tail`.
 - `scout.py` looks at every room by jumping to it: a room that doesn't exist crashes it (room 0, 26), which says nothing about the game.
+- `run/captour.py`, `captour2.py`: captures for gsreplay (title, menus, screens, rooms). `build/gsreplay --cmp FILES` compares both renderers, `--cmp --each` frame by frame,
+  `--gpu --big --frames --scale 3 --out DIR/` writes the game's two frames at a higher resolution.
 - Saves made by it: `save_c1` to `save_c5` (after scenario 1 to 5; c5 has Hard).
 - The log of a server (`/tmp/w/g_NAME/log`) names what is missing: read it after each scenario ("left out", "isn't a movie we can play": the sparse disc lacks it).
   Movies: partition 2 of the log is the fifth archive in NETBIO02.DAT (71 files, `NN_x_y.sfd`: message NN), fetched as `mov1.gz`, `mov2.gz`.
@@ -201,6 +229,7 @@ Plays the test build with the pad, about 700 v-blanks a second without drawing. 
   `CIRCLE@9900,CIRCLE@10020,CIRCLE@10140,CIRCLE@10260,CIRCLE@10380,CIRCLE@10500,LEFT@10595,CIRCLE@10630`.
 - `sh wt.sh name save|- stop input`: the Windows build under Wine (wants the stripped exe in `/tmp/w/win`, Xvfb on :7), log in
   `/tmp/w/wine_name.log`.
+- `sh wrun.sh name scenario stop seed [options]`: the same from `save_c5` in any scenario with random input, as fast as it goes.
 - `sh nmall.sh /full/path/file.c`: how many instructions differ in each guarded function of a game file.
 - With several rooms in `ONLY`, `FIRST` is the stay in each but the last, `STAY` in the last. `FLAGLOG=1` says when scene
   flags change, `HPSET=model,vb,hp` sets an enemy's hp; the things' lines show their hp, our position and action.
