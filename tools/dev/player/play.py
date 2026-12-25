@@ -333,6 +333,9 @@ class Player:
             if act2 & 1: g.tap('RIGHT', 4, 14)
             if act2 & 2: g.tap('DOWN', 4, 14)
             g.tap('CIRCLE', 4, 20)
+        for i in range(200):                # (loading: a round at a time, and any button stops it)
+            if self.act()[:2] != (1, 0x40): break
+            g.run(10)
         for i in range(6):
             if not self.menu(): break
             g.run(10)
