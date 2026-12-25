@@ -216,10 +216,21 @@ static struct {
     int trx_ncarry;
 } g;
 
+static FILE *cap;                /* a capture being written (below) */
+static void cap_put(uint32_t kind, const void *data, uint32_t bytes);
+
+const GsRenderer *gs_ren = &gsr_software;
+
 static int state_dirty = 1;     /* registers or memory changed since the last setup */
 
+void gs_use_renderer(const GsRenderer *r) {
+    gs_ren->flush();
+    gs_ren = r;
+    state_dirty = 1;
+}
+
 void gs_reset(void) {
-    gsr_flush();
+    gs_ren->flush();
     memset(&g, 0, sizeof g);
     memset(&g_mem, 0, sizeof g_mem);
     tc_reset();
@@ -303,6 +314,7 @@ static void setup(GsState *d) {
     d->sy0 = (int32_t)bits(c->scissor, 32, 11);
     d->sy1 = (int32_t)bits(c->scissor, 48, 11);
     d->linear = 0;
+    d->texa = g.texa;
     use_texture_cache(d);
 }
 
@@ -314,7 +326,7 @@ static const GsState *current_state(void) {
     int changed = state_dirty;
     if (state_dirty) {
         setup(&d);
-        d.fast = !slow && gsr_supports(&d);
+        d.fast = !slow && gs_ren->supports(&d);
         state_dirty = 0;
     }
     int linear = d.tme && filter_linear(&d);
@@ -322,8 +334,8 @@ static const GsState *current_state(void) {
         d.linear = linear;
         changed = 1;
     }
-    if (changed && d.fast) gsr_state(&d);
-    if (!d.fast) gsr_flush();
+    if (changed && d.fast) gs_ren->state(&d);
+    if (!d.fast) gs_ren->flush();
     return &d;
 }
 
@@ -414,11 +426,18 @@ static uint32_t cache_texel(void *ctx, uint32_t x, uint32_t y) { return texel_at
 /* The primitive's texture from the cache (when it can be cached). */
 static void use_texture_cache(GsState *d) {
     d->tex = NULL;
+    d->image = NULL;
+    d->target = 0;
     if (!d->tme || d->csm) return;
+    if (gs_ren->texture_is_target && gs_ren->texture_is_target(d)) {
+        d->target = 1;
+        return;
+    }
     TexKey k = {d->tbp, d->tbw, d->tpsm, d->tw, d->th, d->cbp, d->cpsm, d->csa, g.texa};
     if (!(d->tpsm == PSMT8 || d->tpsm == PSMT4 || d->tpsm == PSMT8H || d->tpsm == PSMT4HL || d->tpsm == PSMT4HH))
         k.cbp = k.cpsm = k.csa = 0;
-    d->tex = tc_get(&k, clut_colours, cache_texel, d);
+    d->image = tc_get(&k, clut_colours, cache_texel, d);
+    if (d->image) d->tex = d->image->texels;
 }
 
 static inline uint32_t clamp8(int32_t v, int clampmode) {
@@ -594,7 +613,7 @@ static void trace_prim(const GsState *d, const char *kind, const Vertex *a, cons
         fprintf(stderr, " tex %x/%u psm %u %ux%u clut %x+%u psm %u fn %d tcc %d uv (%.1f,%.1f)-(%.1f,%.1f) tex1 %llx clamp %llx", d->tbp, d->tbw,
                 d->tpsm, d->tw, d->th, d->cbp, d->csa, d->cpsm, d->tfx, d->tcc, u0 / q1, t0 / q1, u1 / q1, t1 / q1,
                 (unsigned long long)c->tex1, (unsigned long long)c->clamp);
-    fprintf(stderr, " test %llx\n", (unsigned long long)c->test);
+    fprintf(stderr, " test %llx zbuf %x psm %u mask %u%s\n", (unsigned long long)c->test, d->zbp, d->zpsm, d->zmsk, d->fge ? " fog" : "");
 }
 
 static void draw_sprite(const Vertex *v0, const Vertex *v1) {
@@ -602,7 +621,7 @@ static void draw_sprite(const Vertex *v0, const Vertex *v1) {
     const GsState d = *current_state();
     trace_prim(&d, "sprite", v0, v1);
     if (d.fast) {
-        gsr_sprite(v0, v1);
+        gs_ren->sprite(v0, v1);
         return;
     }
     if (!frame_ok(&d)) return;
@@ -656,7 +675,7 @@ static void draw_triangle(const Vertex *a, const Vertex *b, const Vertex *c) {
     const GsState d = *current_state();
     trace_prim(&d, "triangle", a, c);
     if (d.fast) {
-        gsr_triangle(a, b, c);
+        gs_ren->triangle(a, b, c);
         return;
     }
     if (!frame_ok(&d)) return;
@@ -712,7 +731,11 @@ static void draw_line(const Vertex *a, const Vertex *b) {
     if (pc_skip_draw) return;
     const GsState d = *current_state();
     trace_prim(&d, "line", a, b);
-    gsr_flush();
+    if (d.fast && gs_ren->line) {
+        gs_ren->line(&d, a, b);
+        return;
+    }
+    gs_ren->flush();
     if (!frame_ok(&d)) return;
     int32_t ofx, ofy, sx0, sy0, sx1, sy1;
     area(&d, &ofx, &ofy, &sx0, &sy0, &sx1, &sy1);
@@ -799,7 +822,7 @@ static void local_to_local(void) {
     uint32_t dx = (uint32_t)bits(g.trxpos, 32, 11), dy = (uint32_t)bits(g.trxpos, 48, 11);
     uint32_t w = (uint32_t)bits(g.trxreg, 0, 12), h = (uint32_t)bits(g.trxreg, 32, 12);
     static uint32_t tmp[2048 * 2048 / 4];
-    gsr_flush();
+    gs_ren->flush();
     state_dirty = 1;
     if ((uint64_t)w * h > sizeof tmp / sizeof tmp[0]) return;
     for (uint32_t y = 0; y < h; y++)
@@ -822,10 +845,8 @@ static void transfer_starts(void) {
             uint32_t row = gs_row(lay, dbp, dbw, y * ph[lay], &cls);
             uint32_t page = (row + gs_xtab[lay][cls][(x * pw[lay]) & 2047]) >> shift[lay];
             /* a buffer that starts inside a page reaches into the next */
-            if (gsr_pending(page) || gsr_pending(page + 1)) {
-                gsr_flush();
-                return;
-            }
+            if (gs_ren->pending(page)) gs_ren->overwrite(page);
+            if ((dbp & 31) && gs_ren->pending(page + 1)) gs_ren->overwrite(page + 1);
         }
 }
 
@@ -894,7 +915,7 @@ static uint32_t trx_rows(const uint8_t *p, uint32_t bytes, uint32_t dpsm) {
     return used;
 }
 
-void gs_image_data(const void *src, uint32_t bytes) {
+static void image_data(const void *src, uint32_t bytes) {
     if (!g.trx_active) return;
     uint32_t dpsm = (uint32_t)bits(g.bitbltbuf, 56, 6);
     int bpp = bits_per_pixel(dpsm);
@@ -992,7 +1013,7 @@ static void write_reg(uint32_t reg, uint64_t v) {
         default: break;                                         /* local->host: nothing to send back */
         }
         break;
-    case 0x54: gs_image_data(&v, 8); break;                     /* HWREG */
+    case 0x54: image_data(&v, 8); break;                     /* HWREG */
     default: break;                         /* TEXFLUSH, DIMX, SCANMSK, MIPTBP, SIGNAL/FINISH/LABEL */
     }
 }
@@ -1071,7 +1092,7 @@ static void gif_qword(const uint64_t *q) {
         }
         break;
     default:                                                  /* IMAGE */
-        gs_image_data(q, 16);
+        image_data(q, 16);
         gif.loop++;
         break;
     }
@@ -1080,7 +1101,13 @@ static void gif_qword(const uint64_t *q) {
 
 void gs_gif_write(const void *data, uint32_t qwords) {
     const uint64_t *q = data;
+    if (cap) cap_put('G', data, qwords * 16);
     for (uint32_t i = 0; i < qwords; i++, q += 2) gif_qword(q);
+}
+
+void gs_image_data(const void *src, uint32_t bytes) {
+    if (cap) cap_put('I', src, bytes);
+    image_data(src, bytes);
 }
 
 /* One whole packet (up to the tag with EOP) from memory; returns the bytes it took. */
@@ -1100,7 +1127,69 @@ uint32_t gs_gif_packet(const void *packet) {
         }
         if (last_tag) break;
     }
+    if (cap) cap_put('P', packet, used);
     return used;
+}
+
+/* ---- captures ---- */
+
+/* What reaches the GS model, written to a file for tools/dev/gsreplay: the memory and registers when it
+ * starts, then every packet, image and v-blank. A capture holds pictures of the game's: keep it out of
+ * the repository. A record is a kind (a letter), its size in bytes and its data. */
+uint64_t gs_priv_reg(uint32_t offset);
+static uint32_t cap_left;
+
+static void cap_put(uint32_t kind, const void *data, uint32_t bytes) {
+    uint32_t head[2] = {kind, bytes};
+    fwrite(head, 4, 2, cap);
+    fwrite(data, 1, bytes, cap);
+}
+
+void gs_capture(const char *path, uint32_t vblanks) {
+    if (cap) fclose(cap);
+    gs_ren->flush();
+    cap = fopen(path, "wb");
+    if (!cap) return;
+    cap_left = vblanks;
+    cap_put('M', &g_mem, sizeof g_mem);
+    uint64_t r[80][2];
+    uint32_t n = 0;
+#define REG(a, v) (r[n][0] = (v), r[n][1] = (a), n++)
+    REG(0x00, g.prim); REG(0x1A, g.prmodecont); REG(0x1B, g.prmode); REG(0x1C, g.texclut); REG(0x3B, g.texa);
+    REG(0x46, g.colclamp); REG(0x49, g.pabe); REG(0x45, g.dthe); REG(0x3D, g.fogcol);
+    REG(0x50, g.bitbltbuf); REG(0x51, g.trxpos); REG(0x52, g.trxreg);
+    for (uint32_t i = 0; i < 2; i++) {
+        const Context *c = &g.ctx[i];
+        REG(0x4C + i, c->frame); REG(0x4E + i, c->zbuf); REG(0x18 + i, c->xyoffset); REG(0x40 + i, c->scissor);
+        REG(0x47 + i, c->test); REG(0x42 + i, c->alpha); REG(0x06 + i, c->tex0); REG(0x14 + i, c->tex1);
+        REG(0x08 + i, c->clamp); REG(0x4A + i, c->fba);
+    }
+#undef REG
+    cap_put('R', r, n * 16);
+}
+
+/* A v-blank: what is on screen then, and the end of a capture. */
+void gs_capture_vblank(void) {
+    if (!cap) return;
+    uint64_t v[5] = {gs_priv_reg(0x00), gs_priv_reg(0x70), gs_priv_reg(0x80), gs_priv_reg(0x90), gs_priv_reg(0xA0)};
+    cap_put('V', v, sizeof v);
+    if (--cap_left == 0) {
+        fclose(cap);
+        cap = NULL;
+    }
+}
+
+/* A capture's memory and registers, for the replay. */
+void gs_load_memory(const void *p) {
+    gs_ren->flush();
+    memcpy(&g_mem, p, sizeof g_mem);
+    for (int i = 0; i < 512; i++) g_tc_page_gen[i]++;
+    state_dirty = 1;
+}
+
+
+void gs_write_registers(const uint64_t *r, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) write_reg((uint32_t)r[i * 2 + 1], r[i * 2]);
 }
 
 /* ---- display ---- */
@@ -1115,22 +1204,32 @@ void gs_set_display(uint64_t pmode, uint64_t dispfb, uint64_t display) {
     gs_priv_reg_set(0xA0, display);
 }
 
-int gs_read_display(uint32_t *out, int *w, int *h, int max_w, int max_h) {
+/* Which part of GS memory is on screen; 0 if nothing is. */
+int gs_display_area(GsDisplay *d, int max_w, int max_h) {
     /* the game programs the privileged registers directly; show circuit 2 if enabled, else circuit 1 */
     uint64_t pmode = gs_priv_reg(0x00);
     int c2 = (pmode & 2) || !(pmode & 1);
     uint64_t dispfb = gs_priv_reg(c2 ? 0x90 : 0x70);
     uint64_t display = gs_priv_reg(c2 ? 0xA0 : 0x80);
     if (!display) return 0;
-    gsr_flush();
-    uint32_t fbp = (uint32_t)bits(dispfb, 0, 9) * 32, fbw = (uint32_t)bits(dispfb, 9, 6);
-    uint32_t psm = (uint32_t)bits(dispfb, 15, 5);
-    uint32_t dbx = (uint32_t)bits(dispfb, 32, 11), dby = (uint32_t)bits(dispfb, 43, 11);
-    uint32_t magh = (uint32_t)bits(display, 23, 4), dw = (uint32_t)bits(display, 32, 12);
-    uint32_t dh = (uint32_t)bits(display, 44, 11);
-    int width = (int)((dw + 1) / (magh + 1)), height = (int)dh + 1;
-    if (width > max_w) width = max_w;
-    if (height > max_h) height = max_h;
+    d->bp = (uint32_t)bits(dispfb, 0, 9) * 32;
+    d->bw = (uint32_t)bits(dispfb, 9, 6);
+    d->psm = (uint32_t)bits(dispfb, 15, 5);
+    d->x = (int)bits(dispfb, 32, 11);
+    d->y = (int)bits(dispfb, 43, 11);
+    d->w = (int)((bits(display, 32, 12) + 1) / (bits(display, 23, 4) + 1));
+    d->h = (int)bits(display, 44, 11) + 1;
+    if (d->w > max_w) d->w = max_w;
+    if (d->h > max_h) d->h = max_h;
+    return 1;
+}
+
+int gs_read_display(uint32_t *out, int *w, int *h, int max_w, int max_h) {
+    GsDisplay d;
+    if (!gs_display_area(&d, max_w, max_h)) return 0;
+    gs_ren->flush();
+    const uint32_t fbp = d.bp, fbw = d.bw, psm = d.psm, dbx = (uint32_t)d.x, dby = (uint32_t)d.y;
+    const int width = d.w, height = d.h;
     for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++) {
             uint32_t c;

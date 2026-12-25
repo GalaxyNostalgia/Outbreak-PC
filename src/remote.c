@@ -8,6 +8,7 @@
  *   exit                    ends this copy (before going back to a snapshot)
  *   draw 0|1                draw or leave drawing out (about ten times quicker)
  *   shot FILE.ppm           the picture on screen
+ *   capture N FILE          the next N v-blanks' GS packets, for tools/dev/gsreplay
  *   flood R OFF CELL MASK SKIP SPHERE FLOOR LINE X Y Z   the places we can walk to from there, on a grid (the game's own
  *                           wall and floor tests, by their addresses)   -> ok COUNT NODES
  *   call ADDR ARGS...       calls a function (words, hex)   -> ok EAX ST0
@@ -19,6 +20,7 @@
 #include "remote.h"
 int pc_skip_draw;
 #ifdef OUTBREAK_REMOTE
+#include "gs.h"
 #include "log.h"
 #include <fcntl.h>
 #include <signal.h>
@@ -205,6 +207,9 @@ void remote_vblank(void) {
             strcpy(out, "ok\n");
         } else if (!strncmp(s, "shot ", 5)) {
             display_shot(s + 5);
+            strcpy(out, "ok\n");
+        } else if (sscanf(s, "capture %u %n", &a, (int *)&b) == 1) {
+            gs_capture(s + b, a);
             strcpy(out, "ok\n");
         } else if (!strncmp(s, "flood ", 6)) {
             float r, off, cell, at[3];

@@ -54,6 +54,9 @@ typedef struct {
     uint64_t tex1;
     int linear;                 /* bilinear filtering (TEX1) */
     const uint32_t *tex;        /* the texture decoded (texcache.h), or NULL: sample GS memory */
+    struct TexImage *image;     /* the same in the cache */
+    int target;                 /* the texture is a picture on the graphics card (GsRenderer.texture_is_target) */
+    uint64_t texa;
     /* fog, tests and blending */
     int fge;
     uint32_t fogcol;
@@ -62,10 +65,35 @@ typedef struct {
     int fix, clamp, pabe, fba;
     /* the drawing area in window pixels, inclusive, and its offset */
     int32_t ofx, ofy, sx0, sy0, sx1, sy1;
-    int fast;                   /* gsraster.cpp can draw with it */
+    int fast;                   /* the renderer in use can draw with it; if not, gs.c does, pixel by pixel */
 } GsState;
 
-/* The rasterizer. Primitives are queued and drawn by all processors; gsr_flush finishes them
+/* What draws the primitives: the software rasterizer (gsraster.cpp) or the graphics card (gpu.cpp).
+ * GS memory is what both share. A renderer may keep newer pictures than the memory holds; it says so
+ * (pending) and writes them back when asked (flush, need). In the other direction it goes by
+ * g_tc_page_gen (texcache.h): whoever writes to a page counts it up. So the two can be swapped at any
+ * time, and anything one of them can't draw is done in memory instead. */
+struct TexImage;
+typedef struct {
+    const char *name;
+    int (*supports)(const GsState *d);
+    void (*state)(const GsState *d);        /* for the primitives that follow */
+    void (*triangle)(const GsVertex *a, const GsVertex *b, const GsVertex *c);
+    void (*sprite)(const GsVertex *a, const GsVertex *b);
+    void (*line)(const GsState *d, const GsVertex *a, const GsVertex *b);    /* NULL: gs.c draws them */
+    int (*texture_is_target)(const GsState *d);     /* NULL: never */
+    int (*pending)(uint32_t page);          /* this 8 KiB page isn't up to date in memory */
+    void (*need)(uint32_t page);            /* it's read next: bring it up to date */
+    void (*overwrite)(uint32_t page);       /* a transfer writes to it next */
+    void (*flush)(void);                    /* bring all of memory up to date */
+    void (*finish)(void);                   /* what's queued has been drawn (textures may go) */
+    void (*drop)(struct TexImage *t);       /* the texture cache lets go of this one */
+} GsRenderer;
+extern const GsRenderer *gs_ren;
+extern const GsRenderer gsr_software;
+void gs_use_renderer(const GsRenderer *r);  /* from the next primitive on */
+
+/* The software rasterizer. Primitives are queued and drawn by all processors; gsr_flush finishes them
  * (before anything else reads or writes GS memory they touch: gsr_pending). */
 int gsr_supports(const GsState *d);
 void gsr_state(const GsState *d);     /* for the primitives that follow */

@@ -162,6 +162,7 @@ static void check_x87(void) {
 s32 sceGsSyncV(s32 mode) {
     static int in_vblank;
     (void)mode;
+    gs_capture_vblank();
     display_vsync();
     pc_vblank_count++;
     audio_vblank();

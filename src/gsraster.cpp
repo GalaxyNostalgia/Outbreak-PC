@@ -657,3 +657,12 @@ extern "C" void gsr_sprite(const GsVertex *v0, const GsVertex *v1) {
     p.zdx = p.zdy = 0;
     submit(p);
 }
+
+namespace {
+void need_page(uint32_t) { gsr_flush(); }
+void drop_nothing(TexImage *) {}
+}
+extern "C" const GsRenderer gsr_software = {
+    "software", gsr_supports, gsr_state, gsr_triangle, gsr_sprite, nullptr, nullptr,
+    gsr_pending, need_page, need_page, gsr_flush, gsr_flush, drop_nothing,
+};

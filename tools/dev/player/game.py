@@ -96,6 +96,7 @@ class Game:
         self.cmd('shot /tmp/w/shot_%d.ppm' % os.getpid())
         from PIL import Image
         im = Image.open('/tmp/w/shot_%d.ppm' % os.getpid()); im = im.resize(scale or (640, 480)); im.save(path); return im
+    def capture(self, path, n): self.cmd('capture %d %s' % (n, path))      # the next n v-blanks, for gsreplay
     def close(self):
         for n in list(self.snaps): self.drop(n)
         try: self.c.sendall(b'exit\n')

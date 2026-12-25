@@ -46,6 +46,7 @@ struct ImageHash {
     size_t operator()(const ImageKey &k) const { return static_cast<size_t>(k.lo ^ k.lo >> 32); }
 };
 struct Image {
+    TexImage pub;
     std::vector<uint32_t> texels;
     std::list<ImageKey>::iterator lru;
 };
@@ -54,7 +55,7 @@ struct View {
     std::vector<uint16_t> pages, blocks;
     std::vector<uint32_t> gens;                 // g_tc_page_gen[pages[i]] when last looked at
     ImageKey image;
-    const uint32_t *texels = nullptr;           // the image's, null when it's gone
+    TexImage *found = nullptr;                  // the image, null when it's gone
 };
 
 std::unordered_map<TexKey, View, ViewHash, ViewEq> g_views;
@@ -120,14 +121,15 @@ struct Hasher {
 
 void make_room(size_t texels) {
     if (g_texels + texels <= kBudgetTexels) return;
-    gsr_flush();                                // queued primitives may still sample what goes
+    gs_ren->finish();                           // queued primitives may still sample what goes
     while (g_texels + texels > kBudgetTexels && !g_lru.empty()) {
         auto it = g_images.find(g_lru.back());
         g_texels -= it->second.texels.size();
+        gs_ren->drop(&it->second.pub);
         g_images.erase(it);
         g_lru.pop_back();
     }
-    for (auto &v : g_views) v.second.texels = nullptr;
+    for (auto &v : g_views) v.second.found = nullptr;
 }
 
 void decode(const TexKey &k, const uint32_t *clut, TexelFn texel, void *ctx, uint32_t *out) {
@@ -164,22 +166,22 @@ void decode(const TexKey &k, const uint32_t *clut, TexelFn texel, void *ctx, uin
 
 }  // namespace
 
-extern "C" const uint32_t *tc_get(const TexKey *key, TexClutFn clut, TexelFn texel, void *ctx) {
+extern "C" TexImage *tc_get(const TexKey *key, TexClutFn clut, TexelFn texel, void *ctx) {
     if (key->tw > kMaxSide || key->th > kMaxSide) return nullptr;
     if (g_views.size() > 8192) g_views.clear();
     auto ins = g_views.try_emplace(*key);
     View &v = ins.first->second;
-    bool same = !ins.second && v.texels;
+    bool same = !ins.second && v.found;
     if (ins.second) find_blocks(*key, v);
     for (size_t i = 0; i < v.pages.size(); i++) {
+        if (gs_ren->pending(v.pages[i])) gs_ren->need(v.pages[i]);      // it's being drawn into
         uint32_t gen = g_tc_page_gen[v.pages[i]];
         if (gen != v.gens[i]) {
             same = false;
             v.gens[i] = gen;
         }
-        if (gsr_pending(v.pages[i])) gsr_flush();       // it's being drawn into
     }
-    if (same) return v.texels;
+    if (same) return v.found;
 
     Hasher h;
     for (uint16_t b : v.blocks) h.add(gs_mem.b + b * 256u, 256);
@@ -205,19 +207,28 @@ extern "C" const uint32_t *tc_get(const TexKey *key, TexClutFn clut, TexelFn tex
         g_texels += n;
         g_lru.push_front(k);
         it->second.lru = g_lru.begin();
+        it->second.pub = {it->second.texels.data(), key->tw, key->th, 0};
         decode(*key, colours, texel, ctx, it->second.texels.data());
     } else {
         g_lru.splice(g_lru.begin(), g_lru, it->second.lru);
     }
     v.image = k;
-    v.texels = it->second.texels.data();
-    return v.texels;
+    v.found = &it->second.pub;
+    return v.found;
+}
+
+extern "C" void tc_drop_gpu(void) {
+    for (auto &i : g_images) {
+        gs_ren->drop(&i.second.pub);
+        i.second.pub.gpu = 0;
+    }
 }
 
 extern "C" void tc_reset(void) {
+    tc_drop_gpu();
     g_views.clear();
     g_images.clear();
     g_lru.clear();
     g_texels = 0;
-    std::memset(g_tc_page_gen, 0, sizeof g_tc_page_gen);
+    for (uint32_t &n : g_tc_page_gen) n++;      // memory was cleared
 }

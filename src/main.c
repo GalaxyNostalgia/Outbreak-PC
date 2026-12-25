@@ -112,13 +112,15 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--dump-audio") && i + 1 < argc) wav = argv[++i];
         else if (!strcmp(argv[i], "--saves") && i + 1 < argc) pc_mc2_set_dir(argv[++i]);
         else if (!strcmp(argv[i], "--input") && i + 1 < argc) pc_pad_script(argv[++i]);
+        else if (!strcmp(argv[i], "--fast")) display_fast();
+        else if (i + 1 < argc && display_option(argv[i], argv[i + 1])) i++;
 #ifdef OUTBREAK_REMOTE
         else if (!strcmp(argv[i], "--remote") && i + 1 < argc) remote_init(argv[++i]);
 #endif
         else if (argv[i][0] != '-') iso = argv[i];
     }
     if (!iso) {
-        fprintf(stderr, "usage: %s [--test] [--headless] [--keep-going] [--dump-frames DIR] [--dump-audio FILE.wav] [--saves DIR] [--input BUTTON@VBLANK+FRAMES,...] <your %s disc image.iso>\n",
+        fprintf(stderr, "usage: %s [--test] [--headless] [--keep-going] [--dump-frames DIR] [--dump-audio FILE.wav] [--saves DIR] [--renderer gpu|software] [--resolution window|original|N] [--fast] [--input BUTTON@VBLANK+FRAMES,...] <your %s disc image.iso>\n",
                 argv[0], GAME_ELF);
         return 2;
     }

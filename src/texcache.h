@@ -1,7 +1,7 @@
 /* Decoded-texture cache: GS textures (swizzled, palettized, 16-bit...) decoded once to RGBA8888.
  * They are found by what's in them: the game streams textures through the same bit of GS memory
- * every frame, and each comes back as it was. The rasterizer samples these; the native renderer
- * will upload them. C++ inside (texcache.cpp), C interface here.
+ * every frame, and each comes back as it was. The rasterizer samples these; the graphics card
+ * gets a copy of each. C++ inside (texcache.cpp), C interface here.
  */
 #ifndef TEXCACHE_H
 #define TEXCACHE_H
@@ -27,11 +27,19 @@ extern uint32_t g_tc_page_gen[512];
 typedef uint32_t (*TexClutFn)(void *ctx, uint32_t *out);
 typedef uint32_t (*TexelFn)(void *ctx, uint32_t x, uint32_t y);
 
-/* The decoded texture for key (tw * th texels, row by row). NULL when it's too big to cache.
- * Valid until the next tc_reset, or a tc_get that called gsr_flush to make room. */
-const uint32_t *tc_get(const TexKey *key, TexClutFn clut, TexelFn texel, void *ctx);
+/* A decoded texture: tw * th texels, row by row. */
+typedef struct TexImage {
+    const uint32_t *texels;
+    uint32_t w, h;
+    uint32_t gpu;                       /* the graphics card's copy (gpu.cpp), 0: none */
+} TexImage;
+
+/* The decoded texture for key. NULL when it's too big to cache. Valid until the next tc_reset, or a
+ * tc_get that called the renderer's finish and drop to make room. */
+TexImage *tc_get(const TexKey *key, TexClutFn clut, TexelFn texel, void *ctx);
 
 void tc_reset(void);
+void tc_drop_gpu(void);                 /* forgets the graphics card's copies */
 
 #ifdef __cplusplus
 }
