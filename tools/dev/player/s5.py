@@ -55,7 +55,7 @@ def lift5(room):                            # calls the lift, in while it stands
         g.run(20)
         for i in range(l.index(room)): g.tap('RIGHT', 4, 16)
         g.tap('CIRCLE', 4, 60); until(lambda: P.room() == room and P.state()[0] == 2 and not P.busy(), 200, 10)
-        if P.room() == room: g.run(60); P.wait(900, False); return
+        if P.room() == room: g.run(60); P.wait(900, False); g.run(60, 'UP'); return
     raise Stuck('the lift does not go to %d' % room)
 def hole76():                               # B2F's manhole: down the ladder to room 1
     z = next(z for z in P.zones() if z['kind'] == 6 and z['p'][3] == 2)
@@ -115,3 +115,49 @@ def from11():                               # room 10's far side back over both 
     if P.pos()[0] < 7120 and P.pos()[2] < 1800: edge5(7120, 1690, 0x4000, -1100)
     if P.pos()[1] < -1050 : edge5(7600, 1440, 0x4000, -1000)
     bar5(4, 'RIGHT')
+def up76():                                 # room 1: up the ladder to B2F's manhole
+    z = next(z for z in P.zones() if z['kind'] == 6 and z['p'][3] == 3)
+    for k in range(6):
+        if P.room() != 1: break
+        P.go(790, 5110, near=25, fear=0, tries=2); P.face(z['x'], z['z'], 0x200); g.run(20, 'UP'); P.press(); g.run(100)
+        if P.pos()[1] > -1380: until(lambda: P.room() == 76, 200, 10, 'UP')
+    if P.room() != 76: raise Stuck('not up the ladder')
+    until(lambda: not P.busy() and P.act()[1] == 0, 100, 10, 'UP'); g.run(60); P.wait(900, False)
+def bugs(kinds=(7,), r=330, most=4):        # insect spray at the spiders or wasps that are near
+    n = 0
+    for i in range(most):
+        if P.held(): P.shake()
+        f = [t for t in P.things() if t['vis'] and t['kind'] in kinds and t['hp'] > 0 and math.dist(t['pos'][::2], P.pos()[::2]) < r and P.clear(P.pos(), t['pos'])]
+        if not f or not has(28): break
+        P.equip(28); t = min(f, key=lambda t: math.dist(t['pos'], P.pos())); h = t['hp']; P.face(t['pos'][0], t['pos'][2], 0x400); until(lambda: P.act()[:2] == (2, 1), 15, 4, 'R1'); g.run(4, 'R1', 'CIRCLE'); g.run(90, 'R1'); g.run(6); n += 1
+        print('   spray', h, '->', g.rd(t['a'] + 0x544, 'h'))
+    return n
+def tunnel():                               # B4F's spiders: down, round the corner, up and along to room 38
+    if P.room() == 36: way5(37)
+    if P.pos()[0] < 7990: edge5(7920, 2340, 0x4000, -2300)
+    bugs()
+    if P.pos()[0] < 8350 and P.pos()[1] < -2250: P.go(8200, 3000, near=60, fear=0, tries=2); bugs(); edge5(8240, 3530, 0x4000, -2200)
+    gap5(38)
+def tunnel2():                              # and back to the lift
+    if P.room() == 38: gap5(37)
+    if P.pos()[0] > 8280: edge5(8350, 3530, 0xC000, -2300)
+    bugs()
+    if P.pos()[1] < -2250: P.go(8200, 2900, near=60, fear=0, tries=2); bugs(); edge5(8055, 2340, 0xC000, -2200)
+    way5(36)
+def thanatos():                             # him, wherever he is: (action, place) or None
+    t = next((t for t in P.things() if t['kind'] == 0x2B), None)
+    return t and (t['act'], t['pos'])
+def lure():                                 # room 80: he comes down; up, over room 86's gantry and down its ladder, while he breaks in below; round him and out by the door he broke
+    if P.room() == 85: way5(80)
+    way5(89, 86)
+    until(lambda: thanatos()[1][0] < 7000 and thanatos()[0][0] in (1, 9), 200, 10)
+    P.go(8800, 7920, near=30, fear=0); P.face(8959, 7904); g.run(80, 'UP'); P.press(); g.run(40)
+    until(lambda: P.pos()[1] < 10 and not P.busy(), 400, 10, 'DOWN'); g.run(20); P.wait()
+    P.go(9000, 7700, near=30, fear=0); until(lambda: thanatos()[0][:2] == (6, 1) and thanatos()[0][2] >= 1, 3000, 2); g.run(20)
+    P.go(8800, 7870, near=50, fear=0, tries=2); P.go(8000, 7860, near=60, fear=0); way5(85)
+def trap():                                 # room 85: the switch's question answered as he runs under the cable
+    touch(hand(47)); g.run(50); g.tap('LEFT', 4, 10)
+    if not until(lambda: thanatos()[1][2] < 7980 and thanatos()[1][0] < 6480 and thanatos()[1][1] < 50, 5000, 1): raise Stuck('he does not come')
+    g.tap('CIRCLE', 4, 300)
+    if 'e119' not in P.flags(): raise Stuck('missed him')
+    P.wait(); trade(14107, 14101)
