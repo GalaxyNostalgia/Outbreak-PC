@@ -372,7 +372,7 @@ class Player:
             c = side * 3 + abs(d - 75) + math.hypot(p[0] - x, p[2] - w) * .02
             if best is None or c < best[0]: best = (c, x, w)
         if best is None and not self.fine.full(self.room()): self.fine.add(self.room()); return self.front(z)
-        if best is None: raise Stuck('nowhere to stand at %s' % z)
+        if best is None: self.fine.discard(self.room()); raise Stuck('nowhere to stand at %s' % z)      # (back to the wide grid: it gets over sills that the finer ones do not)
         return best[1:]
     def at(self, z):                        # right up against it, facing it
         for k in range(3):

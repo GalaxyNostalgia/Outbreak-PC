@@ -104,6 +104,10 @@ def mix(a, b):                              # puts two items together
         if not (has(a) and has(b)): return
         calm(400)
     raise Stuck('they do not mix')
+def load(a, b):                             # rounds a into gun b, both in our slots (a's list begins with putting together)
+    n = [P.rounds(t[0]) for t in P.slots() if t]
+    P.use(a, 0, next(k for k, t in enumerate(P.slots()) if t and t[1] == b))
+    if n == [P.rounds(t[0]) for t in P.slots() if t]: raise Stuck('it does not load')
 def climb(x, z, h, way='UP', far=300):      # a ladder within the room
     y = P.pos()[1]
     for k in range(6):
@@ -204,3 +208,51 @@ def give(id, n=20):                         # holds it out until a partner takes
         g.run(40)
     for i in range(6): P.menu() and g.tap('CROSS', 4, 24)
     P.wait(); return not has(id)
+def moth(room, n=60):                       # room 24's moth fills the passage at times: waits, on the far side of the tank, until it leaves the way to a door free
+    for i in range(n):
+        try: P.front(P.zone(room=room)); return
+        except Stuck: g.run(30)
+def card():                                 # past the two tanks to the turntable: the card and its key
+    P.door(25); fetch(250); load(250, 1); P.equip(1); P.door(24); moth(23); P.door(23); fend(900, 12)
+    fetch(13505); fetch(13506); fend(700, 10)
+    if not has(250): return
+    if P.rounds() < 8: load(250, 1)
+def back26():
+    for r in (24, 25, 26): P.door(r)
+def crawl(room):                            # through a hole in the wall into the room behind it
+    z = P.zone(room=room); w = struct.unpack('<3f', struct.pack('<3I', *[v & 0xFFFFFFFF for v in z['p'][3:6]])); h = z['p'][6] + 0x8000; r = P.room()
+    for k in range(10):
+        if P.held(): P.shake()
+        try: P.go(w[0], w[2], near=24, tries=2)
+        except Stuck: pass
+        P.turn(h, 0x200); g.run(20, 'UP'); P.press(); g.run(40)
+        if P.act()[1] == 66: until(lambda: P.room() != r, 100, 20, 'UP'); P.wait(); g.run(60)
+        if P.room() == room: return
+        P.wait(200); g.run(60 * k)          # (a partner may be on the way through)
+    raise Stuck('no way through the hole to %d' % room)
+def read(flag, **kw):                       # a note on the floor, by its number
+    touch(next(z for z in P.zones() if z['kind'] == 5 and z['p'][4] >> 16 & 0xffff == flag)); g.tap('LEFT', 4, 14); g.tap('CIRCLE', 4, 120)
+    until(lambda: not P.menu(), 10, 60, *[]); [P.menu() and g.tap('START', 4, 60) for i in range(3)]; P.wait()
+    if not g.rd(g.addr('D_0048AE10') + flag // 8, 'B') >> flag % 8 & 1: raise Stuck('the note %d is not read' % flag)
+def register():                             # down a level, past room 22's zombie and through the holes of 21 (the note: GUEST) and 19 to the terminal of room 20
+    back26(); climb(1840, 4800, -0x4000, 'DOWN'); arm(); P.door(22); fend(900, 30)
+    if P.rounds() < 8 and has(250): load(250, 1)
+    crawl(21); P.go(700, 4000, near=120); fend(1200, 20); P.fine.clear(); P.go(505, 3850, near=60, fear=0); fend(900, 20); read(2)
+    if all(P.slots()) and has(250):
+        try: load(250, 1)
+        except Stuck: pass
+        if has(250): give(250)
+    crawl(19); fetch(301); P.use(301); z = next(z for z in P.zones() if z['kind'] == 3 and z['p'][0] == 2); touch(z); P.yes()
+    until(lambda: min(n[2] for n in P.flood()) < 2400, 60, 20); P.fine.clear(); useat(13505); P.wait(); P.door(20)
+    fetch(300); P.use(300); fetch(250); load(250, 1); touch(next(z for z in P.zones() if z['kind'] == 3 and z['p'][0] == 9)); P.yes(); P.wait(); g.run(60)
+def swap(id, back):                         # with full pockets: takes a herb in the place of what is in the first one, uses it, and takes that back
+    fetch(id); P.use(id); P.wait()
+    if not has(back): fetch(back)
+def cocoon():                               # on the way back the moth catches him: in its nest again, he struggles free
+    P.door(19); crawl(21); crawl(22); P.door(26); climb(1860, 4800, -0x4000); P.door(25); P.door(24)
+    if P.room() == 20:
+        [(g.run(2, b), g.run(2)) for i in range(90) for b in ('CIRCLE', 'CROSS', 'SQUARE', 'LEFT', 'RIGHT') if P.act()[1] in (215, 216, 217)]
+        P.wait(); print('free', g.vb, P.hp()); swap(301, 13506); P.door(19); crawl(21); crawl(22); P.door(26); climb(1860, 4800, -0x4000); P.door(25); P.door(24)
+def burner():                               # the panel beside the store room takes the finger now
+    moth(27); P.door(27); useat(13505); until(lambda: max(n[2] for n in P.flood()) > 4300, 40, 30); P.fine.clear(); touch(next(q for q in P.zones() if q['kind'] == 3 and q['p'][0] == 22)); P.yes(); g.run(60); P.wait(); g.run(60); P.door(30)
+    fetch(13508)
