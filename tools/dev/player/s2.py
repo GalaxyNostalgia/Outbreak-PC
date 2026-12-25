@@ -84,6 +84,7 @@ def ask(id, tries=6):                       # asks the partner who has item id f
             try: P.go(p[0], p[2], near=95)
             except Stuck: g.run(60)
         here = [j for j in (1, 2, 3) if g.rd(mate(j), 'b') and g.rd(mate(j) + 0x1e2, 'H') == P.room()]; n = owns(k, id)
+        if k not in here: g.run(120); continue
         while not P.menu(): P.wait(200); g.tap('START', 4, 50)
         for i in range(len(here) - here.index(k)): g.tap('LEFT', 4, 20); i and g.tap('LEFT', 4, 20)      # (to the last partner's page first)
         g.shot('/tmp/w/ask.png') if g.drawing else None
@@ -162,13 +163,13 @@ def parts(fs, tries=6, least=900):          # one part after another; one that f
                 if h >= low: break
                 print('  ', f.__name__, 'try', k, 'health', h)
             except Exception as e:
-                if type(e).__name__ not in ('Stuck', 'Dead', 'StopIteration'): raise
+                if type(e).__name__ not in ('Stuck', 'Dead', 'StopIteration', 'ValueError'): raise
                 print('  ', f.__name__, 'try', k, repr(e)[:120])
             if k < tries - 1: g.back(n); g.run(23 * (k + 1))
         else:
             if best is None: raise Stuck('%s: no way through' % f.__name__)
             g.back('best')
-def go2(start=0, end=None): parts((begin, monica, wrench, panels, store, vjolt, hall)[start:end])
+def go2(start=0, end=None): parts((begin, monica, wrench, panels, store, vjolt, hall, card, register, cocoon, burner, thaw, turn, ride, train)[start:end])
 def away(far=450):                          # to the reachable place furthest from who is near
     F = [t['pos'] for t in P.foes(900)]
     if not F: return
@@ -212,11 +213,23 @@ def moth(room, n=60):                       # room 24's moth fills the passage a
     for i in range(n):
         try: P.front(P.zone(room=room)); return
         except Stuck: g.run(30)
+def ammo():                                 # the handgun (a partner may have it) and rounds for it, as far as there are any
+    if not has(1) and not all(P.slots()):
+        try: ask(1, 1)
+        except Stuck as e: print('  ', e)
+    if not has(250) and any(t['id'] == 250 and t['owner'] == 0 for t in P.items()) and not all(P.slots()):
+        try: fetch(250, 2)
+        except Stuck: pass
+    if has(1) and has(250):
+        try: load(250, 1); P.equip(1)
+        except Stuck: pass
 def card():                                 # past the two tanks to the turntable: the card and its key
-    P.door(25); fetch(250); load(250, 1); P.equip(1); P.door(24); moth(23); P.door(23); fend(900, 12)
-    fetch(13505); fetch(13506); fend(700, 10)
-    if not has(250): return
-    if P.rounds() < 8: load(250, 1)
+    P.door(25); ammo(); P.door(24); moth(23); P.door(23); fend(900, 12)
+    for id in (13505, 13506):
+        if all(P.slots()): give(next((t[1] for t in P.slots() if t and t[1] in (13507, 301, 300)), 250)) if not (P.slots()[0][1] == 13507) else None
+        fetch(id)
+    if not (has(13505) and has(13506)): fetch(13505); fetch(13506)
+    fend(700, 10); ammo()
 def back26():
     for r in (24, 25, 26): P.door(r)
 def crawl(room):                            # through a hole in the wall into the room behind it
@@ -236,23 +249,91 @@ def read(flag, **kw):                       # a note on the floor, by its number
     if not g.rd(g.addr('D_0048AE10') + flag // 8, 'B') >> flag % 8 & 1: raise Stuck('the note %d is not read' % flag)
 def register():                             # down a level, past room 22's zombie and through the holes of 21 (the note: GUEST) and 19 to the terminal of room 20
     back26(); climb(1840, 4800, -0x4000, 'DOWN'); arm(); P.door(22); fend(900, 30)
-    if P.rounds() < 8 and has(250): load(250, 1)
+    if P.rounds() < 8: ammo()
     crawl(21); P.go(700, 4000, near=120); fend(1200, 20); P.fine.clear(); P.go(505, 3850, near=60, fear=0); fend(900, 20); read(2)
-    if all(P.slots()) and has(250):
-        try: load(250, 1)
-        except Stuck: pass
-        if has(250): give(250)
+    if all(P.slots()):
+        ammo(); all(P.slots()) and give(next(t[1] for t in P.slots() if t[1] not in (1, 13505, 13506)))
     crawl(19); fetch(301); P.use(301); z = next(z for z in P.zones() if z['kind'] == 3 and z['p'][0] == 2); touch(z); P.yes()
     until(lambda: min(n[2] for n in P.flood()) < 2400, 60, 20); P.fine.clear(); useat(13505); P.wait(); P.door(20)
-    fetch(300); P.use(300); fetch(250); load(250, 1); touch(next(z for z in P.zones() if z['kind'] == 3 and z['p'][0] == 9)); P.yes(); P.wait(); g.run(60)
+    fetch(300); P.use(300); ammo(); touch(next(z for z in P.zones() if z['kind'] == 3 and z['p'][0] == 9)); P.yes(); P.wait(); g.run(60)
 def swap(id, back):                         # with full pockets: takes a herb in the place of what is in the first one, uses it, and takes that back
     fetch(id); P.use(id); P.wait()
     if not has(back): fetch(back)
-def cocoon():                               # on the way back the moth catches him: in its nest again, he struggles free
+def free():                                 # out of the cocoon
+    for i in range(500):
+        if P.act()[1] not in (215, 216, 217): break
+        g.run(2, ('CIRCLE', 'CROSS', 'SQUARE', 'LEFT', 'RIGHT')[i % 5]); g.run(2)
+    P.wait()
+def up():                                   # from the nest back to the tanks
     P.door(19); crawl(21); crawl(22); P.door(26); climb(1860, 4800, -0x4000); P.door(25); P.door(24)
-    if P.room() == 20:
-        [(g.run(2, b), g.run(2)) for i in range(90) for b in ('CIRCLE', 'CROSS', 'SQUARE', 'LEFT', 'RIGHT') if P.act()[1] in (215, 216, 217)]
-        P.wait(); print('free', g.vb, P.hp()); swap(301, 13506); P.door(19); crawl(21); crawl(22); P.door(26); climb(1860, 4800, -0x4000); P.door(25); P.door(24)
-def burner():                               # the panel beside the store room takes the finger now
-    moth(27); P.door(27); useat(13505); until(lambda: max(n[2] for n in P.flood()) > 4300, 40, 30); P.fine.clear(); touch(next(q for q in P.zones() if q['kind'] == 3 and q['p'][0] == 22)); P.yes(); g.run(60); P.wait(); g.run(60); P.door(30)
+def cocoon():                               # on the way back the moth catches him: in its nest again, he struggles free
+    up()
+    if P.room() == 20: free(); print('free', g.vb, P.hp()); swap(301, 13506) if P.hp() < 1500 else None; up()
+def burner():                               # the card opens the inner gate; the panel beside the store room takes the finger now; first aid, and the burner in the card's place
+    moth(27); P.door(27); useat(13505); until(lambda: max(n[2] for n in P.flood()) > 4300, 40, 30); P.fine.clear()
+    touch(next(q for q in P.zones() if q['kind'] == 3 and q['p'][0] == 22)); P.yes(); g.run(60); P.wait(); g.run(60); P.door(30)
+    arm(); fend(700, 13, 20)
+    if P.slots()[0] and P.slots()[0][1] == 1: swap(309, 1)
+    elif P.hp() < 1500: swap(309, P.slots()[0][1])
     fetch(13508)
+def thaw():                                 # the frozen controls of room 28; a minute later everything is thawed
+    P.door(27); P.door(28); useat(13508); P.wait()
+    for id in (13508, 13505): all(P.slots()) and has(id) and give(id)
+    if not all(P.slots()): fetch(309)
+    elif P.slots()[0][1] == 13506 and P.hp() < 1500: swap(309, 13506)
+    if P.hp() < 1500 and has(309): P.use(309)
+    ammo()
+def turn():                                 # the turntable's key, once event 19 has come
+    P.door(27); P.door(24); moth(23); P.door(23); ammo(); arm(); fend(1100, 20, 30)
+    until(lambda: 'e19' in P.flags() or P.held() or P.foes(350), 300, 20)
+    for i in range(20):
+        if 'e19' in P.flags(): break
+        fend(700, 6, 8) if arm() > 0 else away(); g.run(60)
+    useat(13506)
+    if 'e20' not in P.flags(): raise Stuck('the turntable does not turn')
+def ride():                                 # three minutes until it is up, with a hunter about
+    for i in range(900):
+        if P.room() == 18: break
+        if P.state()[0] != 2: g.run(30); continue
+        if P.held(): P.shake(); continue
+        if P.hp() < 1000 and has(309): P.use(309)
+        f = P.foes(500)
+        if f and arm() > 0: fend(500, 4, 5)
+        elif f: away(700); g.run(10)
+        else: g.run(20)
+    until(lambda: P.room() == 32 and P.state()[0] == 2 and boss(), 400, 30); g.run(60); P.wait()
+def boss(kind=0x1d): return next((t for t in P.things() if t['kind'] == kind and t['hp'] > 0), None)
+def pull():
+    P.go(3668, 1188, near=24, tries=3, limit=1500, fear=200); P.face(3724, 1159); P.press(); g.run(40); P.yes()
+def dodge(b):                               # past him to the yard's other end, on the side where there is more room (he is slow, his arm long)
+    p = P.pos(); q = b['pos']; z = 640 if q[2] > 800 else 960
+    way = [(q[0], z), (2850, z), (2850, 800)] if p[0] < q[0] else [(q[0], z), (1500, z)]
+    for x, zz in ([(2850, 960 if z > 800 else 700)] if p[0] > 2950 else []) + way:
+        if P.held(): P.shake()
+        try: P.go(x, zz, near=70, tries=1, limit=260, fear=0)
+        except Stuck: pass
+def train(n=9):                             # room 32: one pull of the lever sends the locomotive (2000 of Birkin's 4800), the next brings it back; then it rests two minutes
+    out = False
+    for i in range(3000):
+        b = boss()
+        if b is None or P.state()[0] != 2: print('over', g.vb, P.state(), P.hp()); break
+        if P.held(): P.shake(); continue
+        p = P.pos(); d = math.hypot(b['pos'][0] - p[0], b['pos'][2] - p[2]); on = 1300 < b['pos'][0] < 2450 and abs(b['pos'][2] - 880) < 110
+        ready = any(z['kind'] == 3 and z['p'][0] == 112 and z['on'] for z in P.zones())
+        if P.hp() < 1000 and has(309) and d > 300: P.use(309); continue
+        if ready and d > 500 and (out or on and b['act'][0] in (1, 2, 5)) and math.hypot(b['pos'][0] - 3668, b['pos'][2] - 1188) > 600:
+            try: pull()
+            except Stuck: continue
+            if any(z['kind'] == 3 and z['p'][0] == 112 and z['on'] for z in P.zones()): continue
+            out = not out; print('pull', g.vb, P.hp(), 'out' if out else 'back', b['hp'], [int(v) for v in b['pos']]); g.run(200); continue
+        it = next((t for t in P.items() if t['owner'] == 0 and t['id'] == 309 and math.hypot(t['pos'][0] - b['pos'][0], t['pos'][2] - b['pos'][2]) > 450), None)
+        if it and not all(P.slots()) and d > 500:
+            try: P.take(i=it['i'], tries=1); continue
+            except Stuck: pass
+        if P.hp() < 1000 and has(309) and d > 250: P.use(309); continue
+        if d < 480 or p[0] > 2950 and b['pos'][0] > 2250 and not (ready and out): dodge(b)
+        elif ready and (out or p[0] > b['pos'][0]):
+            try: P.go(3635, 1196, near=60, tries=1, limit=300, fear=400)
+            except Stuck: g.run(10)
+        else: g.run(10)
+    until(lambda: P.state()[0] == 13, 100, 60)
