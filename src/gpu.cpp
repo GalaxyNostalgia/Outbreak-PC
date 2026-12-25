@@ -58,7 +58,8 @@ namespace {
     F(PFNGLSCISSORPROC, Scissor) F(PFNGLSHADERSOURCEPROC, ShaderSource) F(PFNGLTEXIMAGE2DPROC, TexImage2D) \
     F(PFNGLTEXPARAMETERIPROC, TexParameteri) F(PFNGLTEXSUBIMAGE2DPROC, TexSubImage2D) F(PFNGLUNIFORM1IPROC, Uniform1i) \
     F(PFNGLUNIFORM4FPROC, Uniform4f) F(PFNGLUNIFORM4IVPROC, Uniform4iv) F(PFNGLUSEPROGRAMPROC, UseProgram) \
-    F(PFNGLVERTEXATTRIBPOINTERPROC, VertexAttribPointer) F(PFNGLVIEWPORTPROC, Viewport)
+    F(PFNGLVERTEXATTRIBPOINTERPROC, VertexAttribPointer) F(PFNGLVERTEXATTRIBIPOINTERPROC, VertexAttribIPointer) \
+    F(PFNGLVIEWPORTPROC, Viewport)
 
 struct Gl {
 #define F(type, name) type name;
@@ -69,12 +70,16 @@ struct Gl {
 // --- Shaders -------------------------------------------------------------------------------------
 
 const char *const kDrawVs = R"(#version 330 core
-layout(location = 0) in vec3 at;        // the original's pixels, and depth / 2^32
+layout(location = 0) in vec3 at;        // the original's pixels, and depth_of the depth
 layout(location = 1) in vec4 colour;
 layout(location = 2) in vec4 stqf;
+layout(location = 3) in ivec4 uv_at;    // a sprite's texture place at its first pixel, and its steps (1/65536 texels)
+layout(location = 4) in ivec4 first;    // that pixel; z: it is a sprite
 uniform vec4 size;                      // scale, 2 / width, 2 / height of the target
 out vec4 col;
 out vec4 tc;
+flat out ivec4 uv;
+flat out ivec4 origin;
 void main() {
     // half a pixel, for the GS's sampling at a pixel's corner; and less than its finest step (1/16) back, so
     // that a left or top edge through that corner has the pixel inside, whatever the card's own rule is
@@ -82,6 +87,8 @@ void main() {
     gl_Position = vec4(p.x - 1.0, 1.0 - p.y, at.z, 1.0);
     col = colour * 255.0;
     tc = stqf;
+    uv = uv_at;
+    origin = first;
 }
 )";
 
@@ -91,8 +98,11 @@ uniform vec4 size;
 uniform usampler2D image;
 uniform sampler2D picture;              // a target used as a texture
 uniform sampler2D under;                // what is there already, for the blends the card can't do
+uniform sampler2D low;                  // red before it was halved
 in vec4 col;
 in vec4 tc;
+flat in ivec4 uv;
+flat in ivec4 origin;
 layout(location = 0, index = 0) out vec4 o0;
 layout(location = 0, index = 1) out vec4 o1;
 
@@ -103,6 +113,7 @@ layout(location = 0, index = 1) out vec4 o1;
 #define FOG u[1].y
 #define BLEND u[1].w
 #define FEEDBACK u[5].z
+#define HALF_RED u[9].y                 // the target holds red in halves (halve_red)
 
 ivec4 bytes(vec4 c) { return ivec4(c * 255.0 + 0.5); }
 
@@ -136,15 +147,23 @@ ivec4 texel(ivec2 c) {
 #define EXACT(v) ((v) - dFdx(v) * (1.0 / 32.0) - dFdy(v) * (1.0 / 128.0))
 
 ivec4 sample_texture(vec4 tc) {
-    vec2 st = tc.xy;
-    if (u[0].y == 0) st /= tc.z == 0.0 ? 1.0 : tc.z;
+    vec2 st;                            // in 1/16 texels
+    if (origin.z != 0) {                // sprites step in whole numbers: letters and frames are drawn to the pixel
+        ivec2 p = ivec2(gl_FragCoord.xy), s = ivec2(size.x);
+        ivec2 a = uv.xy + uv.zw * (p / s - origin.xy) + uv.zw * (p % s) / s;
+        st = vec2(a >> 12);
+        if (TEXTURE == 2) st = vec2(a) / 4096.0;
+    } else {
+        // the interpolation's error must not fall below a whole one
+        st = tc.xy / (u[0].y != 0 || tc.z == 0.0 ? 1.0 : tc.z) + 0.02;
+    }
     if (TEXTURE == 2 && size.x > 1.0) { // at a higher resolution its own pixels are the finer ones
         vec2 p = st / 16.0 - (LINEAR != 0 ? 0.5 : 0.0) + 0.001;
         vec2 whole = floor(p);
         ivec2 c = place(ivec2(whole)) * int(size.x) + ivec2((p - whole) * size.x);
         return as_texel(bytes(texelFetch(picture, min(c, textureSize(picture, 0) - 1), 0)));
     }
-    ivec2 c = ivec2(floor(st + 0.02));  // in 1/16 texels; the interpolation's error must not fall below a whole one
+    ivec2 c = ivec2(floor(st));
     if (LINEAR == 0) return texel(c >> 4);
     c -= 8;                             // a texel's centre is at .5
     ivec2 f = c & 15;
@@ -170,7 +189,7 @@ bool passes(int a) {
 void main() {
     // Whole numbers, as the GS keeps them: rooms are drawn in several layers whose depths have to come out
     // equal, and two cards' interpolation (or one's, of another order of corners) needn't agree to the last bit.
-    gl_FragDepth = floor(gl_FragCoord.z * 4294967296.0 + 0.5) / 4294967296.0;
+    gl_FragDepth = floor(gl_FragCoord.z * 33554432.0 + 0.5) / 33554432.0;
     vec4 at = EXACT(tc), colour = EXACT(col);
     ivec4 c = clamp(ivec4(floor(colour + 0.5)), 0, 255);
     if (TEXTURE != 0) {
@@ -190,10 +209,12 @@ void main() {
     if (passes(c.a) == (u[5].x >= 8)) discard;      // 8: the ones that fail are wanted
 
     int A = u[6].x, B = u[6].y, C = u[6].z, D = u[6].w;
-    if (FEEDBACK != 0) {
+    if (FEEDBACK == 1) {
         ivec4 d = bytes(texelFetch(under, ivec2(gl_FragCoord.xy), 0));
         if (u[9].x == 2) d = ivec4(d.rgb & 0xF8, d.a & 0x80);
         if (u[9].x == 1) d.a = 0x80;
+        int odd = HALF_RED != 0 ? int(texelFetch(low, ivec2(gl_FragCoord.xy), 0).r * 255.0 + 0.5) & 1 : 0;
+        if (HALF_RED != 0) d.r = max(d.r - 128, 0) * 2 + odd;
         if (u[7].z != 0 && (d.a >> 7) != u[7].z - 1) discard;
         ivec4 r = c;
         if (BLEND != 0 && !(u[7].w != 0 && c.a < 0x80)) {
@@ -206,10 +227,13 @@ void main() {
         if (u[5].w != 0) r.a |= 0x80;
         int m = u[7].y;
         ivec4 keep = ivec4(m, m >> 8, m >> 16, m >> 24) & 255;
-        o0 = vec4((d & keep) | (r & ~keep)) / 255.0;
+        r = (d & keep) | (r & ~keep);
+        if (HALF_RED != 0) r.r = 128 + (r.r >> 1);
+        o0 = vec4(r) / 255.0;
         o1 = vec4(0.0);
         return;
     }
+    int odd = HALF_RED != 0 ? int(texelFetch(low, ivec2(gl_FragCoord.xy), 0).r * 255.0 + 0.5) & 1 : 0;
     vec3 s = vec3(c.rgb);
     float under_by = 0.0;
     if (BLEND != 0) {
@@ -218,11 +242,25 @@ void main() {
         int ks = int(A == 0) - int(B == 0), kd = int(A == 1) - int(B == 1);
         ivec3 own = D == 0 ? c.rgb : ivec3(0);
         under_by = abs(float(kd * f) / 128.0 + (D == 1 ? 1.0 : 0.0));
-        if (kd == 0 || (f & 127) == 0) s = vec3(abs(((ks * c.rgb * f) >> 7) + own));
-        else s = max(abs(vec3(ks * c.rgb * f) / 128.0 + vec3(own)) - 0.375, 0.0);   // the card rounds, the GS cuts off
+        if (kd == 0 || (f & 127) == 0) {
+            ivec3 v = ((ks * c.rgb * f) >> 7) + own;
+            if (HALF_RED != 0) v.r = under_by == 0.0 ? 128 + (v.r >> 1) : (v.r + odd) >> 1;
+            s = vec3(abs(v));
+        } else {                        // the card rounds, the GS cuts off
+            s = vec3(ks * c.rgb * f) / 128.0 + vec3(own);
+            if (HALF_RED != 0) s.r = (s.r + float(odd) * under_by) / 2.0 + 128.0 * (1.0 - under_by);
+            s = max(abs(s) - 0.375, 0.0);
+        }
+    } else if (HALF_RED != 0) {
+        s.r = float(128 + (c.r >> 1));
     }
     o0 = vec4(s / 255.0, float(u[5].w != 0 ? c.a | 0x80 : c.a) / 255.0);
     o1 = vec4(under_by);
+    if (FEEDBACK == 2) {                // tests: what a card with exact blending would make of it
+        vec3 d = texelFetch(under, ivec2(gl_FragCoord.xy), 0).rgb * 255.0;
+        o0.rgb = floor(clamp(d * under_by + (BLEND != 0 && u[9].z != 0 ? -s : s), 0.0, 255.0) + 0.5) / 255.0;
+        o1 = vec4(0.0);
+    }
 }
 )";
 
@@ -251,6 +289,21 @@ const char *const kUpDepthFs = R"(#version 330 core
 uniform sampler2D src;
 uniform int scale;
 void main() { gl_FragDepth = texelFetch(src, ivec2(gl_FragCoord.xy) / scale, 0).r; }
+)";
+// Red in halves and back (halve_red).
+const char *const kHalveFs = R"(#version 330 core
+uniform sampler2D src;
+out vec4 o;
+void main() { o = vec4(float(128 + (int(texelFetch(src, ivec2(gl_FragCoord.xy), 0).r * 255.0 + 0.5) >> 1)) / 255.0); }
+)";
+const char *const kDoubleFs = R"(#version 330 core
+uniform sampler2D src;
+uniform sampler2D low;
+out vec4 o;
+void main() {
+    int h = int(texelFetch(src, ivec2(gl_FragCoord.xy), 0).r * 255.0 + 0.5), r = int(texelFetch(low, ivec2(gl_FragCoord.xy), 0).r * 255.0 + 0.5);
+    o = vec4(float(max(h - 128, 0) * 2 + (r & 1)) / 255.0);
+}
 )";
 const char *const kShowFs = R"(#version 330 core
 uniform sampler2D src;
@@ -300,7 +353,7 @@ struct DrawProgram {
 struct CopyProgram {
     GLuint id;
     GLint arg;
-} down, up, up_depth, show;
+} down, up, up_depth, show, halve, twice;
 
 GLuint stream, draw_vao, empty_vao, nearest, smooth, under_tex, shown_tex, tmp_fbo;
 int under_w, under_h, shown_w, shown_h;
@@ -340,6 +393,8 @@ struct Target {
     GLuint tex;                         // w * scale by h * scale
     GLuint fbo;                         // (colour) with the depth target it was last used with
     int fbo_depth;
+    bool halved;                        // red is in halves (halve_red)
+    GLuint low;                         // red before that: its lowest bit counts
     int npages, across;
     uint16_t pages[512];
     uint32_t gens[512];                 // g_tc_page_gen when the target and memory last agreed, or it was drawn
@@ -356,6 +411,18 @@ bool is24(uint32_t psm) { return psm == PSMCT24 || psm == PSMZ24; }
 int index_of(const Target &t) { return static_cast<int>(&t - targets); }
 
 void submit();
+
+// Depths are 32 bits, a float has 24: scenes use the lowest 2^24, menus the highest few, and nothing
+// lies between. Both ends keep every whole number, the order stays, and a scene's depths stay linear.
+float depth_of(uint32_t z) {
+    if (z < 1u << 24) return static_cast<float>(z) / 33554432.0f;
+    const uint32_t k = 0xFFFFFFFFu - z;
+    return k < 1u << 22 ? 1.0f - static_cast<float>(k) / 16777216.0f : 0.5f;
+}
+uint32_t from_depth(float d) {
+    if (d < 0.5f) return static_cast<uint32_t>(d * 33554432.0f);
+    return d > 0.5f ? 0xFFFFFFFFu - static_cast<uint32_t>((1.0f - d) * 16777216.0f) : 1u << 24;
+}
 
 // The full-size pass of a copy program from src into a framebuffer that is bound.
 void copy_pass(const CopyProgram &p, GLuint src, int w, int h, int s) {
@@ -377,6 +444,56 @@ void copy_pass(const CopyProgram &p, GLuint src, int w, int h, int s) {
     gl.BindTexture(GL_TEXTURE_2D, src);
     gl.BindVertexArray(empty_vao);
     gl.DrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+// The game masks the lowest bit of red out in its frames (FBMSK 1), and every layer drawn is cut off to
+// what is left. For the card to do the same, a frame drawn that way holds red without that bit: 128 + red / 2,
+// so that adding still ends at 255, where the GS ends. (Taking away would have to end at 128, which the
+// card doesn't know: that is done by reading back.) The bit itself waits in low.
+GLuint half_tex;
+int half_w, half_h;
+void red_pass(Target &t, const CopyProgram &p, GLuint src) {
+    gl.Disable(GL_SCISSOR_TEST);
+    gl.Disable(GL_BLEND);
+    gl.Disable(GL_DEPTH_TEST);
+    gl.ColorMask(1, 0, 0, 0);
+    gl.Viewport(0, 0, t.w * scale, t.h * scale);
+    gl.UseProgram(p.id);
+    gl.ActiveTexture(GL_TEXTURE3);
+    gl.BindSampler(3, nearest);
+    gl.BindTexture(GL_TEXTURE_2D, t.low);
+    gl.ActiveTexture(GL_TEXTURE0);
+    gl.BindSampler(0, nearest);
+    gl.BindTexture(GL_TEXTURE_2D, src);
+    gl.BindVertexArray(empty_vao);
+    gl.DrawArrays(GL_TRIANGLES, 0, 3);
+    gl.ColorMask(1, 1, 1, 1);
+    stats.copies++;
+}
+void halve_red(Target &t) {
+    if (t.halved) return;
+    gl.BindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    gl.ActiveTexture(GL_TEXTURE0);
+    if (!t.low) t.low = new_texture(GL_R8, t.w * scale, t.h * scale, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+    gl.BindTexture(GL_TEXTURE_2D, t.low);
+    gl.CopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, t.w * scale, t.h * scale);
+    red_pass(t, halve, t.low);
+    t.halved = true;
+}
+void whole_red(Target &t) {
+    if (!t.halved) return;
+    gl.BindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    gl.ActiveTexture(GL_TEXTURE0);
+    if (half_w < t.w * scale || half_h < t.h * scale) {
+        if (half_tex) gl.DeleteTextures(1, &half_tex);
+        half_w = std::max(half_w, t.w * scale);
+        half_h = std::max(half_h, t.h * scale);
+        half_tex = new_texture(GL_R8, half_w, half_h, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+    }
+    gl.BindTexture(GL_TEXTURE_2D, half_tex);
+    gl.CopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, t.w * scale, t.h * scale);
+    red_pass(t, twice, half_tex);
+    t.halved = false;
 }
 
 void unmark(Target &t) { t.mx0 = t.my0 = 1 << 20; t.mx1 = t.my1 = 0; }
@@ -404,6 +521,7 @@ void write_back(Target &t) {
     for (int i = 0; i < t.npages; i++) any = any || owner[t.pages[i]] == me;
     if (!any) return;
     submit();
+    whole_red(t);
     GLuint tmp = t.depth ? new_texture(GL_R32F, t.w, t.h, GL_RED, GL_FLOAT, nullptr)
                          : new_texture(GL_RGBA8, t.w, t.h, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     attach(tmp_fbo, tmp, 0);
@@ -420,8 +538,7 @@ void write_back(Target &t) {
             if (t.depth) {
                 float z;
                 memcpy(&z, &v, 4);
-                double d = static_cast<double>(z) * 4294967296.0;
-                v = d >= 4294967295.0 ? 0xFFFFFFFFu : static_cast<uint32_t>(d);
+                v = from_depth(z);
                 if (is16(t.psm)) gs_mem.h[a] = static_cast<uint16_t>(v);
                 else if (is24(t.psm)) gs_mem.w[a] = (gs_mem.w[a] & 0xFF000000u) | (v & 0xFFFFFF);
                 else gs_mem.w[a] = v;
@@ -451,7 +568,7 @@ void load(Target &t) {
             uint32_t v = is16(t.psm) ? gs_mem.h[a] : gs_mem.w[a];
             if (t.depth) {
                 if (is24(t.psm)) v &= 0xFFFFFF;
-                float z = static_cast<float>(static_cast<double>(v) / 4294967296.0);
+                const float z = depth_of(v);
                 memcpy(&v, &z, 4);
             } else if (is16(t.psm)) {
                 v = (v & 31) << 3 | (v >> 5 & 31) << 11 | (v >> 10 & 31) << 19 | (v >> 15) << 31;
@@ -466,7 +583,7 @@ void load(Target &t) {
     copy_pass(t.depth ? up_depth : up, tmp, t.w * scale, t.h * scale, scale);
     gl.DeleteTextures(1, &tmp);
     stats.loads++;
-    t.stale = false;
+    t.stale = t.halved = false;
     unmark(t);
 }
 
@@ -476,6 +593,7 @@ void forget(Target &t) {
     submit();
     if (t.fbo) gl.DeleteFramebuffers(1, &t.fbo);
     gl.DeleteTextures(1, &t.tex);
+    if (t.low) gl.DeleteTextures(1, &t.low);
     for (Target &o : targets)
         if (o.used && t.depth && o.fbo_depth == index_of(t)) o.fbo_depth = -2;  // attached to nothing that exists
     t.used = false;
@@ -565,8 +683,10 @@ struct Vertex {
     float x, y, z;
     uint8_t rgba[4];
     float s, t, q, fog;
+    int32_t uv[4];                      // sprites, see the shader
+    int16_t first[4];
 };
-static_assert(sizeof(Vertex) == 32, "as the vertex array says");
+static_assert(sizeof(Vertex) == 56, "as the vertex array says");
 
 struct Command {
     uint32_t first, count;
@@ -574,13 +694,13 @@ struct Command {
     int picture;                        // the target used as a texture, or -1
     GLuint image;
     int32_t u[10][4];
-    uint8_t write_rgb, write_a, write_z, blend, equation, feedback;
+    uint8_t write_rgb, write_a, write_z, blend, equation, feedback, halved;
     GLenum zfunc;
     int32_t scissor[4];                 // x, y, width, height
     int32_t box[4];                     // (feedback) what it covers, the same
 };
 
-constexpr uint32_t kMaxVertices = 1 << 17, kMaxCommands = 4096;
+constexpr uint32_t kMaxVertices = 1 << 16, kMaxCommands = 4096;
 Vertex vertices[kMaxVertices];
 Command commands[kMaxCommands];
 uint32_t nvertices, ncommands;
@@ -649,18 +769,32 @@ void submit() {
         return;
     }
     begin_timing();
-    gl.BindVertexArray(draw_vao);
     gl.BindBuffer(GL_ARRAY_BUFFER, stream);
     gl.BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(nvertices * sizeof(Vertex)), vertices, GL_STREAM_DRAW);
-    gl.UseProgram(draw_prog.id);
-    gl.Enable(GL_SCISSOR_TEST);
-    gl.BindSampler(0, nearest);
-    gl.BindSampler(1, nearest);
-    gl.BindSampler(2, nearest);
-    const Command *old = nullptr;
+    for (GLuint i = 0; i < 4; i++) gl.BindSampler(i, nearest);
+    const Command *old = nullptr;       // the one before, whose settings stand
     for (uint32_t i = 0; i < ncommands; i++) {
         const Command &c = commands[i];
         if (c.count == 0) continue;
+        Target &t = targets[c.colour];
+        if (c.picture >= 0 && targets[c.picture].halved) {
+            whole_red(targets[c.picture]);
+            old = nullptr;
+        }
+        if ((c.write_rgb || c.feedback) && t.halved != static_cast<bool>(c.halved)) {
+            if (c.halved) halve_red(t);
+            else whole_red(t);
+            old = nullptr;
+        }
+        if (!old) {
+            gl.BindVertexArray(draw_vao);
+            gl.UseProgram(draw_prog.id);
+            gl.Enable(GL_SCISSOR_TEST);
+        }
+        if (c.halved && (!old || !old->halved || c.colour != old->colour)) {
+            gl.ActiveTexture(GL_TEXTURE3);
+            gl.BindTexture(GL_TEXTURE_2D, t.low);
+        }
         if (!old || c.colour != old->colour || c.depth != old->depth) bind_target(c);
         if (!old || memcmp(c.scissor, old->scissor, sizeof c.scissor) != 0) gl.Scissor(c.scissor[0], c.scissor[1], c.scissor[2], c.scissor[3]);
         if (!old || memcmp(c.u, old->u, sizeof c.u) != 0) gl.Uniform4iv(draw_prog.u, 10, &c.u[0][0]);
@@ -728,7 +862,7 @@ Vertex *add(int mode, uint32_t n, const Box &box, bool covers) {
         const bool rgb = mode != ONLY_Z && mode != FAILED_ONLY_Z, z = mode == TESTED || mode == ALL || mode == ONLY_Z || mode == FAILED_ONLY_Z;
         auto whole = [&](const Target &t) { return covers && mode == ALL && box.x0 <= 0 && box.y0 <= 0 && box.x1 >= t.w && box.y1 >= t.h; };
         if (rgb && !check(c)) {
-            if (whole(c) && base.write_rgb && base.write_a && !base.blend && !base.feedback) c.stale = false;
+            if (whole(c) && base.write_rgb && base.write_a && !base.blend && !base.feedback && !base.halved) c.stale = false;
             else load(c);
         }
         if (base.depth >= 0) {
@@ -793,8 +927,6 @@ bool clip(Box &b) {
     return b.x0 < b.x1 && b.y0 < b.y1;
 }
 
-float depth_of(uint32_t z) { return static_cast<float>(static_cast<double>(z) / 4294967296.0); }
-
 void triangle(const GsVertex *a, const GsVertex *b, const GsVertex *c) {
     const GsVertex *v[3] = {a, b, c};
     if (never) return;
@@ -823,6 +955,7 @@ void triangle(const GsVertex *a, const GsVertex *b, const GsVertex *c) {
                 o->q = p.q;
             }
             o->fog = p.f;
+            o->first[2] = 0;
         }
     });
 }
@@ -836,18 +969,28 @@ void sprite(const GsVertex *v0, const GsVertex *v1) {
     if (never) return;
     int32_t X0 = v0->x - now.ofx, Y0 = v0->y - now.ofy, X1 = v1->x - now.ofx, Y1 = v1->y - now.ofy;
     if (X1 == X0 || Y1 == Y0) return;
-    float s0, t0, s1, t1;
+    float s0, t0, s1, t1;               // as gsr_sprite has it, to the last bit
     if (now.fst) {
-        s0 = static_cast<float>(v0->u); t0 = static_cast<float>(v0->v);
-        s1 = static_cast<float>(v1->u); t1 = static_cast<float>(v1->v);
+        s0 = static_cast<float>(v0->u) / 16.0f; t0 = static_cast<float>(v0->v) / 16.0f;
+        s1 = static_cast<float>(v1->u) / 16.0f; t1 = static_cast<float>(v1->v) / 16.0f;
     } else {                            // sprites take Q from the second vertex
-        const float w = static_cast<float>(now.tw * 16) / v1->q, h = static_cast<float>(now.th * 16) / v1->q;
+        const float w = static_cast<float>(now.tw) / v1->q, h = static_cast<float>(now.th) / v1->q;
         s0 = v0->s * w; t0 = v0->t * h; s1 = v1->s * w; t1 = v1->t * h;
     }
     if (X0 > X1) { std::swap(X0, X1); std::swap(s0, s1); }
     if (Y0 > Y1) { std::swap(Y0, Y1); std::swap(t0, t1); }
     Box box = {(X0 + 15) >> 4, (Y0 + 15) >> 4, (X1 + 15) >> 4, (Y1 + 15) >> 4};
+    int32_t uv[4] = {0, 0, 0, 0};
+    const Box own = box;
     if (!clip(box)) return;
+    if (now.tme) {
+        const float du = (s1 - s0) / static_cast<float>(X1 - X0) * 16.0f, dv = (t1 - t0) / static_cast<float>(Y1 - Y0) * 16.0f;
+        float ub = s0 + du * (static_cast<float>(own.x0 * 16 - X0) / 16.0f), vb = t0 + dv * (static_cast<float>(own.y0 * 16 - Y0) / 16.0f);
+        if (own.x0 < box.x0) ub += du * static_cast<float>(box.x0 - own.x0);
+        if (own.y0 < box.y0) vb += dv * static_cast<float>(box.y0 - own.y0);
+        uv[0] = static_cast<int32_t>(ub * 65536.0f); uv[1] = static_cast<int32_t>(vb * 65536.0f);
+        uv[2] = static_cast<int32_t>(du * 65536.0f); uv[3] = static_cast<int32_t>(dv * 65536.0f);
+    }
     const bool own_alpha = !now.tme || !now.tcc;
     // (a corner between two pixels leaves part of the edge's finer ones out)
     const bool covers = X0 <= 0 && Y0 <= 0;
@@ -855,12 +998,14 @@ void sprite(const GsVertex *v0, const GsVertex *v1) {
         Vertex a;
         a.z = depth_of(v1->z);
         a.rgba[0] = v1->r; a.rgba[1] = v1->g; a.rgba[2] = v1->b; a.rgba[3] = v1->a;
-        a.q = 1;
+        a.s = a.t = 0; a.q = 1;
         a.fog = v1->f;
-        a.x = static_cast<float>(X0) / 16.0f; a.y = static_cast<float>(Y0) / 16.0f; a.s = s0; a.t = t0;
+        memcpy(a.uv, uv, sizeof uv);
+        a.first[0] = static_cast<int16_t>(box.x0); a.first[1] = static_cast<int16_t>(box.y0); a.first[2] = 1;
+        a.x = static_cast<float>(X0) / 16.0f; a.y = static_cast<float>(Y0) / 16.0f;
         Vertex b = a, c = a, d = a;
-        b.x = d.x = static_cast<float>(X1) / 16.0f; b.s = d.s = s1;
-        c.y = d.y = static_cast<float>(Y1) / 16.0f; c.t = d.t = t1;
+        b.x = d.x = static_cast<float>(X1) / 16.0f;
+        c.y = d.y = static_cast<float>(Y1) / 16.0f;
         quad(o, a, b, c, d);
     });
 }
@@ -896,6 +1041,7 @@ void line(const GsState *, const GsVertex *a, const GsVertex *b) {
         p.x = ax; p.y = ay; p.z = depth_of(b->z);
         p.rgba[0] = b->r; p.rgba[1] = b->g; p.rgba[2] = b->b; p.rgba[3] = b->a;
         p.s = p.t = 0; p.q = 1; p.fog = 255;
+        p.first[2] = 0;
         Vertex q = p, r = p, s = p;
         q.x = bx; q.y = by;
         r.x = ax + ox; r.y = ay + oy;
@@ -906,8 +1052,8 @@ void line(const GsState *, const GsVertex *a, const GsVertex *b) {
 
 // --- State ---------------------------------------------------------------------------------------
 
-// A mask that keeps some bits of a channel and not others (but not the game's mask of 1, red's lowest
-// bit, which it sets for its frames: nobody can see it, and it would have every pixel read back).
+// A mask that keeps some bits of a channel and not others. Not the one of 1 that the game sets for its
+// frames, red's lowest bit: it would have every pixel read back, and the shader can do without (halve_red).
 bool odd_mask(uint32_t mask, uint32_t psm) {
     if (mask == 1) return false;
     for (int i = 0; i < 32; i += 8) {
@@ -982,20 +1128,28 @@ void state(const GsState *d) {
         const bool minus_src = ks < 0 && D != 0, minus_dst = kd < 0 && D != 1;
         // (16 bits: the card would keep the bits memory hasn't; whole steps are the same either way)
         if (is16(d->fpsm) && !(C == 2 && d->fix == 0x80)) k.feedback = 1;
-        if (uses_dst_alpha || d->pabe || !d->clamp || (minus_src && minus_dst)) k.feedback = 1;
+        if (uses_dst_alpha || d->pabe || !d->clamp || (minus_src && (minus_dst || d->fbmsk == 1))) k.feedback = 1;
         k.blend = !k.feedback;
         k.equation = minus_src ? 2 : minus_dst ? 1 : 0;
     }
-    static const bool exact = getenv("OUTBREAK_GPU_EXACT") != nullptr;     // tests: no blending by the card at all
-    if (exact) {
+    // tests: no blending by the card, but as the GS does it (1) or as an ideal card would (2)
+    static const char *const how = getenv("OUTBREAK_GPU_EXACT");
+    const bool ideal = how && *how == '2' && !k.feedback;
+    if (how && !ideal) {
         k.feedback = 1;
         k.blend = 0;
     }
     set(1, d->linear, d->fge, scale, d->abe);
     set(5, d->ate ? d->atst : 1, d->aref, k.feedback, d->fba);
     set(6, A, B, C, D);
-    set(7, d->fix, static_cast<int>(exact ? d->fbmsk : mask), d->date ? 1 + d->datm : 0, d->pabe);
-    set(9, kind, 0, 0, 0);
+    set(7, d->fix, static_cast<int>(d->fbmsk), d->date ? 1 + d->datm : 0, d->pabe);
+    k.halved = d->fbmsk == 1 && !is16(d->fpsm);
+    set(9, kind, k.halved, k.equation == 2, 0);
+    if (ideal) {
+        k.u[5][2] = 2;
+        k.feedback = 1;
+        k.blend = 0;
+    }
     const uint32_t rgb = is16(d->fpsm) ? 0xF8F8F8 : 0xFFFFFF;
     k.write_rgb = 1;
     k.write_a = kind != 1;
@@ -1053,6 +1207,7 @@ Target *on_screen(const GsDisplay &d) {
     Target *t = find(d.bp, d.bw, d.psm == 1 ? static_cast<uint32_t>(PSMCT24) : d.psm, false);
     if (!t || d.x + d.w > t->w || d.y + d.h > t->h) return nullptr;
     if (!check(*t)) load(*t);
+    whole_red(*t);
     return t;
 }
 
@@ -1096,17 +1251,22 @@ extern "C" int gpu_init(GpuGetProc get) {
     up.id = program(kFullVs, kUpFs);
     up_depth.id = program(kFullVs, kUpDepthFs);
     show.id = program(kFullVs, kShowFs);
-    if (!draw_prog.id || !down.id || !up.id || !up_depth.id || !show.id) return 0;
+    halve.id = program(kFullVs, kHalveFs);
+    twice.id = program(kFullVs, kDoubleFs);
+    if (!draw_prog.id || !down.id || !up.id || !up_depth.id || !show.id || !halve.id || !twice.id) return 0;
     draw_prog.u = gl.GetUniformLocation(draw_prog.id, "u");
     draw_prog.size = gl.GetUniformLocation(draw_prog.id, "size");
     down.arg = gl.GetUniformLocation(down.id, "scale");
     up.arg = gl.GetUniformLocation(up.id, "scale");
     up_depth.arg = gl.GetUniformLocation(up_depth.id, "scale");
     show.arg = gl.GetUniformLocation(show.id, "part");
+    gl.UseProgram(twice.id);
+    gl.Uniform1i(gl.GetUniformLocation(twice.id, "low"), 3);
     gl.UseProgram(draw_prog.id);
     gl.Uniform1i(gl.GetUniformLocation(draw_prog.id, "image"), 0);
     gl.Uniform1i(gl.GetUniformLocation(draw_prog.id, "picture"), 1);
     gl.Uniform1i(gl.GetUniformLocation(draw_prog.id, "under"), 2);
+    gl.Uniform1i(gl.GetUniformLocation(draw_prog.id, "low"), 3);
 
     gl.GenBuffers(1, &stream);
     gl.GenVertexArrays(1, &draw_vao);
@@ -1117,7 +1277,9 @@ extern "C" int gpu_init(GpuGetProc get) {
     gl.VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), at(offsetof(Vertex, x)));
     gl.VertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Vertex), at(offsetof(Vertex, rgba)));
     gl.VertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), at(offsetof(Vertex, s)));
-    for (GLuint i = 0; i < 3; i++) gl.EnableVertexAttribArray(i);
+    gl.VertexAttribIPointer(3, 4, GL_INT, sizeof(Vertex), at(offsetof(Vertex, uv)));
+    gl.VertexAttribIPointer(4, 4, GL_SHORT, sizeof(Vertex), at(offsetof(Vertex, first)));
+    for (GLuint i = 0; i < 5; i++) gl.EnableVertexAttribArray(i);
     gl.GenSamplers(1, &nearest);
     gl.GenSamplers(1, &smooth);
     for (GLuint s : {nearest, smooth}) {
