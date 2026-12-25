@@ -39,6 +39,11 @@ Enemy groups (`EnemySet.flag`, the bits at D_0048BBC0, set by script op 0x164): 
 - English text with the fan patch's disc. Windows build tested under Wine (all five scenarios, random input; last on
   2026-12-24 in the evening). `--dump-frames` only works with `--headless`.
 
+**The build of 2026-12-25** (`outbreak-pc-test\\2026-12-25-all-five`; its WHERE-TO-LOOK.txt says what to try; `saves-all-scenarios` is `save_c5`): under Wine all five scenarios
+from that save with random input to v-blank 9500, headless, and scenario 5 with a window and SDL's dummy audio to 6000: every run ended normally, without an error in its log. Not tested: on real
+Windows, by ear, and this build with the English disc (it wasn't in the workspace). The run that was killed while closing on 2026-12-24 didn't happen again; that workspace may simply
+have been out of memory, as happened here once with many snapshots open. The resume pack was refreshed (20 parts; the old 16 are in `_old_2026-12-24`).
+
 ## The order the user chose (2026-12-24)
 
 The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (done), 4. the GPU renderer (next).** Then the
