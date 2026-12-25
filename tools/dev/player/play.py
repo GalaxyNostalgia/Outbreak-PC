@@ -94,8 +94,13 @@ class Player:
             q = self.me + i * 0x10E0
             if g.rd(q, 'b') and g.rd(q + 0x1e2, 'H') == self.room(): r.append(g.rd(q + 0x38, '3f'))
         return r
+    fine = set()                            # rooms with passages too narrow for the usual grid
     def flood(self, at=None):
-        g = self.g; m = self.me; self.R = max(g.rd(m + 0x1b8, 'f'), 1); p = at or self.pos()
+        g = self.g; m = self.me; self.cell = 30 if self.room() in self.fine else 60
+        for i in range(200):                # (the walls are gone while a scene loads)
+            if self.state()[0] == 2: break
+            g.run(20)
+        self.R = max(g.rd(m + 0x1b8, 'f'), 1); p = at or self.pos()
         r = g.cmd('flood %f %f %f %x %x %x %x %x %f %f %f' % (self.R * .98, g.rd(m + 0x1b0, 'f'), self.cell, g.rd(m + 0x190, 'I'), g.rd(m + 0x194, 'I'),
                   g.addr('func_005E63E0'), g.addr('func_005E5B40'), g.addr('func_00549860'), *p)).split()
         n = int(r[1]); d = os.pread(g.mem, n * 40, int(r[2])); c = self.cell
@@ -190,6 +195,16 @@ class Player:
                 g.run(2, 'R1', 'LEFT' if d > 0 else 'RIGHT')
             g.run(4, 'R1', 'CIRCLE'); g.run(50, 'R1')
         g.run(20)
+    def club(self, r=450, most=6):          # strikes what is near, with what is in hand
+        g = self.g
+        for k in range(most):
+            if self.held(): self.shake()
+            f = self.foes(r)
+            if not f: return True
+            q = f[0]['pos']; p = self.pos(); d = math.hypot(q[0] - p[0], q[2] - p[2]); self.face(q[0], q[2], 0x500, 60)
+            if d > 130: g.run(int(min(30, (d - 110) / 5)) + 1, 'UP'); continue
+            g.run(8, 'R1'); g.run(4, 'R1', 'CIRCLE'); g.run(44, 'R1'); g.run(4)
+        return not self.foes(r)
     def fight(self, r=450, most=6):
         for k in range(most):
             f = self.foes(r)
@@ -198,7 +213,7 @@ class Player:
             self.shoot(f[0])
         return not self.foes(r)
     def busy(self):
-        a = self.act(); return self.state()[0] != 2 or a[0] != 1 or a[1] > 11 and a[1] not in (116, 117, 118, 119, 222) or self.g.rd(self.g.addr('D_0048BF60') + 0x3c, 'b') > 1
+        a = self.act(); return self.state()[0] != 2 or a[0] != 1 or a[1] > 11 and a[1] not in (72, 73, 74, 75, 76, 77, 78, 116, 117, 118, 119, 222) or self.g.rd(self.g.addr('D_0048BF60') + 0x3c, 'b') > 1
     def wait(self, n=600, skip=True):           # until we can move again
         for i in range(n // 10):
             if not self.busy(): return True
@@ -220,14 +235,15 @@ class Player:
             if abs(d) < tol: return True
             self.g.run(2, 'LEFT' if d > 0 else 'RIGHT')
         return False
-    def face(self, x, z, tol=0x300):
-        p = self.pos(); return self.turn(int(math.atan2(x - p[0], z - p[2]) * 32768 / math.pi), tol)
+    def face(self, x, z, tol=0x300, n=600):
+        p = self.pos(); return self.turn(int(math.atan2(x - p[0], z - p[2]) * 32768 / math.pi), tol, n)
     def go(self, x, z, near=30, run=True, fear=250, tries=8, limit=4000):
         room = self.room(); t0 = self.g.vb
         for k in range(tries * 6):
             p = self.pos()
             if math.hypot(p[0] - x, p[2] - z) <= near: return True
             left, w = self.path(x, z, max(0, near - 10), fear)
+            if left > max(near, self.cell * 1.5) and room not in self.fine: self.fine.add(room); continue
             if left > max(near, self.cell * 1.5): raise Stuck('no way to %d,%d: nearest %d away at %s' % (x, z, left, w[-1]))
             w = w[1:] or w
             if left <= self.cell * 1.5 and near < self.cell and self.line(w[-1], (x, z), p[1]) : w.append((x, z))
@@ -308,7 +324,7 @@ class Player:
             g.tap('CROSS', 4, 24)
         self.wait(wait)
     def take(self, id=None, i=None, tries=6):   # picks an item up
-        t = next(t for t in self.items() if t['owner'] == 0 and (id is None or t['id'] == id) and (i is None or t['i'] == i)); x, y, z = t['pos']; n = 0
+        t = next(t for t in self.items() if t['owner'] == 0 and (id is None or t['id'] == id) and (i is None or t['i'] == i)); x, y, z = t['pos']; n = 0; had = self.slots()
         for q in self.near(x, y, z):
             if n >= tries: break
             try: self.go(*q, near=20)
@@ -316,6 +332,7 @@ class Player:
             n += 1; self.face(x, z); self.press()
             for k in range(40):
                 self.g.run(6)
+                if self.slots() != had and any(v and v[1] == t['id'] for v in self.slots()): self.wait(); return True
                 if not any(u['i'] == t['i'] and u['owner'] == 0 and u['flags'] & 1 and u['i'] in [w['p'][0] for w in self.zones() if w['kind'] == 0x80] for u in self.items(True)): self.wait(); return True
                 if k in (8, 20, 28): self.press()
                 if k > 12 and not self.busy(): break
@@ -329,6 +346,7 @@ class Player:
                 if self.reachable(x, w, self.cell) and self.free(x, f, w):
                     q = math.hypot(p[0] - x, p[2] - w) + (0 if r == d else 200)
                     if best is None or q < best[0]: best = (q, x, w)
+        if best is None and self.room() not in self.fine: self.fine.add(self.room()); return self.reach(z, d)
         return best and best[1:]
     def front(self, z):                     # where to stand before a door
         self.flood(); p = self.pos(); best = None; h = z['p'][6] if z['kind'] == 0 else 0; nx, nz = math.sin(h * math.pi / 32768), math.cos(h * math.pi / 32768)
@@ -338,6 +356,7 @@ class Player:
             side = abs(dx * nz - dz * nx) if z['kind'] == 0 else 0
             c = side * 3 + abs(d - 75) + math.hypot(p[0] - x, p[2] - w) * .02
             if best is None or c < best[0]: best = (c, x, w)
+        if best is None and self.room() not in self.fine: self.fine.add(self.room()); return self.front(z)
         if best is None: raise Stuck('nowhere to stand at %s' % z)
         return best[1:]
     def at(self, z):                        # right up against it, facing it
@@ -361,6 +380,12 @@ class Player:
             if a[0]: r.append((a[2] & 0xff, a[4], g.rd(b + i * 0x110 + 0x60, '5i')))
         return r
     def yes(self, n=60): self.g.run(n); self.g.tap('LEFT', 4, 16); self.g.tap('CIRCLE', 4, 20)
+    def script(self, out):                  # keeps the room's script for session/rscr.py (RS=out): what this room wants from us
+        g = self.g; s = g.rd(g.addr('D_00306590') + 0x64, 'I'); lo = s - 0x18000; d = b''
+        for a in range(lo, s + 0x18000, 0x1000):
+            try: d += g.bytes(a, 0x1000).ljust(0x1000, b'\0')
+            except Exception: d += bytes(0x1000)
+        os.makedirs(out, exist_ok=True); open('%s/room_%d.bin' % (out, self.room()), 'wb').write(struct.pack('<2I', s, lo) + d)
     def climb(self, b='UP', n=2400):        # on a ladder: to its other end
         for i in range(n // 10):
             self.g.run(10, b)
@@ -408,8 +433,12 @@ class Player:
             z = z or (c and c[0]) or None
         if z is None: raise Stuck('no door to %s here' % room)
         for k in range(tries):
-            self.go(*self.front(z), near=16)
-            if self.room() != here: return True
+            try: self.go(*self.front(z), near=16)
+            except Stuck:
+                if self.room() == here:
+                    if k == tries - 1: raise
+                    self.g.run(120); continue
+            if self.room() != here: self.wait(); return True
             self.at(z); self.press()
             for i in range(80):
                 self.g.run(10)

@@ -43,6 +43,7 @@ class Game:
         i = bisect.bisect(self.text, (a, '~')) - 1
         return '%s+%x' % (self.text[i][1], a - self.text[i][0]) if i >= 0 else hex(a)
     def cmd(self, s):
+        if self.dead: raise Crash('it crashed before: go back() to a snapshot')
         self.c.sendall(s.encode() + b'\n'); return self.line()
     limit = 0                   # a time of day after which run() gives up
     def run(self, n=1, *btn, stick=None):
@@ -79,7 +80,13 @@ class Game:
     def back(self, name):
         fd, vb = self.snaps[name]
         if self.dead: os.kill(self.pid, 9); self.dead = False
-        else: self.c.sendall(b'exit\n')
+        else:
+            self.c.sendall(b'exit\n')
+            for i in range(2000):           # until it is gone: else the new one might read that line
+                try:
+                    if open('/proc/%d/stat' % self.pid).read().rsplit(')', 1)[1].split()[0] in 'ZX': break
+                except OSError: break
+                time.sleep(.001)
         os.close(self.mem); os.write(fd, b'r'); self.pid = int(self.line().split()[1]); self.vb = vb; self.openmem()
         self.cmd('draw %d' % self.drawing)
     def drop(self, name):
