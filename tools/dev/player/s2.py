@@ -72,9 +72,10 @@ def calm(r=500, n=40):                      # until nobody on his feet is near: 
         else: away(); g.run(60)
 def mate(k): return P.me + k * 0x10E0       # partner k's character
 def owns(k, id):                            # his slot with item id
-    ix = g.rd(mate(k) + 0xc84, '4B'); b = g.addr('D_003967D0')
+    ix = g.rd(mate(k) + 0xc84, '9B'); ix = ix[:4] + ix[5:]     # (the fifth is his own item; then the backpack's)
+    b = g.addr('D_003967D0')
     return next((n for n, i in enumerate(ix) if i and g.rd(b + i * 60 + 6, 'H') == id), None)
-def ask(id, tries=6):                       # asks the partner who has item id for it, and takes it from him
+def ask(id, tries=6, give=None):            # asks the partner who has item id for it, and takes it from him (full pockets: for our item give)
     for t in range(tries):
         k = next((k for k in (1, 2, 3) if g.rd(mate(k), 'b') and owns(k, id) is not None), None)
         if k is None: raise Stuck('no one has %d' % id)
@@ -89,13 +90,17 @@ def ask(id, tries=6):                       # asks the partner who has item id f
         for i in range(len(here) - here.index(k)): g.tap('LEFT', 4, 20); i and g.tap('LEFT', 4, 20)      # (to the last partner's page first)
         g.shot('/tmp/w/ask.png') if g.drawing else None
         if n & 1: g.tap('RIGHT', 4, 20)
-        if n & 2: g.tap('DOWN', 4, 20)
+        for i in range(n >> 1): g.tap('DOWN', 4, 20)
         g.tap('CIRCLE', 4, 20); g.tap('CIRCLE', 4, 20)
         for i in range(30):
             g.run(20); p = g.rd(mate(k) + 0x38, '3f'); d = math.hypot(p[0] - P.pos()[0], p[2] - P.pos()[2])
             if i < 6 or d > 120: continue
             P.face(p[0], p[2], 0x600); g.tap('CIRCLE', 4, 40)
-            if P.menu(): g.tap('CIRCLE', 4, 60)
+            if P.menu():
+                s = next((n for n, t in enumerate(P.slots()) if t and t[1] == give), 0)
+                if s & 1: g.tap('RIGHT', 4, 14)
+                if s & 2: g.tap('DOWN', 4, 14)
+                g.tap('CIRCLE', 4, 60)
             if has(id): P.wait(); return
         for i in range(4): P.menu() and g.tap('CROSS', 4, 30)
     raise Stuck('he keeps %d' % id)

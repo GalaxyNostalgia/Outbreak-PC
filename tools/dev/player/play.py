@@ -100,6 +100,12 @@ class Player:
         def full(self, r): return self.get(r) == 15
         def discard(self, r): self.pop(r, None)
     fine = Fine()
+    heights = {}                            # of the places that front() and reach() chose, where there are floors above each other
+    def at_height(self, x, z, y):
+        L = [n[1] for n in self.nodes if math.hypot(n[0] - x, n[2] - z) < 120]
+        k = (round(x), round(z)); self.heights.pop(k, None)
+        if L and max(L) - min(L) > 200: self.heights[k] = y
+        return x, z
     def flood(self, at=None):
         g = self.g; m = self.me; self.cell = self.fine.get(self.room(), 60)
         if self.state()[0] == 13 or self.hp() <= 0 and self.act()[0] == 4: raise Dead('he died in room %d' % self.room())
@@ -132,7 +138,7 @@ class Player:
                     e = d + D[k] + extra.get(j, 0)
                     if e < dist[j]: dist[j] = e; frm[j] = i; heapq.heappush(q, (e, j))
         w = []; i = best[1]
-        while i >= 0: w.append((N[i][0], N[i][2])); i = frm[i]
+        while i >= 0: w.append((N[i][0], N[i][2], N[i][1])); i = frm[i]
         w.reverse(); return best[0], w
     def reachable(self, x, z, r): return any(math.hypot(a[0] - x, a[2] - z) <= r for a in self.nodes)
     # the pad
@@ -252,6 +258,7 @@ class Player:
     def face(self, x, z, tol=0x300, n=600):
         p = self.pos(); return self.turn(int(math.atan2(x - p[0], z - p[2]) * 32768 / math.pi), tol, n)
     def go(self, x, z, near=30, run=True, fear=250, tries=8, limit=4000, y=None):       # (y: which of two floors, one above the other)
+        if y is None: y = self.heights.get((round(x), round(z)))
         room = self.room(); t0 = self.g.vb; there = lambda p: y is None or abs(p[1] - y) < 150
         for k in range(tries * 6):
             p = self.pos()
@@ -260,7 +267,7 @@ class Player:
             if left > max(near, self.cell * 1.5) and not self.fine.full(room): self.fine.add(room); continue
             if left > max(near, self.cell * 1.5): self.fine.discard(room); raise Stuck('no way to %d,%d: nearest %d away at %s' % (x, z, left, w[-1]))
             w = w[1:] or w
-            if left <= self.cell * 1.5 and near < self.cell and self.line(w[-1], (x, z), p[1]) : w.append((x, z))
+            if left <= self.cell * 1.5 and near < self.cell and self.line(w[-1], (x, z), p[1]) : w.append((x, z, w[-1][2]))
             i = 0; last = (p, self.g.vb); steps = recalc = 0
             while True:
                 if self.room() != room: return True
@@ -272,10 +279,10 @@ class Player:
                     self.scene()
                     if not self.wait(1200): raise Stuck('busy: act %s state %s' % (self.act(), self.state()))
                     break
-                while i < len(w) - 1 and math.hypot(p[0] - w[i][0], p[2] - w[i][1]) < 40: i += 1
+                while i < len(w) - 1 and math.hypot(p[0] - w[i][0], p[2] - w[i][1]) < 40 and abs(p[1] - w[i][2]) < 150: i += 1
                 if recalc <= 0:
                     j = len(w) - 1
-                    while j > i and not self.line((p[0], p[2]), w[j], p[1]): j = i + (j - i) // 2 if j - i > 3 else j - 1
+                    while j > i and (abs(w[j][2] - p[1]) > 170 or not self.line((p[0], p[2]), w[j], p[1])): j = i + (j - i) // 2 if j - i > 3 else j - 1
                     i = max(i, j); recalc = 8
                 recalc -= 1
                 if i == len(w) - 1 and math.hypot(p[0] - w[i][0], p[2] - w[i][1]) < 14:
@@ -334,7 +341,7 @@ class Player:
             if act2 & 2: g.tap('DOWN', 4, 14)
             g.tap('CIRCLE', 4, 20)
         for i in range(200):                # (loading: a round at a time, and any button stops it)
-            if self.act()[:2] != (1, 0x40): break
+            if self.act()[0] != 1 or self.act()[1] not in (0x2F, 0x40): break
             g.run(10)
         for i in range(6):
             if not self.menu(): break
@@ -370,7 +377,7 @@ class Player:
                     q = math.hypot(p[0] - x, p[2] - w) + (0 if r == d else 200)
                     if best is None or q < best[0]: best = (q, x, w)
         if best is None and not self.fine.full(self.room()): self.fine.add(self.room()); return self.reach(z, d)
-        return best and best[1:]
+        return best and self.at_height(*best[1:], z['y'][0])
     def front(self, z):                     # where to stand before a door
         self.flood(); p = self.pos(); best = None; h = z['p'][6] if z['kind'] == 0 else 0; nx, nz = math.sin(h * math.pi / 32768), math.cos(h * math.pi / 32768)
         for x, y, w, _ in self.nodes:
@@ -378,10 +385,10 @@ class Player:
             if d > 260 or not z['y'][0] - 150 < y < z['y'][0] + 150: continue
             side = abs(dx * nz - dz * nx) if z['kind'] == 0 else 0
             c = side * 3 + abs(d - 75) + math.hypot(p[0] - x, p[2] - w) * .02
-            if best is None or c < best[0]: best = (c, x, w)
+            if best is None or c < best[0]: best = (c, x, w, y)
         if best is None and not self.fine.full(self.room()): self.fine.add(self.room()); return self.front(z)
         if best is None: self.fine.discard(self.room()); raise Stuck('nowhere to stand at %s' % z)      # (back to the wide grid: it gets over sills that the finer ones do not)
-        return best[1:]
+        return self.at_height(*best[1:])
     def at(self, z):                        # right up against it, facing it
         for k in range(3):
             self.face(z['x'], z['z'], 0x280); self.g.run(12, 'UP')
@@ -488,7 +495,10 @@ class Player:
                 d = math.hypot(f[0] - p[0], f[1] - p[2]) + math.hypot(f[0] - z['x'], f[1] - z['z'])
                 if best is None or d < best[0]: best = (d, z, f)
             if not best: raise Stuck('nowhere to stand')
-            z, f = best[1:]; self.go(*f, near=16); self.at(z)
+            z, f = best[1:]
+            try: self.go(*f, near=16, limit=700)
+            except Stuck: self.go(*f, near=48)          # (right at the door, a little beside the place)
+            self.at(z)
             if key and self.g.rd(self.g.addr('D_0048AFB0') + 12 * self.room(), 'H') >> id & 1: self.use(key); continue
             p0 = self.pos(); self.press()
             for i in range(60):
