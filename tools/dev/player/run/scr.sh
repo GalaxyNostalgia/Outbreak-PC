@@ -1,0 +1,2 @@
+# scr.sh SCOUT rooms: scripts without the noise
+RS=/tmp/w/scout_$1/rs python3 /home/claude/outbreak-pc/tools/dev/session/rscr.py $2 | grep -v " 55 65CA\|  E5\| 131 \|   0C \|does nothing\| 135 \|   12 65B\|   20 65B\|   21 65\|   25 65\|   A2 \|  00 65\| 51 1 0\| 6 4 7 255\|  01 65\|  0A 65\|  07 65\|  70 65\|  73 65\|  94 65\|  84 65\|  72 65" | sed -E 's/ 65[0-9A-F]{4}| 66[0-9A-F]{4}/ /; s/0x[0-9A-F]+: //; s/ of D_0048ADD0//; s/if bit args\[0\] is args\[1\]/if e/; s/0x0C: args.*/set 0:e 1:s/; s/else \(reached.*/else/' | cut -c1-115

@@ -368,6 +368,7 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   not written yet warn once ("vu1: program XX isn't written yet"); `OUTBREAK_TRACE_VU=1` lists what
   ran. To read one: `decomp/tools/dev/vudis.py <elf> <address of its MPG packet>` (the descriptors
   are main/memory.c's D_00212760...; its output is game code, keep it out of the repos).
+- `tools/dev/player`: plays the scenarios with the pad (STATUS.md, "The player"): the way to test anything in play.
 - `docs/OPTIONS.md`: what is planned as options (English, community fixes, third-person camera).
 - `src/`: the platform layer (disc/ISO reader, Sony I/O, GS model, display, audio, movie stubs).
 - Sound: `src/audio.cpp` (mixer, SDL2, .wav), `src/adx.c` + `src/cri_adx.c` (music, speech, movies' sound), `src/tsnddrv.c` + `src/synth.c` (sound
@@ -420,3 +421,6 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - Stack-passed results m2c loses: a call followed by `M2C_ERROR() != 0` means that the callee returns something; read its last branches.
 - `f32 start = f();` with `f` returning `u32` gives the long conversion (`bltz`, `srl`, `or`, `add.s`); an `s32` gives a plain `cvt.s.w`.
 - An index into a table of motions is (offset - 4) / 6 in the asm's symbol: chk.py's `!sym` shows one that is off by an entry.
+- A loop counter's width: `s8 i` over a table that one scenario makes longer than 127 lost that scenario's key items (roomitems.c func_00561720; `slti` on a register that was never
+  sign-extended says `s32`). `gcc -m32 -fsyntax-only -Iinclude -DNON_MATCHING -Wtype-limits file.c` finds counters that can't reach their limit.
+- A comment on a script op can have it the wrong way round (0x164 turned enemy groups *on*): check who reads the bit before trusting it.

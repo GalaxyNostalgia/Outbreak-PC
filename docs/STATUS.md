@@ -1,56 +1,47 @@
-# Where the work stands (2026-12-24)
+# Where the work stands (2026-12-25)
 
 For the next session: read `CLAUDE.md` first, then this. Keep this file current: it replaces a chat's memory.
 
 ## Works
 
-- Scenario 1 (outbreak): from the title to play; its two endings (cleared, dead), results, unlocks, saving and
-  loading. The endings were reached by forcing them (`end.sh`), not by playing the whole scenario.
-- Scenario 2 (below freezing point), from a save, to its end: all 25 rooms (entered by warping from exit to exit,
-  `rooms.sh`), the enemies there (kinds in the code: movers.c, enemyleap.c, enemyboss.c), the boss at the turntable
-  with its small ones, its death, the ending, the results, the unlocking of scenario 3 and saving it. Reached by warping and by forcing the
-  boss's actions (`POKE`), not by playing it through: the puzzles between the rooms are untested as a chain.
-- Scenario 3 (the hive), from a save: all 26 rooms (2-14, 16, 22, 24-34) entered by warping, their locks, lifts and
-  air ducts (jobs1c.c), and its enemies: the leeches (leech.c), the man of leeches (leechman.c, leechbody.c), the
-  zombies, the dog (dog.c), the crows on the roof (crow.c: room 34 with scene flag 13) and the giant leech
-  (leechboss.c, shotthings.c). Its whole end: the chain at the boat (the first scenes played by the game's engine:
-  scenecast.c, scenemoves.c, sceneeffects.c), the ride, the leech that comes by itself, its death, the ending scene, the
-  results, the unlocks, saving (`save_s4`). For that the leech's hp was set to 20 first: it was never beaten in full.
-  Not seen: the dog's hold on someone who is down (2, 2). Not run again since fixes that touch them: scenario 2's
-  boss (its hit boxes), the moving cameras of scenarios 1 and 2 (func_0058FDB0: they turned the wrong way).
-- Scenario 4 (hellfire), from a save (`save_s4`): its opening script and jobs (jobs01.c), all 24 rooms (27-38, 40-51)
-  entered by warping with random input, with every enemy set on, without a crash or missing code; its enemies: the
-  lickers (licker.c, type 00), the bursts of fire (fire.c, 3c), zombies (01 and 3d), crows (05, room 47) and the boss
-  over the hall (lickerboss.c, 14, room 35 with scene flag 50). The lickers were hit and
-  killed standing, on a wall and lying, the boss hanging and while it beats about (`hits.py`). Its end: the boss
-  dead, the firemen's movie, out by the front door, the ending, the results, the unlocks and saving (`save_s5`,
-  `fin.sh`). Not tried: hits while either holds someone, its puzzles in order, a licker's hold ended by the partner.
-- Scenario 5 (decisions, decisions), from `save_s5`: its opening, all 51 rooms that have exits to them (1-11, 36-38, 50-63
-  without 53, 65, 70-72, 74, 76-78, 80-89, 91, 93-98) entered by warping, the scene in room 98 and the countdown after it.
-  Its enemies, each in its rooms with hits and deaths (under gdb, `hits.py`; not by playing through):
-  - 1a, the sharks (shark.c), room 71: swim, jump over the pier, bite. Not tried: a hit on the one that jumps.
-  - 07, the giant spiders (spider.c), room 37: floor, walls, ceiling, the leap, the spit from a wall. Not seen: the spit from the
-    ceiling, the kick behind, letting itself down.
-  - 17, the hunters of the water (hunter.c), rooms 6, 8, 10: in and out of the water, the claw, swallowing at low hp and being shot out
-    of it. Not seen: the catch at the edge, the bite in the water.
-  - 06, the giant wasps (wasp.c), rooms 61, 62, 63: dive, sting, come back from the nest. Not seen: rooms 50, 59, 70 for long.
-  - 2b, Thanatos: thanatos.c (whole; can't be killed) in rooms 80, 81, 83, 85: comes after us through doors and through the wall of
-    room 83, runs, strikes; thanatos2.c (one arm; rooms 72 and 74): claw, hammer, leap, the leaps in a row on the roof, death, the
-    ending. The first form's jump between the floors (room 80, up and
-    down) and being brought down were seen too. Not seen: room 86's jump, its set in room 78 (flag 50).
-  Sets by scene flag (`FLAGS=`): 17: 5; 07: 7; 06: 6, 8 (room 62), 13 (room 70); 1a: 14; 2b: 10 (room 80, also 81-91 as it follows), 11 (72),
-  12 (74), 50 (78); zombies 1-4, 7, 9; dogs 3, 10; 3d: 99.
-  Its puzzles, each started by its scene bit and solved with the pad (`jobs.py`): the lift's code in room 78 (right and wrong), the
-  sixteen lamps in 57, the clock in 82 (right and wrong) and its bars, the chains in the fireplace of 87, the centrifuge in 5
-  (both ways), the machine in 96 with its movie, the charges in 85 and 86. The endings from the roof: one vaccine, two, none, with the right partner, infected;
-  the movies 46 and 55 of partition 2 and the credits were watched. Not tried: the manholes' choice of where to go, the lift ride with someone in it,
-  walking to each puzzle and using its items, the chain from start to end.
+**All five scenarios have been played from their start to their end, in order, with the pad only** (2026-12-25; Kevin, normal, offline, the test build
+under `tools/dev/player`): through their own doors, with their own items and puzzles, no jumping to rooms. Each unlocked the next one, was saved, and the
+next was played from that save; the last unlocked Hard and the collection's new entries. No crash, and no function was missing at the end of it.
+Results of the last two: scenario 4 20:33, rank A, 3 of 3 alive; scenario 5 50:51, rank B, 1 of 3.
+
+What that found, all fixed:
+- **An item table of more than 127 entries** (roomitems.c func_00561720 counted in an `s8`; the original in an `s32`): scenario 5 is the only one with more (177). All ten key
+  items were missing there, items were written in front of the table, Kevin's pistol started empty. A search for other counters that are too small found none
+  (`gcc -Wtype-limits`; `-Wchar-subscripts` with `s8` made a plain `char`).
+- Functions that only a table or a rare moment reaches, now in C: scenario 2's enemy kinds 9 and 0x15 and its cocoon's job, two enemies (flyer.c, clawer.c), the horde
+  behind the barricade, the sewer's rat, the mid-scenario save, a partner's last steps, setting an item down, two sounds (func_001B73E0, func_001B7210).
+  `decomp/tools/dev/tables.py` lists such ones: run it on a scenario before playing it.
+
+Helped along, so not what a person playing has seen:
+- Hard moments were tried several times from snapshots, the best try kept. Codes and right choices came from the game's data where the hints were not enough
+  (scenario 5's lift code: the memo gives only its first digit).
+- Scenario 5: the rooms with the wasps (50-63) were left out, as a partner had the V-Poison already (event 208). Yoko died in the sewers, the river's
+  shark took David on the pier (room 71).
+- The ending with the vaccine kept for oneself and Thanatos killed with guns: his health was set to 1; a single Kevin loses that fight. Its movie (46) wasn't watched
+  this time.
+- Hidden rooms, special items, other characters and difficulties, scenario 1's and 4's other ways out weren't tried.
+
+Settled in scenario 5: Thanatos's jump up to the gantry in room 86 (seen); his set in room 78 (group 50) is a leftover: no script ever turns it on, and forced on
+it stands in its "not here" state. "The manholes' choice" of earlier notes is the lift's choice of floor (rooms 36, 76, 78, 94; rides with both partners tried).
+Thanatos under the cable: the arc (attack 4 of D_006D6010) reaches 30 units round the cable, so he has to run right under it; room 85's switch is the one made for it.
+What is in the left hand while reloading (inhand.c): seen, a magazine, from the gun to the belt and back. Only weapons 0, 14, 400 and 401 have magazines; nothing has the
+"round" flag. In play it shows behind the item page or when a partner reloads.
+
+Seen before by warping and under gdb, and not met in the playthroughs: the wasps (wasp.c, rooms 61 to 63), several holds and deaths of single enemies. Not seen at all: the
+dog's hold on someone who is down (2, 2), the hunter's catch at the edge and its bite in the water, the spider's spit from the ceiling and its kick behind.
+Enemy groups (`EnemySet.flag`, the bits at D_0048BBC0, set by script op 0x164): 17: 5; 07: 7; 06: 6, 8 (room 62), 13 (room 70); 1a: 14; 2b: 10 (room 80, also 81-91 as it follows), 11 (72),
+  12 (74), 50 (78, never on); zombies 1-4, 7, 9; dogs 3, 10; 3d: 99.
 - English text with the fan patch's disc. Windows build tested under Wine (all five scenarios, random input; last on
   2026-12-24 in the evening). `--dump-frames` only works with `--headless`.
 
 ## The order the user chose (2026-12-24)
 
-The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (next), 4. the GPU renderer.** Then the
+The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (done), 4. the GPU renderer (next).** Then the
 modifications (`OPTIONS.md`: 16:9, 60 fps, controllers and mouse, the third-person mode, ...), online play, voice chat, File 2.
 
 ### Sound: in since 2026-12-24 (night), not yet heard by anyone
@@ -116,7 +107,7 @@ was tried on the functions that do match: 3,790 of the 3,791 it could compare ag
 
 Found on the way and written: **enemies on fire** (burning.c: flames, glow, smoke, the body going black and back; EnemySet.unk45 & 8; before, the PC left it out with a message) and
 what the left hand holds while reloading (inhand.c: a magazine or a round, motion 0x192). The fire was looked at (three zombies lit through gdb, room 27:
-flames, glow, the black body); what's in the hand hasn't been yet.
+flames, glow, the black body); what's in the hand was seen on 2026-12-25.
 
 Tested after the fixes: random input in all five scenarios (twice, 8,000 to 9,500 v-blanks each), tours with every enemy set on (17 rooms of scenario 3, 24 of 4, 20 of 5), no crash and nothing
 left out; the address sanitizer on five runs (before burning.c, inhand.c and the last dozen fixes), nothing found; the Windows build under Wine (the shots to v-blank 9700, scenario 5 to 8000).
@@ -134,12 +125,11 @@ Speed: of the time the PC build takes, the game's own code is under 2% (sampled,
 
 ## Missing, in the order planned
 
-1. (Next.) All five scenarios played through in order, 1 to 5: each from its start to its end by its own doors, items and puzzles, without warping. In scenario 5 also what
-   wasn't tried: room 78's set of Thanatos, the manholes, the lift. All kinds of enemies that the five scenarios' sets name are in C.
+1. (Done 2026-12-25: all five scenarios played through in order, see "Works".) The user has yet to play the build and listen to it: what they report comes first.
 2. The small functions still missing that offline play can reach (listed above, "The decompilation checked"); of game 391 aren't in C, most of them online's.
 3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
 4. (Done: the VU1 programs, see "Visual effects".)
-5. The GPU renderer.
+5. **(Next.) The GPU renderer.**
 6. Community fixes and the third-person camera (`OPTIONS.md`).
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
 8. File 2. Also: the English intro movie in NETBIO01, and the Japanese button hints still in some pictures.
@@ -154,6 +144,21 @@ The pack leaves out NETBIO00.DAT and most of NETBIO01.DAT: both are whole in the
 .000-.004). After unpacking, stage those (one a call; each takes a minute or two) and run `sh tools/dev/resume_join.sh <staged full dir>`: it joins them, the end of NETBIO01 comes from the pack.
 Replacing the pack's parts: stage each old one first (three a call), then commit with the time it returns; parts beyond the new last one must go (unpacking joins every part it finds).
 The movies of `end5.gz` aren't in it. (Packs before 2026-12-24 late had a hole of 3 MB in NETBIO01's end, scenario 3's speech; filled.)
+
+## The player (`tools/dev/player`)
+
+Plays the test build with the pad, about 700 v-blanks a second without drawing. The build: as `linux32` (CLAUDE.md) with `-DOUTBREAK_REMOTE=ON`, in `build/trace32`.
+- `game.py`: the remote control over a Unix socket: run n v-blanks with buttons held, read and write memory, call a function, `g.snap('a')` / `g.back('a')` (forks of the
+  process: each takes memory, so close servers that are done; a hundred snapshots in several servers filled 8 GB), `g.draw(0|1)`, `g.shot(png)`.
+- `play.py`: `P`, the player: `P.go(x,z)` by the game's own walls, `P.door(room)`, `P.take(id)`, `P.use(id, action, other slot)`, `P.shoot`, `P.hop` / `P.travel` (over ledges),
+  `P.zones()`, `P.things()`, `P.items()`, `P.flags()`, `P.jobs()` (puzzles), `P.look()`, `P.map()`, `P.closeup()`. A step that can't be done raises `Stuck`.
+- `s1.py` to `s5.py`: each scenario's way, step by step, as functions (`go_all`, `go2`, `go3`; s4.py and s5.py: call them in the order of the file).
+- `run/`: put these in `/tmp/w`. `sh srv.sh NAME save_c4` starts a server from a save of `~/outbreak-work` (its name, not a path), `./pl NAME < x.py` runs code in it;
+  x.py begins with `exec(open('/tmp/w/h.py').read(),globals())`. `sheet.py` puts p0.png to p5.png on one picture. Pipe what a loop prints through `tail`.
+- `scout.py` looks at every room by jumping to it: a room that doesn't exist crashes it (room 0, 26), which says nothing about the game.
+- Saves made by it: `save_c1` to `save_c5` (after scenario 1 to 5; c5 has Hard).
+- The log of a server (`/tmp/w/g_NAME/log`) names what is missing: read it after each scenario ("left out", "isn't a movie we can play": the sparse disc lacks it).
+  Movies: partition 2 of the log is the fifth archive in NETBIO02.DAT (71 files, `NN_x_y.sfd`: message NN), fetched as `mov1.gz`, `mov2.gz`.
 
 ## Session scripts
 

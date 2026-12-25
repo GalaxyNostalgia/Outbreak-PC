@@ -11,7 +11,7 @@ rm -rf "$WORK/pack"; mkdir -p "$WORK/pack"
 T=1310720000                        # where the parts of NETBIO01.DAT in stage/full end
 tail -c +$((T + 1)) "$WORK/f1disc/NETBIO01.DAT" > "$WORK/NETBIO01.tail"
 tar -C / --exclude='f1disc/NETBIO00.DAT' --exclude='f1disc/NETBIO01.DAT' -cSf - "${WORK#/}/NETBIO01.tail" "${DECOMP#/}/orig" "${DECOMP#/}/tools/compilers" \
-    "${WORK#/}/f1disc" "${WORK#/}/f1disc.have.json" "${WORK#/}/saves" $(for s in "$WORK"/save_s* "$WORK/maps" "$WORK/roomscripts"; do [ -d "$s" ] && echo "${s#/}"; done) \
+    "${WORK#/}/f1disc" "${WORK#/}/f1disc.have.json" "${WORK#/}/saves" $(for s in "$WORK"/save_s* "$WORK"/save_c* "$WORK/maps" "$WORK/roomscripts"; do [ -d "$s" ] && echo "${s#/}"; done) \
     | gzip -1 | split -b 25M -d - "$WORK/pack/resume.tar.gz.part"
 rm "$WORK/NETBIO01.tail"
 ls -la "$WORK/pack"

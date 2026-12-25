@@ -481,6 +481,8 @@ class Player:
             self.g.run(10, b)
             if not self.busy() and i > 2: self.g.run(10); return True
         raise Stuck('still on the ladder: %s %s' % (self.act(), self.pos()))
+    def closeup(self, lens=7.0):            # the room's camera on us, enlarged (55 is a usual lens), until the next one is picked: to look at hands and faces
+        g = self.g; c = g.rd(g.addr('D_003AEF50') + 0x18, 'I'); g.w(c + 1, 'B', 9); g.w(c + 0x14, '2f', lens, lens)
     def map(self):                          # where we can walk, by height (a letter each 50)
         N = self.flood(); c = self.cell; xs = [n[0] for n in N]; zs = [n[2] for n in N]; lo = min(n[1] for n in N); S = {(n[0], n[2]): n[1] for n in N}; p = self.pos()
         print('x from %d, heights from %d' % (min(xs), lo))

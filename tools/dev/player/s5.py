@@ -192,8 +192,9 @@ def boss5(n=200, down=0, guns=(23, 14), most=99):    # until he has no more than
         if P.hp() < 700:
             for id in (309, 300):
                 if has(id): P.use(id); break
-        if has(257) and has(23) and P.rounds(next(t[0] for t in P.slots() if t and t[1] == 23)) <= 2 and math.dist(b['pos'][::2], P.pos()[::2]) > 500:
-            try: load(257, 23)
+        l = [(a, w) for a, w, m in ((257, 23, 2), (207, 14, 0)) if has(a) and has(w) and P.rounds(next(t[0] for t in P.slots() if t and t[1] == w)) <= m]
+        if l and math.dist(b['pos'][::2], P.pos()[::2]) > 500 and b['pos'][1] < P.pos()[1] + 60:
+            try: load(*l[0])
             except Stuck: g.run(10)
             continue
         if P.hand() not in [t[0] for t in P.slots() if t and t[1] in guns] or P.rounds() <= 0:
@@ -202,7 +203,7 @@ def boss5(n=200, down=0, guns=(23, 14), most=99):    # until he has no more than
             P.equip(k); continue
         d = math.dist(b['pos'][::2], P.pos()[::2]); a = b['act']
         if a[0] == 5: g.run(10); continue
-        if b['pos'][1] > 60 or d < 380 or a[:2] in ((2, 2), (2, 3)): flee(); continue       # (up there, or about to strike)
+        if b['pos'][1] > P.pos()[1] + 60 or d < 380 or a[:2] in ((2, 2), (2, 3)): flee(); continue       # (up there, or about to strike)
         if not P.clear(P.pos(), b['pos']): P.go(b['pos'][0], b['pos'][2], near=d - 60, fear=0, tries=1, limit=60) if d > 700 else flee(); continue
         h = b['hp']; k = P.rounds(); P.shoot(b, n=1 if k < 10 else 2, r=1200); g.run(12); print('   ', g.vb, 'him', h, '->', boss() and boss()['hp'], a, 'us', P.hp(), int(d), 'rounds', k, P.rounds())
         most -= k > P.rounds()
