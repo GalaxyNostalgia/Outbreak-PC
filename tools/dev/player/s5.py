@@ -161,3 +161,9 @@ def trap():                                 # room 85: the switch's question ans
     g.tap('CIRCLE', 4, 300)
     if 'e119' not in P.flags(): raise Stuck('missed him')
     P.wait(); trade(14107, 14101)
+def down5(x, z, y, back=160):               # down the ladder whose hatch is at x, z (it faces 0x4000), to height y
+    for k in range(4):
+        P.go(x - back, z + 16, near=30, fear=0); P.face(x, z); g.run(80, 'UP'); P.press(); g.run(40)
+        until(lambda: P.pos()[1] < y + 10 and not P.busy(), 400, 10, 'DOWN'); g.run(20); P.wait()
+        if P.pos()[1] < y + 20: return
+    raise Stuck('not down the ladder')
