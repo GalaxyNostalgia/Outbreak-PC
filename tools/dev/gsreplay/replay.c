@@ -85,7 +85,7 @@ static int play(const uint8_t *data, size_t n, const char *name, int what, int *
                     write_ppm(path, pixels, *w, *h);
                 }
             } else if (use_gpu) {
-                gpu_present(1, 1, NULL, 0, 0);
+                gpu_present(0, 0, NULL, 0, 0);
             } else {
                 gs_ren->flush();
             }

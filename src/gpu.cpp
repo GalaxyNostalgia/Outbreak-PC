@@ -74,7 +74,7 @@ layout(location = 0) in vec3 at;        // the original's pixels, and depth_of t
 layout(location = 1) in vec4 colour;
 layout(location = 2) in vec4 stqf;
 layout(location = 3) in ivec4 uv_at;    // a sprite's texture place at its first pixel, and its steps (1/65536 texels)
-layout(location = 4) in ivec4 first;    // that pixel; z: it is a sprite
+layout(location = 4) in ivec4 first;    // that pixel, and its last one; z < 0: it isn't a sprite
 uniform vec4 size;                      // scale, 2 / width, 2 / height of the target
 out vec4 col;
 out vec4 tc;
@@ -113,6 +113,7 @@ layout(location = 0, index = 1) out vec4 o1;
 #define FOG u[1].y
 #define BLEND u[1].w
 #define FEEDBACK u[5].z
+#define SMOOTH u[9].w                   // a sprite of a movie or another full-colour picture
 #define HALF_RED u[9].y                 // the target holds red in halves (halve_red)
 
 ivec4 bytes(vec4 c) { return ivec4(c * 255.0 + 0.5); }
@@ -148,9 +149,19 @@ ivec4 texel(ivec2 c) {
 
 ivec4 sample_texture(vec4 tc) {
     vec2 st;                            // in 1/16 texels
-    if (origin.z != 0) {                // sprites step in whole numbers: letters and frames are drawn to the pixel
-        ivec2 p = ivec2(gl_FragCoord.xy), s = ivec2(size.x);
-        ivec2 a = uv.xy + uv.zw * (p / s - origin.xy) + uv.zw * (p % s) / s;
+    if (SMOOTH != 0 && origin.z >= 0 && size.x > 1.0) {
+        // between the original's pixels, not steps of them
+        ivec2 s = ivec2(size.x), p = max(ivec2(gl_FragCoord.xy) - origin.xy * s, ivec2(0)), f = p % s, g = s - f;
+        ivec2 a = p / s, b = min(a + 1, origin.zw - origin.xy);
+        a = (uv.xy + uv.zw * a) >> 16;
+        b = (uv.xy + uv.zw * b) >> 16;
+        return (texel(a) * (g.x * g.y) + texel(ivec2(b.x, a.y)) * (f.x * g.y) + texel(ivec2(a.x, b.y)) * (g.x * f.y) + texel(b) * (f.x * f.y) +
+                s.x * s.x / 2) / (s.x * s.x);
+    }
+    if (origin.z >= 0) {                // sprites step in whole numbers: letters and frames are drawn to the pixel
+        // (finer pixels stay between the first and the last of the original's: past those lies the texture's next letter)
+        ivec2 s = ivec2(size.x), p = clamp(ivec2(gl_FragCoord.xy) - origin.xy * s, ivec2(0), (origin.zw - origin.xy) * s);
+        ivec2 a = uv.xy + uv.zw * (p / s) + uv.zw * (p % s) / s;
         st = vec2(a >> 12);
         if (TEXTURE == 2) st = vec2(a) / 4096.0;
     } else {
@@ -392,7 +403,7 @@ struct Target {
     int w, h;                           // the original's pixels
     GLuint tex;                         // w * scale by h * scale
     GLuint fbo;                         // (colour) with the depth target it was last used with
-    int fbo_depth;
+    int fbo_depth;                      // -1: none, -2: not set up
     bool halved;                        // red is in halves (halve_red)
     GLuint low;                         // red before that: its lowest bit counts
     int npages, across;
@@ -444,6 +455,7 @@ void copy_pass(const CopyProgram &p, GLuint src, int w, int h, int s) {
     gl.BindTexture(GL_TEXTURE_2D, src);
     gl.BindVertexArray(empty_vao);
     gl.DrawArrays(GL_TRIANGLES, 0, 3);
+    gl.BindTexture(GL_TEXTURE_2D, 0);   // the next to be drawn into may be the one that was read here
 }
 
 // The game masks the lowest bit of red out in its frames (FBMSK 1), and every layer drawn is cut off to
@@ -467,12 +479,19 @@ void red_pass(Target &t, const CopyProgram &p, GLuint src) {
     gl.BindTexture(GL_TEXTURE_2D, src);
     gl.BindVertexArray(empty_vao);
     gl.DrawArrays(GL_TRIANGLES, 0, 3);
+    gl.BindTexture(GL_TEXTURE_2D, 0);   // the next to be drawn into may be the one that was read here
     gl.ColorMask(1, 1, 1, 1);
     stats.copies++;
 }
+void bind_colour(Target &t) {
+    gl.BindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    if (t.fbo_depth != -2) return;      // nothing attached yet, or a depth buffer that is gone
+    attach(t.fbo, t.tex, 0);
+    t.fbo_depth = -1;
+}
 void halve_red(Target &t) {
     if (t.halved) return;
-    gl.BindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    bind_colour(t);
     gl.ActiveTexture(GL_TEXTURE0);
     if (!t.low) t.low = new_texture(GL_R8, t.w * scale, t.h * scale, GL_RED, GL_UNSIGNED_BYTE, nullptr);
     gl.BindTexture(GL_TEXTURE_2D, t.low);
@@ -482,7 +501,7 @@ void halve_red(Target &t) {
 }
 void whole_red(Target &t) {
     if (!t.halved) return;
-    gl.BindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    bind_colour(t);
     gl.ActiveTexture(GL_TEXTURE0);
     if (half_w < t.w * scale || half_h < t.h * scale) {
         if (half_tex) gl.DeleteTextures(1, &half_tex);
@@ -773,6 +792,7 @@ void submit() {
     gl.BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(nvertices * sizeof(Vertex)), vertices, GL_STREAM_DRAW);
     for (GLuint i = 0; i < 4; i++) gl.BindSampler(i, nearest);
     const Command *old = nullptr;       // the one before, whose settings stand
+    bool pictured = true;               // a target is bound as a texture (it may be drawn into next)
     for (uint32_t i = 0; i < ncommands; i++) {
         const Command &c = commands[i];
         if (c.count == 0) continue;
@@ -802,9 +822,10 @@ void submit() {
             gl.ActiveTexture(GL_TEXTURE0);
             gl.BindTexture(GL_TEXTURE_2D, c.image);
         }
-        if (c.picture >= 0) {
+        if (c.picture >= 0 || pictured) {
             gl.ActiveTexture(GL_TEXTURE1);
-            gl.BindTexture(GL_TEXTURE_2D, targets[c.picture].tex);
+            gl.BindTexture(GL_TEXTURE_2D, c.picture >= 0 ? targets[c.picture].tex : 0);
+            pictured = c.picture >= 0;
         }
         if (!old || c.write_rgb != old->write_rgb || c.write_a != old->write_a)
             gl.ColorMask(c.write_rgb, c.write_rgb, c.write_rgb, c.write_a);
@@ -955,7 +976,7 @@ void triangle(const GsVertex *a, const GsVertex *b, const GsVertex *c) {
                 o->q = p.q;
             }
             o->fog = p.f;
-            o->first[2] = 0;
+            o->first[2] = -1;
         }
     });
 }
@@ -992,20 +1013,20 @@ void sprite(const GsVertex *v0, const GsVertex *v1) {
         uv[2] = static_cast<int32_t>(du * 65536.0f); uv[3] = static_cast<int32_t>(dv * 65536.0f);
     }
     const bool own_alpha = !now.tme || !now.tcc;
-    // (a corner between two pixels leaves part of the edge's finer ones out)
-    const bool covers = X0 <= 0 && Y0 <= 0;
-    draw(6, box, covers, own_alpha ? v1->a : -1, [&](Vertex *o) {
+    draw(6, box, true, own_alpha ? v1->a : -1, [&](Vertex *o) {
         Vertex a;
         a.z = depth_of(v1->z);
         a.rgba[0] = v1->r; a.rgba[1] = v1->g; a.rgba[2] = v1->b; a.rgba[3] = v1->a;
         a.s = a.t = 0; a.q = 1;
         a.fog = v1->f;
         memcpy(a.uv, uv, sizeof uv);
-        a.first[0] = static_cast<int16_t>(box.x0); a.first[1] = static_cast<int16_t>(box.y0); a.first[2] = 1;
-        a.x = static_cast<float>(X0) / 16.0f; a.y = static_cast<float>(Y0) / 16.0f;
+        a.first[0] = static_cast<int16_t>(box.x0); a.first[1] = static_cast<int16_t>(box.y0);
+        a.first[2] = static_cast<int16_t>(box.x1 - 1); a.first[3] = static_cast<int16_t>(box.y1 - 1);
+        // whole ones of the original's pixels: menus are put together from sprites that end anywhere between two
+        a.x = static_cast<float>(own.x0); a.y = static_cast<float>(own.y0);
         Vertex b = a, c = a, d = a;
-        b.x = d.x = static_cast<float>(X1) / 16.0f;
-        c.y = d.y = static_cast<float>(Y1) / 16.0f;
+        b.x = d.x = static_cast<float>(own.x1);
+        c.y = d.y = static_cast<float>(own.y1);
         quad(o, a, b, c, d);
     });
 }
@@ -1041,7 +1062,7 @@ void line(const GsState *, const GsVertex *a, const GsVertex *b) {
         p.x = ax; p.y = ay; p.z = depth_of(b->z);
         p.rgba[0] = b->r; p.rgba[1] = b->g; p.rgba[2] = b->b; p.rgba[3] = b->a;
         p.s = p.t = 0; p.q = 1; p.fog = 255;
-        p.first[2] = 0;
+        p.first[2] = -1;
         Vertex q = p, r = p, s = p;
         q.x = bx; q.y = by;
         r.x = ax + ox; r.y = ay + oy;
@@ -1144,7 +1165,7 @@ void state(const GsState *d) {
     set(6, A, B, C, D);
     set(7, d->fix, static_cast<int>(d->fbmsk), d->date ? 1 + d->datm : 0, d->pabe);
     k.halved = d->fbmsk == 1 && !is16(d->fpsm);
-    set(9, kind, k.halved, k.equation == 2, 0);
+    set(9, kind, k.halved, k.equation == 2, d->tme && !d->target && !d->linear && (d->tpsm == PSMCT32 || d->tpsm == PSMCT24));
     if (ideal) {
         k.u[5][2] = 2;
         k.feedback = 1;
@@ -1328,6 +1349,10 @@ extern "C" void gpu_present(int w, int h, const uint32_t *pixels, int pw, int ph
     const bool any = pixels || gs_display_area(&d, 1024, 1024);
     Target *t = any && !pixels ? on_screen(d) : nullptr;
     if (any && !pixels && !t && gs_read_display(from_memory, &pw, &ph, 1024, 1024)) pixels = from_memory;
+    if (w < 1 || h < 1) {
+        end_timing();
+        return;
+    }
     begin_timing();
     gl.ActiveTexture(GL_TEXTURE0);
     if (pixels) {
@@ -1363,6 +1388,7 @@ extern "C" void gpu_present(int w, int h, const uint32_t *pixels, int pw, int ph
         gl.BindTexture(GL_TEXTURE_2D, t ? t->tex : shown_tex);
         gl.BindVertexArray(empty_vao);
         gl.DrawArrays(GL_TRIANGLES, 0, 3);
+        gl.BindTexture(GL_TEXTURE_2D, 0);
         gl.BindSampler(0, nearest);
         gl.ClipControl(GL_UPPER_LEFT, GL_ZERO_TO_ONE);
     }
@@ -1389,6 +1415,8 @@ extern "C" int gpu_read_display(uint32_t *out, int *w, int *h, size_t max) {
 
 extern "C" void gpu_stats(GpuStats *s) {
     *s = stats;
+    const GLenum e = gl.GetError();
+    if (e != GL_NO_ERROR) log_warn("gpu: OpenGL error %x", e);
     const double ms = stats.ms;
     stats = GpuStats();
     stats.ms = ms;

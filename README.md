@@ -11,7 +11,7 @@ English fan translation.
 
 ## Status
 
-**Early.** The program opens your disc and runs the game's own decompiled code natively, drawing through a
+The program opens your disc and runs the game's own decompiled code natively, drawing through a
 software model of the PS2's Graphics Synthesizer (textures, CLUTs, blending, the GS memory layouts) in a
 window. The boot runs through: memory card check (slot 1 is a folder of save files, `--saves DIR`), the
 logos, the online-play setup check, then DEMO.BIN: the title screen, the opening movie and the attract
@@ -28,8 +28,9 @@ pl_mpeg). When it reaches code that isn't decompiled yet it stops and says which
 
 The menus lead into the first scenario: the bar is drawn in 3D and can be walked around in, with partners,
 zombies, items, shooting, the map and the doors to the next rooms. Each function decompiled in
-Outbreak-decomp gets the game further. All five scenarios start; music, speech and sound effects play. Some visual
-effects, a renderer that uses the graphics card, online play and File 2 are still to do.
+Outbreak-decomp gets the game further. All five scenarios can be played from start to end, with music, speech
+and sound effects, drawn by the graphics card at the window's resolution (or by the processor, as on a PS2). Online play
+and File 2 are still to do.
 
 The English translation, the community's fixes (loading times, widescreen, keyboard chat...) and a
 third-person camera are planned as options: [docs/OPTIONS.md](docs/OPTIONS.md).
@@ -84,6 +85,7 @@ packets keep the PS2's layout. The game's data is converted at build time into a
 | `decomp/` | Outbreak-decomp (submodule): the decompiled game C and the tools that split your disc |
 | `src/` | the PC platform layer: disc image reader, Sony file I/O, graphics (`gs.c` GS model, `sce_graph.c` Sony graphics library, `display.c` window), sound (`audio.cpp` mixer, `adx.c` streams, `synth.c` sound effects) |
 | `tools/gen_data.py` | converts your executable's data into linkable assembly; writes stubs for functions not decompiled yet |
+| `third_party/khronos` | OpenGL's header (MIT) |
 | `third_party/pl_mpeg` | MPEG video decoder (MIT), extended for the MPEG-2 video in the game's Sofdec movies |
 | `config/f1.json` | how `gen_data.py` treats File 1's data (VU microcode ranges, pointer overrides) |
 | `cmake/mingw-i686.cmake` | toolchain file for cross-compiling the Windows build |

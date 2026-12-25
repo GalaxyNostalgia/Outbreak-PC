@@ -4,6 +4,13 @@ Everything here is a switch, and with all of them off the game plays like the or
 None of it is in yet unless it says "works". Mods and patches by other people are the models for what
 an option should do; the code here is the port's own, and they are credited.
 
+## Drawing
+
+- **Graphics card or software renderer** (works): `--renderer gpu` (the default with a window) or `software`; F9 while playing. If the
+  card can't start, the software renderer takes over and the log says why. The software one is always at the original resolution.
+- **Full screen** (works): F11.
+- F12 writes the picture and what the GS was sent (`report-...`), for `tools/dev/gsreplay`.
+
 ## Language
 
 - **English** (works): the fan translation by REfan988 & Silent Hell. Give the program your patched disc image
@@ -24,7 +31,7 @@ a change in the C code instead of a patch of the running game.
 | keyboard chat | typing messages online on the PC's keyboard | ChattingOnKeyboard |
 | File 3 characters | the extra characters, for those who have the mod's files | File3Characters |
 | no fog | the distance fog off | the "no fog" patch |
-| higher resolution | the GPU renderer at the window's resolution | PCSX2's upscaling |
+| higher resolution (works) | the graphics card renderer at the window's resolution, in whole steps: `--resolution window`, `original` or a number; F10 while playing | PCSX2's upscaling |
 
 What changes the game for others online (loading times, characters) has to be checked against the
 Obsrv servers and PS2 players before it is allowed there.
@@ -34,7 +41,7 @@ Obsrv servers and PS2 players before it is allowed there.
 The vanilla game first (see `STATUS.md`), then these, each a switch that is off by default:
 
 - **16:9**, as above. **60 fps** by drawing pictures between the game's 30 steps a second, never by running the steps faster:
-  speeds, timers and enemies stay as they are (camera cuts aren't blended). Needs the GPU renderer.
+  speeds, timers and enemies stay as they are (camera cuts aren't blended). The graphics card renderer it needs is there.
 - **Controllers**: Xbox, PlayStation and third-party ones. `src/pad.c` takes any pad SDL has a mapping for, the first one connected.
   Missing: vibration (libdbc's motors), remapping of pad and keyboard, a file of mappings for pads SDL doesn't know, a dead zone,
   the pad's own button pictures, and the choice of Circle or Cross (B or A) to confirm.

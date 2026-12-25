@@ -17,8 +17,8 @@ on Windows, then rendering/audio, multiplayer on the Obsrv fan servers, the Engl
   bump this repo's submodule (`cd decomp && git fetch && git checkout origin/main`).
 - Language: the game code is C (it has to compile to the original with the PS2 compiler). The
   PC-only platform layer is C plus C++17 where it pays off (no exceptions/RTTI; `extern "C"`
-  interfaces): `src/texcache.cpp`, `src/gsraster.cpp`, `src/vu1.cpp` now; a GPU renderer and the
-  network layer are meant to be C++. Measure before and after, and compare dumped frames
+  interfaces): `src/texcache.cpp`, `src/gsraster.cpp`, `src/gpu.cpp`, `src/vu1.cpp` now; the
+  network layer is meant to be C++. Measure before and after, and compare dumped frames
   (`OUTBREAK_NO_FASTGS=1` draws everything with the plain per-pixel path of gs.c;
   `OUTBREAK_GS_THREADS=1` keeps the rasterizer on one processor).
 
@@ -368,6 +368,9 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   not written yet warn once ("vu1: program XX isn't written yet"); `OUTBREAK_TRACE_VU=1` lists what
   ran. To read one: `decomp/tools/dev/vudis.py <elf> <address of its MPG packet>` (the descriptors
   are main/memory.c's D_00212760...; its output is game code, keep it out of the repos).
+- Drawing: `src/gpu.cpp` (the graphics card) and `src/gsraster.cpp` (software), docs/DESIGN.md "The two renderers". Compare them
+  with `tools/dev/gsreplay` (build.sh; STATUS.md): it draws captures of what the GS was sent with both. A snapshot (fork) of the
+  player can't take an OpenGL context along: the player draws in software, its captures are drawn with the card afterwards.
 - `tools/dev/player`: plays the scenarios with the pad (STATUS.md, "The player"): the way to test anything in play.
 - `docs/OPTIONS.md`: what is planned as options (English, community fixes, third-person camera).
 - `src/`: the platform layer (disc/ISO reader, Sony I/O, GS model, display, audio, movie stubs).

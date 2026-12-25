@@ -95,8 +95,13 @@ static int open_gpu(int hidden) {
     if (!g_gl) {
         log_warn("gpu: no OpenGL 3.3 (%s)", SDL_GetError());
     } else if (gpu_init(SDL_GL_GetProcAddress)) {
-        int vsync = !g_fast && !hidden && SDL_GL_SetSwapInterval(1) == 0;
+        /* wait for the screen, unless it's slower than the game's 59.94 */
+        SDL_DisplayMode m = {0};
+        int slow = SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(g_win), &m) == 0 &&
+                   m.refresh_rate && m.refresh_rate < 59;
+        int vsync = !g_fast && !hidden && !slow && SDL_GL_SetSwapInterval(1) == 0;
         if (!vsync) SDL_GL_SetSwapInterval(0);
+        if (!hidden) log_info("display: the screen has %d pictures a second; %s for it", m.refresh_rate, vsync ? "waiting" : "not waiting");
         return 1;
     }
     if (g_gl) SDL_GL_DeleteContext(g_gl);

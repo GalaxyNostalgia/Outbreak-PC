@@ -66,7 +66,7 @@ what to decompile next.
 | graphics: libgraph double buffering, image uploads, display | `sce_graph.c` + `gs.c` (GS video memory with the real pixel layout, GIF packets, sprites) + `display.c` (SDL2 window, 59.94 Hz) | boot screen works |
 | DMA controller, VIF1, GIF paths | `dma.c`: a send runs the whole DMA chain at once (tags, VIF1, GIF packets into the GS model) and then raises the channel's DMA-end interrupt | works; VU1 microprograms skipped |
 | VU1 programs | `vif1.c` unpacks the packets, `vu1.cpp` does each program's work natively, chosen by the upload's hash | 6 of 27 (what the first room uses): rooms lit or not, characters, shadows |
-| rasterizer | `gsraster.cpp`: SSE4.1, four pixels at a time, shared between the processors; a GPU renderer later | works; no mipmaps, no antialiased edges, no dithering |
+| drawing | `gpu.cpp`: the graphics card, OpenGL 3.3 (see below); `gsraster.cpp`: the reference and the fallback, SSE4.1, four pixels at a time, shared between the processors | works; no mipmaps, no antialiased edges, no dithering |
 | IOP: reboot, modules, SIF RPC, HDD | `sce_sif.c`: reboot and module loads succeed, the HDD drivers report "no device" | done for boot |
 | EE kernel: interrupt/DMA handlers, semaphores | `kernel.c`: handlers are called where the hardware would raise them (v-blank in `sceGsSyncV`, DMA end after a send) | threads to do |
 | hardware registers (timers, GS privileged registers) | `hw.c` (`HW_REG32`/`HW_REG64` in the decomp) | timers, display registers |
@@ -105,8 +105,32 @@ The platform layer is C, with C++17 (no exceptions or RTTI, C interfaces) where 
 - `src/gsraster.cpp`: triangles and sprites, queued and drawn by all processors, each its own rows;
   the queue is finished before anything else touches the memory it draws into.
 - `src/vu1.cpp`: what the game's VU1 programs do.
-- next: a GPU renderer (from the same packets and texture cache) and the Obsrv network layer.
+- `src/gpu.cpp`: the graphics card renderer.
+- next: the Obsrv network layer.
 
 The 32-bit Linux build compiles with `-fno-pie` (it is linked `-no-pie`): position-independent i386
 code spends a register and a call per function on finding its globals, which cost the software GS
 about 8%.
+
+## The two renderers
+
+What draws is a `GsRenderer` (`src/gs_draw.h`): a drawing state, then triangles, sprites and lines. `gs.c` works out the state from the
+GS's registers and doesn't know which of the two it hands it to. GS memory is what they share: a renderer may keep newer pictures than
+memory has, says so (`pending`) and writes them back when asked, and it notices by the pages' write counts when memory was changed by
+somebody else. So F9 can change the renderer in the middle of the game, and what one can't draw is done in memory by `gs.c`.
+
+`gpu.cpp` keeps each buffer the game draws into as a texture. In a normal frame nothing is read back or loaded (the log's `speed:` lines
+count it). What it takes to get the software renderer's picture:
+- the GS samples a pixel at its corner: everything is moved by half a pixel, and a hair back, so that no edge ever goes exactly
+  through a sample (cards needn't agree on the rule for that); the values are put right again in the shader;
+- texture, filter, colour and fog arithmetic in whole numbers; sprites step their texture coordinates in 1/65536 as the software does;
+- depths rounded to the GS's whole numbers. Scenes use the lowest 2^24, menus the highest few, so both ends of the 32 bits fit a float;
+- blending by the card where one factor each for source and destination can say it; the rest (destination alpha, the destination alpha
+  test, odd masks) reads the picture back in the shader, primitive by primitive. Only menus and some subtitles do;
+- the game sets FBMSK to 1 for its frames, which keeps red's lowest bit. It can't be seen, but it cuts every layer of red to an
+  even number, and without it red comes out up to 5 too bright. Such a frame is drawn with red in halves (`halve_red`).
+
+At a higher resolution each original pixel is N * N finer ones, N by the window's size. Everything is the same but the finer samples.
+
+OpenGL and not Direct3D or Vulkan: it runs on every Windows driver since about 2013, SDL has it ready, and Mesa's software driver runs
+the same code on Linux and under Wine, where it's tested. It needs ARB_clip_control (for a depth buffer without rounding).
