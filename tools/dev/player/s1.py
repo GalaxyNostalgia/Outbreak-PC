@@ -10,6 +10,14 @@ def useat(item, z=None, **kw):              # uses an item at its place (a zone 
     z = z or next(z for z in P.zones() if z['kind'] == 4 and z['p'][2] == item)
     q = P.reach(z, 70) or P.front(z); P.go(*q, near=16); P.face(z['x'], z['z']); g.run(20, 'UP'); g.run(4); f = P.flags(); P.use(item, **kw); g.run(20)
     print('used', item, 'vb', g.vb, 'new', sorted(P.flags() - f))
+def has(id): return any(t and t[1] == id for t in P.slots())
+def fetch(id, tries=4):                     # picks up item id, whatever gets in between
+    for k in range(tries):
+        if has(id): return
+        try: P.take(id)
+        except (Stuck, StopIteration) as e: print('  ', id, repr(e)[:80])
+        if not has(id): g.run(60)
+    if not has(id): raise Stuck('no item %d' % id)
 def until(f, n=600, step=10, *b):           # runs until f() (n steps at the most)
     for i in range(n):
         if f(): return True
@@ -95,7 +103,7 @@ def tanker():                               # the valve first, then round the zo
         P.go(11512, 8370, near=25, fear=100); P.at(z); P.press(); g.run(12)
         if any(j[0] == 2 for j in P.jobs()): P.yes(18); g.run(30)
         elif P.foes(300): P.fight(300, 1)
-    P.wait(900, skip=False); mark('valve'); P.take(450); P.go(11880, 8360, near=60); P.turn(0, 0x800); P.use(450); print('lit', 'e26' in P.flags()); mark('fire')
+    P.wait(900, skip=False); mark('valve'); fetch(450); P.go(11880, 8360, near=60); P.turn(0, 0x800); P.use(450); print('lit', 'e26' in P.flags()); mark('fire')
 def swim(x, z, near=25, n=300):
     r = P.room()
     for i in range(n):
@@ -134,5 +142,15 @@ def square():                               # past the officer to Apple Inn
 def bridge():                               # up the steps beside the truck, over the footbridge, down to the main street
     P.door(24); g.run(60); mark('r24'); P.go(13600, 1600, near=40); P.turn(0x4000); until(lambda: P.state()[0] != 2, 200, 5, 'UP')
     until(lambda: P.state()[0] == 2 and not P.busy(), 600); P.door(25); g.run(60); mark('r25')
+def charge():                               # the detonator's two parts, joined and used at the charge
+    P.fine.add(25); fetch(10107); fetch(10106); P.go(13700, 2100, near=80)
+    for k in range(4):
+        if has(10108): break
+        P.use(10106, 1, next(i for i, t in enumerate(P.slots()) if t and t[1] == 10107)); g.run(60)
+    print('joined', P.slots()); mark('deton'); z = next(z for z in P.zones() if z['kind'] == 4)
+    for k in range(4):
+        q = P.reach(z, 220) or (13980, 3530); P.go(*q, near=40); P.face(z['x'], z['z']); g.run(20, 'UP'); P.use(10108, wait=10); g.run(30)
+        if 'e32' in P.flags() or not has(10108): break
+    mark('blast')
 def go_all():
-    for f in (bar, up, hatch, roof, gap, lift, street, alley, tanker, water, sewer, square, bridge): f()
+    for f in (bar, up, hatch, roof, gap, lift, street, alley, tanker, water, sewer, square, bridge, charge): f()

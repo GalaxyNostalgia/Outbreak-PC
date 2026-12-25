@@ -312,9 +312,10 @@ class Player:
         g.tap('CIRCLE', 4, 20)
         for i in range(act): g.tap('DOWN', 4, 14)
         g.tap('CIRCLE', 4, 20)
-        if act2 is not None:
-            if (act2 ^ k) & 1: g.tap('RIGHT', 4, 14)
-            if (act2 ^ k) & 2: g.tap('DOWN', 4, 14)
+        if act2 is not None:                # (the cursor starts on the first of the other items)
+            c = 0 if k else 1
+            if (act2 ^ c) & 1: g.tap('RIGHT' if act2 & 1 else 'LEFT', 4, 14)
+            if (act2 ^ c) & 2: g.tap('DOWN', 4, 14)
             g.tap('CIRCLE', 4, 20)
         for i in range(6):
             if not self.menu(): break
