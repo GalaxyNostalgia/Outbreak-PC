@@ -1,6 +1,8 @@
 # Options the port will have
 
 Everything here is a switch, and with all of them off the game plays like the original disc.
+**Defaults (the user, 2026-12-26):** improvements are ON when the game starts, matters of taste are settings that start OFF, and one
+"Original game" switch turns every one of them off at once. Which is which: "The research report" below.
 None of it is in yet unless it says "works". Mods and patches by other people are the models for what
 an option should do; the code here is the port's own, and they are credited.
 
@@ -38,7 +40,7 @@ Obsrv servers and PS2 players before it is allowed there.
 
 ## Wanted by the user (2026-12-24)
 
-The vanilla game first (see `STATUS.md`), then these, each a switch that is off by default:
+The vanilla game first (see `STATUS.md`), then these, each a switch (defaults: see the top):
 
 - **16:9**, as above. **60 fps** by drawing pictures between the game's 30 steps a second, never by running the steps faster:
   speeds, timers and enemies stay as they are (camera cuts aren't blended). The graphics card renderer it needs is there.
@@ -48,7 +50,32 @@ The vanilla game first (see `STATUS.md`), then these, each a switch that is off 
 - **Partners**: clearer commands (wait, follow, give me that). **Quicksave** offline. **Subtitles, text size, brightness.**
 - **Proximity voice chat**, after online play: its own connection beside the game's, off by default, push to talk, mute per player.
 
-Not wanted: camera-relative ("modern") movement and faster item handling (quick reload, weapon swap, trading). They stay as in the original.
+Not wanted: a new kind of movement, and faster item handling (quick reload, weapon swap, trading). They stay as in the original.
+The original already has camera-relative movement: on the left stick (`game/charmove.c` func_006307E0). The d-pad turns the character.
+Both stay.
+
+**Keeping the direction when the camera changes** (the user, 2026-12-26: whoever holds a direction goes on that way, whatever the camera does).
+The original does this, and the port too (tried in the bar, room 1, with the stick: a cut that turns the view by 146 degrees, and Kevin's
+heading stays 138): at a cut (D_003AEF50.unk4) it keeps the stick's angle (unkFA8, unkFAA) and walks straight on while the stick stays near it.
+Its weak spot: "near" is 0x71C, 10 degrees either way. With the stick 5 degrees off he goes on, with 8 to 40 (as sent to the pad) he turns round toward
+the new camera's direction at once. The improvement: keep the *old camera's* angle as the reference for as long as the stick is held, so that
+small corrections steer as before the cut, and take the new camera's when it's let go or clearly pushed another way. Only our own player's
+input changes; check that it stays so online. The d-pad isn't touched by cuts.
+
+## The research report (2026-12-25)
+
+The user had a report made on what critics and players disliked ("Resident Evil Outbreak PC port fixes.md", 40 numbered points). The file
+isn't here yet: only its chat's summary was read. Its own suggestion, not yet confirmed point by point by the user:
+- on: L1, L2, L3, AI1, AI3, AI4, AI5, CT3, O1, O2, O3, O5, U2, V2, B1, B2, R1
+- settings, off: C1, C2, C3, AI2, AI6, M1, CT2, CAM1, CAM2, D3, G1, G2, S1, U1, V1, A1
+- left as they are: M2, M3, CT1, D1, D2, O4, U3
+
+Known from the summary:
+- loading has three causes: doors, menu screens, and a pause when a partner arrives. Read the data faster; never run the game faster, Obsrv bans
+  that even for loading.
+- partners wander off, waste ammunition and don't come to the rescue: better ones, offline only.
+- nobody found a page that says whether Obsrv allows other programs than the PS2 game: ask its staff before connecting to it.
+- its reported bugs come partly from one fan wiki: look for each in our version first.
 
 ## Third-person camera
 
