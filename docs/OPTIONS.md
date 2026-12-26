@@ -64,18 +64,58 @@ input changes; check that it stays so online. The d-pad isn't touched by cuts.
 
 ## The research report (2026-12-25)
 
-The user had a report made on what critics and players disliked ("Resident Evil Outbreak PC port fixes.md", 40 numbered points). The file
-isn't here yet: only its chat's summary was read. Its own suggestion, not yet confirmed point by point by the user:
-- on: L1, L2, L3, AI1, AI3, AI4, AI5, CT3, O1, O2, O3, O5, U2, V2, B1, B2, R1
-- settings, off: C1, C2, C3, AI2, AI6, M1, CT2, CAM1, CAM2, D3, G1, G2, S1, U1, V1, A1
+A report the user had made on what critics and players disliked (40 numbered points; the user has the file). Its suggestion, not yet
+confirmed point by point; the user asked for the camera point (CAM2, "Keeping the direction" above) himself, so that one is on:
+- on: L1, L2, L3, AI1, AI3, AI4, AI5, CT3, O1, O2, O3, O5, U2, V2, B1, B2, R1, CAM2
+- settings, off: C1, C2, C3, AI2, AI6, M1, CT2, CAM1, D3, G1, G2, S1, U1, V1, A1
 - left as they are: M2, M3, CT1, D1, D2, O4, U3
 
-Known from the summary:
-- loading has three causes: doors, menu screens, and a pause when a partner arrives. Read the data faster; never run the game faster, Obsrv bans
-  that even for loading.
-- partners wander off, waste ammunition and don't come to the rescue: better ones, offline only.
-- nobody found a page that says whether Obsrv allows other programs than the PS2 game: ask its staff before connecting to it.
-- its reported bugs come partly from one fan wiki: look for each in our version first.
+### U2: goals nobody can finish (looked into 2026-12-26)
+
+**The bell of hellfire can't be counted in the original.** The scenario's events are tables (0x359AF0, `submain/records.c`): two conditions, an
+event number, points. Hellfire's event 25, ringing the bell in the lobby (room 35, the button on the front desk, zone of kind 3 with number 96), waits
+for the player's flag 112 (0x70 of D_0048AC10). Nothing sets it: not the scripts of the 24 rooms, nor the scenario's common script (which does set 108 and
+109, the two tags), nor a zone, nor a call in the code with that number. Tried in play: button pressed, "yes": event flags 297 and 298 are set, the bell
+rings, no event; with flag 112 set by hand the event and its 30 points come at once.
+What it blocks: "every event of the five scenarios seen" (fact 0x60, func_0034D6F0), which alone opens collection entry 176, **INFINITY**.
+- The fix: in hellfire, when event flag 298 comes on for the button our own player pressed, set that player's flag 112. One small function called beside
+  func_0034B260, only with the option on. No change to the game's data, nothing sent to others: offline first, online after the check below.
+- Old saves: the bell has to be rung once more; everything already seen stays.
+- Test: press it, "no" first (nothing), then "yes" (event 25, 30 points, once); the results screen's list; a save with all other events, then INFINITY.
+
+**Entries that nothing opens.** Of the collection's 179, seven have an empty list of facts (0x359EF0), offline and online: 141-144 (films), 154 (a sound), 173 and
+174 (extras; the screen's text has lines for an "EXTRA scenario" and "PARTNER SELECT" that no entry uses). The facts for decisions, decisions' four
+pair endings (0x66-0x69, events 38-41) open nothing, and there are four films without a fact: most likely they belong together. To do: look at what the
+films are, then let those facts open them. 173 / 174: see whether anything behind them exists before offering them.
+
+**Online only:** the count of clears that gives a character other clothes (`wardrobe`, func_0034BBC0) runs only online and not alone. The option counts
+offline clears too. The facts that open the collection count clears of both kinds.
+Still to check: that each of the other events can happen (the same search for the other four scenarios), and that each of the 260 files and special
+items is placed offline.
+
+### The other points against the code
+
+| point | what the code says, how to do it |
+|---|---|
+| L1 doors | Mostly done by being a port: 0.77 s out of play a door (scenario 1, four doors, measured here without a window). To see on the user's machine. Left: the PS2's waits, if any show. Online: ask whether being first in a room is a problem |
+| L2 menu screens, L3 a partner arriving | not measured yet: same way as the doors, then decide |
+| AI1, AI2, AI4, AI5 partners | the partners' code is all in C (`single/partner.c`, `fight.c`, `pickup.c`, `pmoves.c`) and runs only offline. It has helping up, coming to help and coming for an item; find what makes them give up |
+| AI3, C3 where others are | the map already draws the other players' marks, with a state (fine, danger, down, dead: mapdata.c 4550). Add who holds a key item |
+| AI6 choosing partners | the collection's text has "PARTNER SELECT", see U2 |
+| B1 freezes | the alley one is of the US version. The Northwest Passage one is online: play many ad-libs there on a local server. A voice line that doesn't come must never be waited for |
+| B2 the Hive's dead end | one source: kill the giant leech with a partner turned leech man, see if the way out still opens |
+| CAM2 | above |
+| CT3 delay | measure from pad to picture first |
+| D3 | only offline; find File 2's rule first |
+| G2 | the glint of items is in roomitems.c / frame.c (959, 996); give it to special items |
+| M1 | the menus are drawn over a running game; stop the steps while one is open, offline only |
+| O1-O5 | with online play; O3 holds already: the game's steps go by the clock. `--fast` must be refused online |
+| S1 | the save's making and reading are in submain/midsave.c; what removes it isn't traced yet. Keep it, and a few slots |
+| U1 | the bits at 0x4094 of the system save, and the scenarios' `open`. On a copy of the save, never the user's own |
+| V1, V2, CAM1, CT2, C1, C2, R1, A1 | as described in the sections of this file |
+
+Nobody found a page that says whether Obsrv allows other programs than the PS2 game: ask its staff before connecting to it. Never run the game faster there:
+they ban for it, even for loading.
 
 ## Third-person camera
 

@@ -249,6 +249,8 @@ Plays the test build with the pad, about 700 v-blanks a second without drawing. 
   registers hold at each call. `sd.py ADDR n h`: main's small data. `clean.py`: a draft shortened for reading. `dk.sh`: drafts a kind.
 - `sh two.sh`: one build, then /tmp/w/j1 and /tmp/w/j2 (shell files that set the variables and call r5.sh) at once. Never start two
   r5.sh yourself: their builds collide. `USHP=300`: our player's hp.
+- `events.py`: the scenarios' event tables and what opens each collection entry (OPTIONS.md, U2). A scenario's common script is in every room's dump: copy one to
+  `room_0.bin` and run `rscr.py 0`.
 - A scenario's puzzles: `PY=rsdump.py sh r5.sh ...` (STAY=40, all rooms) keeps the rooms' scripts in /tmp/w/rs (kept too in the pack:
   `~/outbreak-work/roomscripts`); `python3 rscr.py all D0` lists the scenario's jobs each room starts, `python3 rscr.py 78` a room's
   whole script. The bit of an `ED n 1` / `E3 n 1` before a job is what its zone sets: `AT="78+800:s37" PY=jobs.py sh r5.sh p 78 8000`
