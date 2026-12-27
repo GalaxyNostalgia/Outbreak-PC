@@ -108,6 +108,12 @@ How: OPTIONS.md, "The improvements that are in". Tests without a window: `OUTBRE
   a few hundred pixels at most, on edges. Kevin at 4x looked at. A camera's cut has no picture between. `N between steps` in the log's `speed:` line counts them.
 - Both seen under Wine in a 1280x720 screen (16:9 also at 4:3 and with "Original game"). Not on real Windows or a card. Cost of 60 there: about 3 ms of the processor for each v-blank, twice the drawing.
 
+### Controllers (2026-12-27)
+
+`sh tools/dev/padtest.sh` runs pad.c against controllers that SDL makes up: buttons, own buttons kept in settings.txt, every angle of the stick, motors, two controllers, one taken away.
+**No real controller has been tried with it** (nor its page's "press the button"). Vibration found the game's patterns (0x00217130) with pointers to odd addresses that gen_data had left as numbers
+(`pointer` in `config/f1.json`); the others in `gen_report.txt` were looked through: real numbers. `OUTBREAK_TRACE_PAD=1` logs what the motors are told.
+
 ### Sound: in since 2026-12-24 (night), not yet heard by anyone
 
 - `src/audio.cpp`: one mixer at 48 kHz. With a window it runs on SDL's audio thread; headless, each v-blank mixes its 800.8 frames, so a run
@@ -195,7 +201,7 @@ D_0048BF60 (state, +0xC4 options), D_00720BE0+4 (1 item page, 2 map, 4 options) 
 is above 1 only during a movie (their comments in game.h say less).
 
 The options window (F1) was tried under Wine: each page, changing keys, both renderers, resolutions, full screen, in a movie and in a room, without OpenGL,
-and that everything is remembered. Not tried: a real controller on its page, the sound by ear.
+and that everything is remembered. Not tried: the sound by ear.
 
 ## Missing, in the order planned
 

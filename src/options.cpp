@@ -7,6 +7,7 @@
 #ifdef HAVE_SDL2
 #define SDL_MAIN_HANDLED
 #include "options.h"
+#include "controller.h"
 #include "display.h"
 #include "improve.h"
 #include "keys.h"
@@ -24,7 +25,6 @@
 #include "imgui_impl_sdlrenderer2.h"
 #include "roboto_latin.h"
 
-extern "C" const char *pc_pad_name(void);
 
 namespace {
 SDL_Window *window;
@@ -33,6 +33,7 @@ bool ready, is_open;
 float font_px;                  /* the size the letters were made for */
 Uint32 started;                 /* the first seconds say which key opens it */
 int asking = -1, instead = -1;  /* the action that waits for a key, and the key it replaces (-1: one more) */
+int asking_pad = -1;            /* what waits for a button of the controller */
 bool ask_soon;                  /* open the "press a key" box */
 
 const ImVec4 kText(.84f, .86f, .92f, 1), kDim(.55f, .58f, .68f, 1), kGreen(.30f, .92f, .38f, 1), kBlue(.33f, .42f, .88f, 1);
@@ -267,7 +268,34 @@ void controller() {
     heading("Connected");
     const char *name = pc_pad_name();
     ImGui::TextUnformatted(name ? name : "No controller. Connect one at any time, it works at once.");
+    if (pc_pad_unknown()) {
+        note("One that isn't known: its buttons can't be told apart. A file gamecontrollerdb.txt (SDL's list of controllers) beside the game may help:");
+        note(pc_pad_unknown());
+    }
+    note(pc_pad_is_sony() ? "L3 and R3 pressed together open and close this window." : "Both sticks pressed together open and close this window.");
+    const float wide = ImGui::GetContentRegionAvail().x * .5f;
+    heading("Vibration and sticks");
+    ImGui::SetNextItemWidth(wide);
+    ImGui::SliderInt("Vibration", &settings.vibration, 0, 100, "%d %%", ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        settings_save();
+        pc_pad_rumble_test();
+    }
+    if (name && !pc_pad_can_rumble()) note("This controller has no motors, or doesn't say so.");
+    note("The game's own options (Esc) also have a switch for it.");
+    ImGui::SetNextItemWidth(wide);
+    ImGui::SliderInt("Dead zone", &settings.dead_zone, 0, 60, settings.dead_zone ? "%d %%" : "the PS2 game's", ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemDeactivatedAfterEdit()) settings_save();
+    note("How far a stick has to be pushed before it counts. More, if the character walks by itself; less, for a finer feel. "
+         "The PS2 game leaves out a third of the way, and slight angles with it; so does \"Original game\".");
     heading("Buttons");
+    if (ImGui::Button("Back to the first buttons")) {
+        pad_map_defaults();
+        settings_save();
+    }
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("Click one to change it. The one that had it before gets the old one.");
     bool a = settings.confirm_a != 0;
     if (ImGui::Checkbox("Confirm and attack with the lower button (A, or Cross)", &a)) {
         settings.confirm_a = a;
@@ -275,22 +303,36 @@ void controller() {
     }
     note("Off, it is as on a Japanese PS2: the right button (B, Circle) confirms and the lower one cancels and runs.");
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * .3f));
-    static const char *const rows[][2] = {
-        {"Left stick", "walk, by what the camera shows"}, {"D-pad", "walk, turning the character"}, {nullptr, "confirm, attack, use"}, {nullptr, "cancel, run (hold); special move while aiming"},
-        {"X (Square)", "speak"}, {"Y (Triangle)", "map"}, {"RB (R1)", "aim at the nearest enemy"}, {"RT (R2)", "aim straight ahead"},
-        {"LB (L1)", "reload (hold)"}, {"LT (L2)", "with the right stick: names, yes, no"}, {"Right stick", "Go! Come on! Help! Thanks!  Pressed: Wait!"},
-        {"Start", "items"}, {"Back (Select)", "the game's own options"}};
+    static const struct { int what; const char *text; } rows[] = {
+        {PADDO_CIRCLE, "confirm, attack, use"}, {PADDO_CROSS, "cancel, run (hold); special move while aiming"}, {PADDO_SQUARE, "speak"}, {PADDO_TRIANGLE, "map"},
+        {PADDO_R1, "aim at the nearest enemy"}, {PADDO_R2, "aim straight ahead"}, {PADDO_L1, "reload (hold)"}, {PADDO_L2, "with the right stick: names, yes, no"},
+        {PADDO_START, "items"}, {PADDO_SELECT, "the game's own options"}, {PADDO_R3, "Wait!"}, {PADDO_L3, "(nothing in play)"},
+        {PADDO_UP, "D-pad: walk, turning the character"}, {PADDO_DOWN, "D-pad"}, {PADDO_LEFT, "D-pad"}, {PADDO_RIGHT, "D-pad"},
+        {PADDO_TURN, "quick turn, with one button"}, {PADDO_SPECIAL, "special move, with one button (Kevin's kick, a tackle...)"}};
     if (ImGui::BeginTable("pad", 2, ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn("b", ImGuiTableColumnFlags_WidthStretch, .28f);
-        ImGui::TableSetupColumn("d", ImGuiTableColumnFlags_WidthStretch, .72f);
-        int k = 0;
+        ImGui::TableSetupColumn("b", ImGuiTableColumnFlags_WidthStretch, .30f);
+        ImGui::TableSetupColumn("d", ImGuiTableColumnFlags_WidthStretch, .70f);
         for (const auto &r : rows) {
+            /* confirm_a changes the first two round after the map */
+            const int what = a && r.what <= PADDO_CROSS ? PADDO_CIRCLE + PADDO_CROSS - r.what : r.what;
+            ImGui::PushID(r.what);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            if (r[0]) ImGui::TextUnformatted(r[0]);
-            else ImGui::TextUnformatted((k++ == 0) == a ? "A (Cross)" : "B (Circle)");
+            if (ImGui::Button(pad_button_name(pad_map[what]))) {
+                asking_pad = what;
+                ask_soon = true;
+            }
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(r[1]);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(r.text);
+            ImGui::PopID();
+        }
+        for (const auto &r : {std::pair("Left stick", "walk, by what the camera shows"), std::pair("Right stick", "Go! Come on! Help! Thanks!")}) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(r.first);
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(r.second);
         }
         ImGui::EndTable();
     }
@@ -305,8 +347,11 @@ void ask() {
     }
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(.5f, .5f));
     if (ImGui::BeginPopupModal("Press a key", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
-        if (asking < 0) {
+        if (asking < 0 && asking_pad < 0) {
             ImGui::CloseCurrentPopup();
+        } else if (asking_pad >= 0) {
+            ImGui::TextUnformatted("Press the button on the controller.");
+            ImGui::TextDisabled("Esc: leave it as it is.  Delete: no button for this");
         } else {
             const char *what, *group;
             ImGui::Text("Press the key or mouse button for \"%s\".", keys_action(asking, &what, &group));
@@ -325,9 +370,15 @@ void answer(int key) {
     asking = instead = -1;
 }
 
+void answer_pad(int button) {
+    pad_map_bind(asking_pad, button);
+    settings_save();
+    asking_pad = -1;
+}
+
 void set_open(bool on) {
     is_open = on;
-    asking = instead = -1;
+    asking = instead = asking_pad = -1;
     ImGui::GetIO().ClearInputKeys();
 }
 }  // namespace
@@ -354,7 +405,23 @@ extern "C" int options_event(const void *ev) {
         if (!e->key.repeat) set_open(!is_open);
         return 1;
     }
+    if (e->type == SDL_CONTROLLERBUTTONDOWN && asking_pad < 0 &&
+        (e->cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSTICK || e->cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)) {
+        SDL_GameController *pad = SDL_GameControllerFromInstanceID(e->cbutton.which);
+        if (pad && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSTICK) && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK)) {
+            set_open(!is_open);
+            return 1;
+        }
+    }
     if (!is_open) return 0;
+    if (asking_pad >= 0 && !ask_soon) {
+        if (e->type == SDL_KEYDOWN && e->key.keysym.scancode == SDL_SCANCODE_ESCAPE) asking_pad = -1;
+        else if (e->type == SDL_KEYDOWN && e->key.keysym.scancode == SDL_SCANCODE_DELETE) pad_map[asking_pad] = -1, asking_pad = -1, settings_save();
+        else if (e->type == SDL_CONTROLLERBUTTONDOWN) answer_pad(e->cbutton.button);
+        else if (e->type == SDL_CONTROLLERAXISMOTION && e->caxis.axis >= SDL_CONTROLLER_AXIS_TRIGGERLEFT && e->caxis.value > 16000)
+            answer_pad(e->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? PADIN_LT : PADIN_RT);
+        if (e->type == SDL_KEYDOWN || e->type == SDL_CONTROLLERBUTTONDOWN || e->type == SDL_CONTROLLERAXISMOTION) return 1;
+    }
     if (asking >= 0 && !ask_soon) {
         static const int mouse[] = {-1, KEY_MOUSE_LEFT, KEY_MOUSE_MIDDLE, KEY_MOUSE_RIGHT, KEY_MOUSE_BACK, KEY_MOUSE_FORWARD};
         if (e->type == SDL_KEYDOWN) {

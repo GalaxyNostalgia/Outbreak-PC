@@ -12,6 +12,8 @@ typedef struct {
     int volume;         /* 0-100: everything */
     int quiet_behind;   /* 1: silent while another window is in front */
     int confirm_a;      /* 1: the pad's lower button confirms (A, Cross) and the right one cancels; 0: as in Japan */
+    int vibration;      /* 0-100: how strong the controller shakes (the game's own options switch it on and off) */
+    int dead_zone;      /* 0-60 percent: how far a stick has to be pushed; 0: only the game's own */
     int original;       /* 1: the original game: none of the improvements */
     int improve[PC_IMPROVEMENTS];   /* 1: on (improve.c) */
 } Settings;

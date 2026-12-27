@@ -359,6 +359,7 @@ static void keep_report(void) {
 
 void pc_pad_sdl_event(const void *ev);
 void pc_pad_wait_release(void);
+void pc_pad_quiet(void);
 
 int display_has_gpu(void) { return g_gl != NULL; }
 int display_is_software(void) { return !using_gpu(); }
@@ -411,6 +412,7 @@ static void pump(void) {
 
 /* The game stands still while the options window is open. */
 static void wait_for_options(void) {
+    pc_pad_quiet();
     pc_pad_wait_release();
     audio_pause(1);
     while (options_open()) {

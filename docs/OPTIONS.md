@@ -23,6 +23,7 @@ a page "Improvements" with the "Original game" switch at its top comes with the 
 |---|---|---|
 | 16:9 | in play the room is shown wider in a wide window (up to 16:9; beyond that black at the sides): the game sends what lies beyond the TV's edge anyway. Menus, text and item pictures keep their shape, what covers the whole screen goes on covering it. Films and cutscenes with black bars fill the screen without them, title, menus and results stay 4:3 | improve.c improve_shape, gs.h GsShape, gpu.cpp `column`, `begin_picture` |
 | 60 pictures a second | the game's 30 steps stay; between two of them a picture with every vertex half way. Not between two cameras. What the processor draws itself (sparks, some smoke, menus) still moves 30 times a second. The picture comes one v-blank (1/60 s) later than without | vu1.cpp "One step of the game ago", gpu.cpp "Pictures between two steps" |
+| controllers (page "Controller") | **Vibration**: the game's own patterns on the controller's motors, its strength to choose. **Own buttons** for everything, and two that the PS2 pad has none for: the quick turn and the special move. **Dead zone**: a round one of 12% (0 to 60) instead of the game's third of the way on each axis, which also bends a slight angle to straight ahead (up to 32 degrees at a push of 60%; now 0.7); "Original game" has the PS2's. The controller used last counts; both sticks pressed open the options; `gamecontrollerdb.txt` beside the program is read | pad.c, padmap.c, `tools/dev/padtest.sh` |
 | keep walking when the camera changes (CAM2) | the camera under which the stick was first pushed counts until it's let go or pushed more than 60 degrees another way; through a door: on the way we came out | improve.c, charmove.c func_006307E0 |
 | shadows stay on the ground | a character's shadow is a body cut out of light, from the limbs down to 200 below the hips: on stairs it comes out at the wall below. Now it ends a step under the lowest floor it can fall on, and is closed there | ingame.c shadow_end, func_00347D60 |
 | clean start and end of cutscenes | those drawn by the game (not the movies) begin with one picture without room and camera, and go on for 8 v-blanks after their end, in which characters move on without the things in their hands; and the PC's loading held the last of them. The screen is black for those | gametask.c func_005BD690, improve.c |
@@ -72,8 +73,7 @@ The vanilla game first (see `STATUS.md`), then these, each a switch (defaults: s
   A key means what fits: play, menu, question, movie. WASD is the left stick (walks by the camera, keeps its way over a cut), the arrows the
   PS2's d-pad. The game's controller types A-F don't change the keys. All in `controls.txt` beside the program, written at the first start.
 - **Controllers**: Xbox, PlayStation and third-party ones. `src/pad.c` takes any pad SDL has a mapping for, the first one connected.
-  Missing: vibration (libdbc's motors), remapping of the pad, a file of mappings for pads SDL doesn't know, a dead zone,
-  the pad's own button pictures, and the choice of Circle or Cross (B or A) to confirm.
+  Works: vibration, own buttons, dead zone, mappings from a file, Circle or Cross (B or A) to confirm. Missing: the pad's own button pictures.
 - **Partners**: clearer commands (wait, follow, give me that). **Quicksave** offline. **Subtitles, text size, brightness.**
 - **Proximity voice chat**, after online play: its own connection beside the game's, off by default, push to talk, mute per player.
 

@@ -135,7 +135,7 @@ const char *keys_action(int a, const char **what, const char **group) {
 /* The keys of an action, the first ones first. */
 int keys_of(int a, int *list, int max) {
     int n = 0;
-    for (int k = 0; k < KEY_COUNT && n < max; k++)
+    for (int k = 0; k < KEY_PAD_TURN && n < max; k++)
         if (g_does[k] >> a & 1) list[n++] = k;
     return n;
 }
@@ -241,6 +241,8 @@ static uint16_t button_for(uint32_t what) {
 
 void keys_event(int key, int down, uint32_t vblank) {
     Key *k;
+    g_does[KEY_PAD_TURN] = 1u << TURN;
+    g_does[KEY_PAD_SPECIAL] = 1u << SPECIAL;
     if (key < 0 || key >= KEY_COUNT || !g_does[key]) return;
     k = &g_key[key];
     if (down) {
