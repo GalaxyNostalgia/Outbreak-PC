@@ -62,6 +62,26 @@ the new camera's direction at once. The improvement: keep the *old camera's* ang
 small corrections steer as before the cut, and take the new camera's when it's let go or clearly pushed another way. Only our own player's
 input changes; check that it stays so online. The d-pad isn't touched by cuts.
 
+## Which options work online
+
+The user (2026-12-27): playing on Obsrv must stay possible with the improvements on, not only with "Original game". So every option gets one of
+three classes when it is written, and the program applies it by itself when a match starts (and puts the player's choice back afterwards):
+
+| class | what it is | options |
+|---|---|---|
+| ours alone | picture, sound, input: what is sent to the others is the same as without it | renderer, resolution, 16:9, 60 fps (pictures between the steps), text size, brightness, controllers, CT3, CAM2, O2, U2's bell (only our own save) |
+| ask first | sends nothing new, but changes when we do something or what we can see or do | faster doors (L1), L2, L3, the third-person camera with its crosshair (CAM1, CT2), no fog |
+| offline only | changes the game's own course | the partners (AI1-AI6), pause (M1), item pickup while crawling (D3), quicksave (S1), quick reload |
+
+"Ask first" stays off online until Obsrv's staff has said yes. Test for the first class: the same input with the option on and off must send byte for byte the same
+messages (docs/NETWORK.md of the decomp, the testing plan). The game's steps never go faster than 30 a second online.
+
+**Voice chat (C1) and text (C2)** never touch the game's connection: a second one, from port to port through a small voice server of our own (not
+Obsrv's; a direct connection would show strangers our address). Who hears whom comes from what the game knows already: each player's room and place, sent by
+every console, so nothing has to be added for it. Volume by distance, muffled from the next room, nothing from far away. Players on a PS2 or
+emulator play in the same match and simply have no voice. Off by default, push to talk, mute per player. Open: how two ports find out that they are in
+the same match without telling anyone else (a key made from the match's data), and who runs the server. Opus (BSD) for the sound, SDL2 for the microphone.
+
 ## The research report (2026-12-25)
 
 A report the user had made on what critics and players disliked (40 numbered points; the user has the file). Its suggestion, not yet
