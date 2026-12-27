@@ -7,6 +7,7 @@
 #include "remote.h"
 #include "gpu.h"
 #include "gs.h"
+#include "improve.h"
 #include "audio.h"
 #include "log.h"
 #include "options.h"
@@ -220,7 +221,10 @@ static void dump_frame(int w, int h, const char *tag) {
 }
 
 static int grab(int *w, int *h) {
-    return gs_read_display(g_pixels, w, h, MAX_W, MAX_H);
+    if (!gs_read_display(g_pixels, w, h, MAX_W, MAX_H)) return 0;
+    if (improve_hidden())
+        for (int i = 0; i < *w * *h; i++) g_pixels[i] = 0xFF000000u;
+    return 1;
 }
 
 /* The picture on screen now, for remote.c. */
@@ -288,7 +292,10 @@ static void present(void) {
         if (ww < 1 || wh < 1) return;
         if (using_gpu()) {
             choose_scale(ww, wh);
-            gpu_present(ww, wh, NULL, 0, 0);
+            gpu_set_fine(pc_improved(PC_MOVIES));
+            static const uint32_t black[4] = {0xFF000000u, 0xFF000000u, 0xFF000000u, 0xFF000000u};
+            if (improve_hidden()) gpu_present(ww, wh, black, 2, 2);
+            else gpu_present(ww, wh, NULL, 0, 0);
         } else if (have) {
             gpu_present(ww, wh, g_pixels, w, h);
         }

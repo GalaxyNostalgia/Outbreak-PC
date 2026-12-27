@@ -23,6 +23,7 @@ extern const GsRenderer gpu_renderer;
 void gpu_set_scale(int scale);
 int gpu_scale(void);
 int gpu_max_scale(void);
+void gpu_set_fine(int on);      /* movies enlarged with a sharper filter (1, the default) or straight between their pixels */
 
 /* The picture on screen into the window (w * h pixels), in a TV's 4:3; with pixels (0xAARRGGBB, pw * ph)
  * that picture instead: what the software renderer drew. The caller swaps the buffers. */

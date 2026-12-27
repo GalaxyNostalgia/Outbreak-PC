@@ -1,6 +1,7 @@
 /* What the player chose in the options window (options.cpp), kept in settings.txt beside the program. */
 #ifndef SETTINGS_H
 #define SETTINGS_H
+#include "pcport.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -11,6 +12,8 @@ typedef struct {
     int volume;         /* 0-100: everything */
     int quiet_behind;   /* 1: silent while another window is in front */
     int confirm_a;      /* 1: the pad's lower button confirms (A, Cross) and the right one cancels; 0: as in Japan */
+    int original;       /* 1: the original game: none of the improvements */
+    int improve[PC_IMPROVEMENTS];   /* 1: on (improve.c) */
 } Settings;
 extern Settings settings;
 void settings_load(const char *path);

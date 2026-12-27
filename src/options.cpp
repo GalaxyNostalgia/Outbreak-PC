@@ -8,6 +8,7 @@
 #define SDL_MAIN_HANDLED
 #include "options.h"
 #include "display.h"
+#include "improve.h"
 #include "keys.h"
 #include "pad_bits.h"
 #include "settings.h"
@@ -153,6 +154,34 @@ void picture() {
     note("While playing: F9 changes the renderer, F10 the resolution, F11 full screen. F12 saves what is on screen for a report. "
          "Brightness is in the game's own options (Esc).");
     if (changed) settings_save();
+}
+
+/* What the port does better than the original. All of it is on at the start. */
+void improved() {
+    heading("All at once");
+    bool original = settings.original != 0;
+    if (ImGui::Checkbox("Original game", &original)) {
+        settings.original = original;
+        settings_save();
+    }
+    note("The game as it is on the disc: everything below is off while this is on. Your choices are kept.");
+    heading("Improvements");
+    ImGui::BeginDisabled(original);
+    for (int i = 0; i < PC_IMPROVEMENTS; i++) {
+        const Improvement &m = improvements[i];
+        bool on = settings.improve[i] != 0 && !original;
+        ImGui::PushID(i);
+        if (ImGui::Checkbox(m.name, &on)) {
+            settings.improve[i] = on;
+            settings_save();
+        }
+        ImGui::Indent(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
+        note(m.what);
+        if (m.online == IMPROVE_OFFLINE) note("Off by itself when you play online.");
+        ImGui::Unindent(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::PopID();
+    }
+    ImGui::EndDisabled();
 }
 
 void sound() {
@@ -367,7 +396,7 @@ extern "C" void options_draw(void) {
         ImGui::Begin("hint", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
         ImGui::TextColored(kGreen, "F1");
         ImGui::SameLine();
-        ImGui::TextUnformatted("options: picture, sound, keys, controller");
+        ImGui::TextUnformatted("options: picture, improvements, sound, keys, controller");
         ImGui::End();
     } else {
         const float high = all.y * .84f, wide = std::min(all.x * .92f, high * 1.25f);
@@ -376,7 +405,7 @@ extern "C" void options_draw(void) {
         bool keep = true;
         if (ImGui::Begin("OPTIONS", &keep, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse)) {
             static const struct { const char *name; void (*show)(); } tabs[] = {
-                {"Picture", picture}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller}};
+                {"Picture", picture}, {"Improvements", improved}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller}};
             const float foot = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
             if (ImGui::BeginTabBar("tabs")) {
                 for (const auto &t : tabs) {

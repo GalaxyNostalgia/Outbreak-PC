@@ -19,6 +19,7 @@
 #include "cri.h"
 #include "iso9660.h"
 #include "log.h"
+#include "pcport.h"
 
 #define PLM_NO_STDIO
 #define PL_MPEG_IMPLEMENTATION
@@ -51,6 +52,7 @@ typedef struct {
     int which;
     uint8_t *rgba;              /* the decoded frame before it's cut into macroblocks */
     int width, height;          /* rounded up to whole macroblocks */
+    plm_plane_t clean[3];       /* the picture without its blocks' edges */
 } Player;
 
 /* ---- reading the movie from the disc ---- */
@@ -141,11 +143,69 @@ static plm_frame_t *next_frame(Player *p) {
     return NULL;
 }
 
+/* --- Cleaned pictures (the improvement "Smoother movies") ---
+ * The movies have few bits (500 to 700 kbit/s), and MPEG-1 decodes each 8x8 block by itself: their edges show, and the colour, kept
+ * for every second pixel only, comes out in 2x2 squares. */
+
+/* The edges between blocks (every 8th pixel, step apart; the lines are next apart) made softer where the step looks like the
+   coder's, not the picture's: small, and both sides flat. */
+static void soften(uint8_t *d, int n, int step, int lines, int next) {
+    for (int l = 0; l < lines; l++, d += next)
+        for (int i = 8; i < n; i += 8) {
+            uint8_t *q = d + i * step;
+            const int q0 = q[0], q1 = q[step], q2 = q[2 * step], p0 = q[-step], p1 = q[-2 * step], p2 = q[-3 * step], by = q0 - p0;
+            if (by == 0 || abs(by) > 14 || abs(p1 - p0) > 5 || abs(q1 - q0) > 5) continue;
+            q[-step] = (uint8_t)(p0 + by * 3 / 8);
+            q[0] = (uint8_t)(q0 - by * 3 / 8);
+            if (abs(p2 - p0) <= 5) q[-2 * step] = (uint8_t)(p1 + by / 6);
+            if (abs(q2 - q0) <= 5) q[step] = (uint8_t)(q1 - by / 6);
+        }
+}
+
+static const plm_plane_t *cleaned(Player *p, int which, const plm_plane_t *from) {
+    plm_plane_t *to = &p->clean[which];         /* (a copy: the decoder builds the next pictures on its own) */
+    const int w = (int)from->width, h = (int)from->height;
+    if (to->width != from->width || to->height != from->height) {
+        free(to->data);
+        to->data = malloc((size_t)w * h);
+        to->width = from->width;
+        to->height = from->height;
+    }
+    memcpy(to->data, from->data, (size_t)w * h);
+    soften(to->data, w, 1, h, w);
+    soften(to->data, h, w, w, 1);
+    return to;
+}
+
+static uint8_t byte_of(int v) { return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); }
+
+/* plm_frame_to_rgba, but rounded (cutting off makes dark pictures a shade greener); clean: without the blocks' edges, and the
+   colours between their samples, which lie between two pixels each way */
+static void to_rgba(Player *p, const plm_frame_t *f, uint8_t *out, int stride, int clean) {
+    const plm_plane_t *Y = clean ? cleaned(p, 0, &f->y) : &f->y, *B = clean ? cleaned(p, 1, &f->cb) : &f->cb, *R = clean ? cleaned(p, 2, &f->cr) : &f->cr;
+    const int w = (int)f->width, h = (int)f->height, cw = (w + 1) / 2, ch = (h + 1) / 2;
+    for (int y = 0; y < h; y++) {
+        const int c0 = y / 2, c1 = !clean ? c0 : y & 1 ? (c0 + 1 < ch ? c0 + 1 : c0) : (c0 ? c0 - 1 : 0);
+        const uint8_t *yy = Y->data + (size_t)y * Y->width;
+        const uint8_t *b0 = B->data + (size_t)c0 * B->width, *b1 = B->data + (size_t)c1 * B->width;
+        const uint8_t *r0 = R->data + (size_t)c0 * R->width, *r1 = R->data + (size_t)c1 * R->width;
+        uint8_t *o = out + (size_t)y * stride;
+        for (int x = 0; x < w; x++, o += 4) {
+            const int d0 = x / 2, d1 = !clean ? d0 : x & 1 ? (d0 + 1 < cw ? d0 + 1 : d0) : (d0 ? d0 - 1 : 0);
+            const int cb = 9 * b0[d0] + 3 * (b0[d1] + b1[d0]) + b1[d1] - 2048, cr = 9 * r0[d0] + 3 * (r0[d1] + r1[d0]) + r1[d1] - 2048;     /* x 16 */
+            const int l = (yy[x] - 16) * 76309 + 32768;                                /* (the numbers of plm_frame_to_rgba) */
+            o[0] = byte_of((l + cr * 6537) >> 16);
+            o[1] = byte_of((l - cb * 1605 - cr * 3330) >> 16);
+            o[2] = byte_of((l + cb * 8263) >> 16);
+        }
+    }
+}
+
 /* RGBA rows -> 16x16 macroblocks, column by column, alpha 0x80 (1.0 on the GS). */
 static void to_macroblocks(Player *p, plm_frame_t *f, uint8_t *out) {
     int w = p->width, h = p->height;
     memset(p->rgba, 0, (size_t)w * h * 4);
-    plm_frame_to_rgba(f, p->rgba, w * 4);
+    to_rgba(p, f, p->rgba, w * 4, pc_improved(PC_MOVIES));
     for (int bx = 0; bx < w / 16; bx++)
         for (int by = 0; by < h / 16; by++)
             for (int y = 0; y < 16; y++) {
@@ -171,6 +231,7 @@ static void ply_destroy(MwPly *ply) {
     Player *p = (Player *)ply;
     close_file(p);
     free(p->rgba);
+    for (int i = 0; i < 3; i++) free(p->clean[i].data);
     free(p);
 }
 

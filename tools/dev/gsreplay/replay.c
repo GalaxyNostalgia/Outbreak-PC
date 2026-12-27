@@ -158,6 +158,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc) scale = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--gpu")) use_gpu = 1;
         else if (!strcmp(argv[i], "--big")) big = 1;
+        else if (!strcmp(argv[i], "--straight")) gpu_set_fine(0);          /* movies enlarged as before the improvement */
         else if (!strcmp(argv[i], "--frames")) frames = 1;
         else if (!strcmp(argv[i], "--each")) each = 1;
         else if (!strcmp(argv[i], "--cmp")) cmp = 1;

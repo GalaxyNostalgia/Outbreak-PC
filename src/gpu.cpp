@@ -113,7 +113,7 @@ layout(location = 0, index = 1) out vec4 o1;
 #define FOG u[1].y
 #define BLEND u[1].w
 #define FEEDBACK u[5].z
-#define SMOOTH u[9].w                   // a sprite of a movie or another full-colour picture
+#define SMOOTH u[9].w                   // a sprite of a movie or another full-colour picture (2: enlarged better)
 #define HALF_RED u[9].y                 // the target holds red in halves (halve_red)
 
 ivec4 bytes(vec4 c) { return ivec4(c * 255.0 + 0.5); }
@@ -144,6 +144,11 @@ ivec4 texel(ivec2 c) {
     return as_texel(bytes(texelFetch(picture, min(c, textureSize(picture, 0) - 1), 0)));
 }
 
+// Catmull-Rom's weights for the four pixels round t (0-1 between the middle two)
+vec4 cubic(float t) {
+    return vec4(((2.0 - t) * t - 1.0) * t, (3.0 * t - 5.0) * t * t + 2.0, ((4.0 - 3.0 * t) * t + 1.0) * t, (t - 1.0) * t * t) * 0.5;
+}
+
 // an interpolated value at the pixel's corner itself (see the vertex shader)
 #define EXACT(v) ((v) - dFdx(v) * (1.0 / 32.0) - dFdy(v) * (1.0 / 128.0))
 
@@ -152,6 +157,23 @@ ivec4 sample_texture(vec4 tc) {
     if (SMOOTH != 0 && origin.z >= 0 && size.x > 1.0) {
         // between the original's pixels, not steps of them
         ivec2 s = ivec2(size.x), p = max(ivec2(gl_FragCoord.xy) - origin.xy * s, ivec2(0)), f = p % s, g = s - f;
+        if (SMOOTH == 2) {
+            // sharper than straight lines between the pixels; kept between the nearest four, so that edges get no halo
+            ivec2 last = origin.zw - origin.xy, m = p / s;
+            vec4 wx = cubic(float(f.x) / size.x), wy = cubic(float(f.y) / size.x), sum = vec4(0.0), lo = vec4(255.0), hi = vec4(0.0);
+            for (int j = 0; j < 4; j++) {
+                for (int i = 0; i < 4; i++) {
+                    vec4 c = vec4(texel((uv.xy + uv.zw * clamp(m + ivec2(i, j) - 1, ivec2(0), last)) >> 16));
+                    sum += c * wx[i] * wy[j];
+                    if ((i == 1 || i == 2) && (j == 1 || j == 2)) {
+                        lo = min(lo, c);
+                        hi = max(hi, c);
+                    }
+                }
+            }
+            vec4 room = (hi - lo) * 0.15;
+            return ivec4(clamp(sum, max(lo - room, 0.0), min(hi + room, 255.0)) + 0.5);
+        }
         ivec2 a = p / s, b = min(a + 1, origin.zw - origin.xy);
         a = (uv.xy + uv.zw * a) >> 16;
         b = (uv.xy + uv.zw * b) >> 16;
@@ -366,6 +388,7 @@ struct CopyProgram {
     GLint arg;
 } down, up, up_depth, show, halve, twice;
 
+int fine = 1;                   // movies are enlarged with the better filter (gpu_set_fine)
 GLuint stream, draw_vao, empty_vao, nearest, smooth, under_tex, shown_tex, tmp_fbo;
 int under_w, under_h, shown_w, shown_h;
 int scale = 1, max_size = 0;
@@ -1168,7 +1191,7 @@ void state(const GsState *d) {
     set(6, A, B, C, D);
     set(7, d->fix, static_cast<int>(d->fbmsk), d->date ? 1 + d->datm : 0, d->pabe);
     k.halved = d->fbmsk == 1 && !is16(d->fpsm);
-    set(9, kind, k.halved, k.equation == 2, d->tme && !d->target && !d->linear && (d->tpsm == PSMCT32 || d->tpsm == PSMCT24));
+    set(9, kind, k.halved, k.equation == 2, d->tme && !d->target && !d->linear && (d->tpsm == PSMCT32 || d->tpsm == PSMCT24) ? 1 + fine : 0);
     if (ideal) {
         k.u[5][2] = 2;
         k.feedback = 1;
@@ -1335,6 +1358,7 @@ extern "C" int gpu_init(GpuGetProc get) {
 }
 
 extern "C" const char *gpu_name(void) { return card; }
+extern "C" void gpu_set_fine(int on) { fine = on != 0; }
 extern "C" int gpu_scale(void) { return scale; }
 extern "C" int gpu_max_scale(void) { return std::max(1, std::min(max_size / 1024, 8)); }
 
