@@ -10,6 +10,7 @@
 #include <string.h>
 
 VuQword vu1_mem[1024];
+uint32_t vu1_constants_version;
 
 static struct {
     uint32_t cmd, code;       /* command waiting for data */
@@ -39,6 +40,7 @@ static void unpack(void) {
     const uint8_t *s = (const uint8_t *)vif.buf;
     if (num == 0) num = 256;
     if (code & 0x8000) addr += vif.tops;
+    else if (addr < vif.base) vu1_constants_version++;
     for (uint32_t k = 0; k < num; k++) {
         VuQword *q = &vu1_mem[addr & 1023];
         uint32_t v[4] = {0, 0, 0, 0};
@@ -98,7 +100,10 @@ static void execute(void) {
     switch (cmd) {
     case 0x01: vif.cl = imm & 0xFF; vif.wl = (imm >> 8) & 0xFF; break;
     case 0x02: vif.ofs = imm & 0x3FF; vif.dbf = 0; vif.tops = vif.base; break;
-    case 0x03: vif.base = imm & 0x3FF; break;
+    case 0x03:
+        vif.base = imm & 0x3FF;
+        vu1_constants_below(vif.base);
+        break;
     case 0x04: vif.itops = imm & 0x3FF; break;
     case 0x05: vif.mode = imm & 3; break;
     case 0x14: case 0x15: run((int)imm); break;

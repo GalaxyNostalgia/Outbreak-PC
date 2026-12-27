@@ -24,6 +24,11 @@ void vif1_data(const uint32_t *p, uint32_t words);
 void vu1_program(uint64_t hash, uint32_t len);
 /* Run it: from entry (-1: from where it stopped), with TOP and ITOP. */
 void vu1_run(int entry, uint32_t top, uint32_t itop);
+/* For pictures between two steps of the game: every vertex's place in the step before (gs_draw.h gs_before). */
+void vu1_between(int on);
+int vu1_cut(void);                  /* the picture that was drawn last has nothing to do with the one before */
+void vu1_constants_below(uint32_t base);        /* what the programs' constants take of the memory */
+extern uint32_t vu1_constants_version;          /* counts the changes to them */
 void vu1_report(void);              /* OUTBREAK_TRACE_VU: what ran */
 
 #ifdef __cplusplus

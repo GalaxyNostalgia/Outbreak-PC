@@ -233,6 +233,13 @@ void display_shot(const char *path) {
     if (grab(&w, &h)) write_ppm(path, g_pixels, w, h);
 }
 
+/* Pictures between the game's steps, from the next one on. */
+static void choose_between(void) {
+    const int on = using_gpu() && pc_improved(PC_SMOOTH);
+    gpu_set_between(on);
+    vu1_between(on);
+}
+
 #ifdef HAVE_SDL2
 /* How long the work for a v-blank takes, in the log every ten seconds. */
 static struct {
@@ -254,8 +261,8 @@ static void time_report(uint64_t now, uint64_t shown, uint64_t freq) {
     char card[200] = "";
     if (using_gpu()) {
         gpu_stats(&s);
-        snprintf(card, sizeof card, "; the card %.1f ms; %u primitives, %u draws, %u textures, %u read back, %u loaded, %u copied; x%d", s.ms, s.primitives,
-                 s.draws, s.textures, s.readbacks, s.loads, s.copies, gpu_scale());
+        snprintf(card, sizeof card, "; the card %.1f ms; %u primitives, %u draws, %u textures, %u read back, %u loaded, %u copied, %u between steps; x%d", s.ms, s.primitives,
+                 s.draws, s.textures, s.readbacks, s.loads, s.copies, s.between, gpu_scale());
     }
     log_info("speed: %.1f v-blanks a second; work %.2f ms each, at most %.1f, %d too long; showing it %.2f ms%s", (double)g_time.n * (double)freq / (double)(now - g_time.since),
              g_time.sum / g_time.n, g_time.most, g_time.late, g_time.show / g_time.n, card);
@@ -268,11 +275,20 @@ static void window_size(int *w, int *h) {
     else SDL_GetWindowSize(g_win, w, h);
 }
 
+/* The window's shape for the pictures that are begun from now on: 4:3, or up to 16:9 (improve.c). */
+static void choose_shape(int ww, int wh) {
+    int ratio = wh > 0 ? (int)((int64_t)ww * 3000 / (wh * 4)) : 1000;
+    if (ratio > 1333) ratio = 1333;
+    const int wide = using_gpu() && ratio > 1010 && pc_improved(PC_WIDE);
+    gs_set_shape(wide ? improve_shape() : GS_WHOLE, wide ? ratio : 1000);
+}
+
 /* The window's resolution: the least whole multiple of the original's 512x448 that fills it. */
 static void choose_scale(int ww, int wh) {
     int s = g_resolution;
     if (s == 0) {
-        int vw = ww < wh * 4 / 3 ? ww : wh * 4 / 3, vh = vw * 3 / 4;
+        const int wide = pc_improved(PC_WIDE);      /* its shape is wider, its pixels are as many */
+        int most = wide ? wh * 16 / 9 : wh * 4 / 3, vw = ww < most ? ww : most, vh = wide ? (wh < ww * 3 / 4 ? wh : ww * 3 / 4) : vw * 3 / 4;
         s = (vw + 511) / 512;
         if ((vh + 447) / 448 > s) s = (vh + 447) / 448;
     }
@@ -292,7 +308,10 @@ static void present(void) {
         if (ww < 1 || wh < 1) return;
         if (using_gpu()) {
             choose_scale(ww, wh);
+            choose_shape(ww, wh);
             gpu_set_fine(pc_improved(PC_MOVIES));
+            gpu_vblank();
+            choose_between();
             static const uint32_t black[4] = {0xFF000000u, 0xFF000000u, 0xFF000000u, 0xFF000000u};
             if (improve_hidden()) gpu_present(ww, wh, black, 2, 2);
             else gpu_present(ww, wh, NULL, 0, 0);
@@ -414,7 +433,26 @@ void display_vsync(void) {
         vu1_report();
         exit(0);
     }
+    static int skip = -1;               /* tests: OUTBREAK_SKIP=n draws nothing before v-blank n (it is slow without a graphics card) */
+    if (skip < 0) skip = getenv("OUTBREAK_SKIP") ? atoi(getenv("OUTBREAK_SKIP")) : 0;
+    if (skip) pc_skip_draw = g_frame < skip;
     if (g_headless) {
+        static int ratio = -1;          /* tests: what a window of this shape (OUTBREAK_WIDE=1333: 16:9) would ask for, for captures */
+        if (ratio < 0) ratio = getenv("OUTBREAK_WIDE") ? atoi(getenv("OUTBREAK_WIDE")) : 0;
+        if (ratio > 0) gs_set_shape(improve_shape(), ratio);
+        if (using_gpu()) {
+            /* tests: OUTBREAK_SHOTS=from-to writes what every v-blank would show, the pictures between two steps too */
+            static int from = -1, to;
+            if (from < 0 && (!getenv("OUTBREAK_SHOTS") || sscanf(getenv("OUTBREAK_SHOTS"), "%d-%d", &from, &to) != 2)) from = to = 0;
+            gpu_vblank();
+            choose_between();
+            uint32_t *p = g_frame >= from && g_frame < to ? grab_big(&w, &h) : NULL;
+            if (p) {
+                char path[64];
+                snprintf(path, sizeof path, "shot_%06d.ppm", g_frame);
+                write_ppm(path, p, w, h);
+            }
+        }
         if (!g_dump_dir) {
             if (using_gpu()) gs_ren->finish();
             return;

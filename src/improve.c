@@ -5,12 +5,17 @@
  * options work online"), and that is applied here, so no caller has to think of it.
  */
 #include "improve.h"
+#include "gs.h"
 #include "settings.h"
 
 #include <stdint.h>
 #include <stdlib.h>
 
 const Improvement improvements[PC_IMPROVEMENTS] = {
+    [PC_WIDE] = {"wide picture", IMPROVE_OURS, "16:9",
+                 "Rooms are shown wider, menus and text keep their shape, films lose their black bars. In a 4:3 window nothing changes (graphics card only)."},
+    [PC_SMOOTH] = {"60 pictures a second", IMPROVE_OURS, "60 fps",
+                   "A picture between every two of the game's 30 steps a second. Nothing in the game gets faster (graphics card only)."},
     [PC_DIRECTION] = {"keep walking when the camera changes", IMPROVE_OURS, "Keep walking when the camera changes",
                       "Hold a direction and you go on that way after the camera changes, also when the stick moves a little."},
     [PC_SHADOWS] = {"shadows end at the ground", IMPROVE_OURS, "Shadows stay on the ground",
@@ -28,6 +33,20 @@ int func_001AF4D0(void);        /* the game's: 1 offline */
 int pc_improved(int what) {
     if (settings.original || !settings.improve[what]) return 0;
     return improvements[what].online == IMPROVE_OURS || func_001AF4D0();
+}
+
+/* --- 16:9 (the drawing is in gpu.cpp) ------------------------------------------------------------------- */
+
+extern int8_t D_0048BF60[];     /* the game's state (game.h) */
+extern uint8_t D_002F8860[];    /* its black bars: first how they are, 1: there or coming */
+int sofdec_rows(void);
+
+/* The shape (gs.h) of the picture that is begun now. */
+int improve_shape(void) {
+    const int state = D_0048BF60[0], rows = sofdec_rows();
+    if (rows) return rows == 320 ? GS_BAND : GS_WHOLE;          /* a movie: with bars, or in the TV's shape */
+    if (state == 4 && D_002F8860[0] == 1) return GS_BAND;       /* a cutscene that the game draws, with its bars (main/fade.c) */
+    return (state >= 1 && state <= 4) || state == 14 ? GS_WIDE : GS_WHOLE;      /* play, and what comes between; or the title, the results */
 }
 
 /* --- The direction kept over a change of camera (charmove.c func_006307E0) ---------------------------

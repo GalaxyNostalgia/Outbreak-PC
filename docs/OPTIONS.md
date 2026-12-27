@@ -17,10 +17,12 @@ a page "Improvements" with the "Original game" switch at its top comes with the 
 
 `src/improve.c` has the list: key in `settings.txt`, what it may do online, name and text for the window's page "Improvements"; the game's code asks
 `pc_improved(PC_X)` (decomp `include/pcport.h`, always inside `#ifdef PLATFORM_PC`), which also answers for "Original game" and, for those marked
-`IMPROVE_OFFLINE`, for a match online. A new one: a line in the enum, one in the list, the code. All five here are of the class "ours alone".
+`IMPROVE_OFFLINE`, for a match online. A new one: a line in the enum, one in the list, the code. All here are of the class "ours alone".
 
 | option | what it does | where |
 |---|---|---|
+| 16:9 | in play the room is shown wider in a wide window (up to 16:9; beyond that black at the sides): the game sends what lies beyond the TV's edge anyway. Menus, text and item pictures keep their shape, what covers the whole screen goes on covering it. Films and cutscenes with black bars fill the screen without them, title, menus and results stay 4:3 | improve.c improve_shape, gs.h GsShape, gpu.cpp `column`, `begin_picture` |
+| 60 pictures a second | the game's 30 steps stay; between two of them a picture with every vertex half way. Not between two cameras. What the processor draws itself (sparks, some smoke, menus) still moves 30 times a second. The picture comes one v-blank (1/60 s) later than without | vu1.cpp "One step of the game ago", gpu.cpp "Pictures between two steps" |
 | keep walking when the camera changes (CAM2) | the camera under which the stick was first pushed counts until it's let go or pushed more than 60 degrees another way; through a door: on the way we came out | improve.c, charmove.c func_006307E0 |
 | shadows stay on the ground | a character's shadow is a body cut out of light, from the limbs down to 200 below the hips: on stairs it comes out at the wall below. Now it ends a step under the lowest floor it can fall on, and is closed there | ingame.c shadow_end, func_00347D60 |
 | clean start and end of cutscenes | those drawn by the game (not the movies) begin with one picture without room and camera, and go on for 8 v-blanks after their end, in which characters move on without the things in their hands; and the PC's loading held the last of them. The screen is black for those | gametask.c func_005BD690, improve.c |
@@ -50,7 +52,7 @@ a change in the C code instead of a patch of the running game.
 | option | what it does | model |
 |---|---|---|
 | faster loading | no waits written around a DVD drive's speed; doors open straight into the next room | FasterLoading / QuickLoading, "no loading doors" |
-| widescreen | 16:9 (and wider) 3D scenes, menus kept in shape, the movies at their right aspect, the "rainbow" menu glitch it causes fixed | synce, nemesis2000 |
+| widescreen (works, see above) | 16:9 3D scenes, menus kept in shape, the movies at their right aspect, the "rainbow" menu glitch it causes fixed | synce, nemesis2000 |
 | keyboard chat | typing messages online on the PC's keyboard | ChattingOnKeyboard |
 | File 3 characters | the extra characters, for those who have the mod's files | File3Characters |
 | no fog | the distance fog off | the "no fog" patch |
@@ -63,8 +65,8 @@ Obsrv servers and PS2 players before it is allowed there.
 
 The vanilla game first (see `STATUS.md`), then these, each a switch (defaults: see the top):
 
-- **16:9**, as above. **60 fps** by drawing pictures between the game's 30 steps a second, never by running the steps faster:
-  speeds, timers and enemies stay as they are (camera cuts aren't blended). The graphics card renderer it needs is there.
+- **16:9** and **60 fps** (both work, see above), the second by drawing pictures between the game's 30 steps a second, never by running the steps faster:
+  speeds, timers and enemies stay as they are (camera cuts aren't blended). Both need the graphics card renderer.
 - **Keyboard and mouse** (works; the user, 2026-12-27: WASD, like good PC games): `src/keys.c`, laid out like Capcom's own PC versions (WASD, Shift runs, right
   mouse aims, left attacks, F uses, Q quick turn, R reload, Tab items, M map, Esc options / back, Space the special move, 1-5 the phrases).
   A key means what fits: play, menu, question, movie. WASD is the left stick (walks by the camera, keeps its way over a cut), the arrows the

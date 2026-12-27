@@ -15,6 +15,7 @@ extern const Improvement improvements[PC_IMPROVEMENTS];
 
 int improve_hidden(void);       /* the picture is to be black now */
 void improve_vblank(void);
+int improve_shape(void);        /* GS_WHOLE, GS_WIDE or GS_BAND (gs.h) for what the game shows now */
 #ifdef __cplusplus
 }
 #endif

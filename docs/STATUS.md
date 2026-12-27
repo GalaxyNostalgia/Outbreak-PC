@@ -96,6 +96,18 @@ part of the graphics card renderer 1.5 to 3.4 ms (measured with a driver that dr
 the bosses), other characters. Things to suspect first if a card shows something wrong: flickering between layers (the shader's `gl_FragDepth` rounding), lines between
 surfaces (the 1/32 pixel in the vertex shader), red tint (`halve_red`), slow (the `speed:` line; copies are whole passes over a frame, two a frame are normal).
 
+### 16:9 and 60 pictures a second (2026-12-27)
+
+How: OPTIONS.md, "The improvements that are in". Tests without a window: `OUTBREAK_WIDE=1333` (a 16:9 window), `OUTBREAK_SKIP=n` (nothing drawn before v-blank n),
+`OUTBREAK_SHOTS=from-to` (with `--headless --renderer gpu`: every v-blank as it would be shown, `shot_*.ppm`), `OUTBREAK_HOLES=1` (gsreplay: what nothing is drawn on is pink).
+
+- 16:9, checked: the start of every camera's view in the rooms of all five scenarios (about 400) for places nothing is drawn on. Most of what it found is sky or windows that are black
+  in the original too. About a dozen cameras do show a black strip at one side, up to a tenth of the width, where the room's model ends: scenario 1 rooms 5 and 15, 2 room 9, 3 rooms 8, 9, 25, 32,
+  4 rooms 29, 33, 36; scenario 5's list (rooms 8, 11, 63, 70, 78) wasn't looked at by eye. Left like that: filling them would need new models.
+- 60: 5,000 v-blanks of scenarios 1 and 2 (walking, camera cuts, shooting, menus) compared with the pictures before and after: none in which anything lay outside of the two but
+  a few hundred pixels at most, on edges. Kevin at 4x looked at. A camera's cut has no picture between. `N between steps` in the log's `speed:` line counts them.
+- Both seen under Wine in a 1280x720 screen (16:9 also at 4:3 and with "Original game"). Not on real Windows or a card. Cost of 60 there: about 3 ms of the processor for each v-blank, twice the drawing.
+
 ### Sound: in since 2026-12-24 (night), not yet heard by anyone
 
 - `src/audio.cpp`: one mixer at 48 kHz. With a window it runs on SDL's audio thread; headless, each v-blank mixes its 800.8 frames, so a run

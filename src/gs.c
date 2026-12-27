@@ -221,6 +221,17 @@ static void cap_put(uint32_t kind, const void *data, uint32_t bytes);
 
 const GsRenderer *gs_ren = &gsr_software;
 
+const GsBefore *gs_before;
+void (*gs_on_picture)(void);
+
+GsShape gs_shape = {GS_WHOLE, 1000};
+void gs_set_shape(int kind, int ratio) {
+    if (kind == gs_shape.kind && ratio == gs_shape.ratio) return;
+    gs_shape.kind = kind;
+    gs_shape.ratio = ratio;
+    if (cap) cap_put('S', &gs_shape, sizeof gs_shape);
+}
+
 static int state_dirty = 1;     /* registers or memory changed since the last setup */
 
 void gs_use_renderer(const GsRenderer *r) {
@@ -617,6 +628,15 @@ static void trace_prim(const GsState *d, const char *kind, const Vertex *a, cons
 }
 
 static void draw_sprite(const Vertex *v0, const Vertex *v1) {
+    static uint32_t last_frame = 1;
+    if (v1->z == 0 && gs_on_picture && !((bits(g.prmodecont, 0, 1) ? g.prim : g.prmode) >> 4 & 1)) {
+        const uint64_t f = g.ctx[bits(bits(g.prmodecont, 0, 1) ? g.prim : g.prmode, 9, 1)].frame;
+        const uint32_t fbp = (uint32_t)bits(f, 0, 9) * 32;
+        if ((fbp == 0 || fbp == 0xE00) && fbp != last_frame) {
+            last_frame = fbp;
+            gs_on_picture();
+        }
+    }
     if (pc_skip_draw) return;
     const GsState d = *current_state();
     trace_prim(&d, "sprite", v0, v1);
@@ -758,6 +778,8 @@ static void vertex_kick(int32_t x, int32_t y, uint32_t z, int draw) {
     v->s = g.s; v->t = g.t; v->q = g.q;
     v->u = g.u; v->v = g.v;
     v->f = g.fog;
+    if (gs_before) v->was = *gs_before++;
+    else v->was = (GsBefore){x, y, (int32_t)z, g.s, g.t, g.q};
     g.nvtx++;
     int type = (int)bits(g.prim, 0, 3);
     switch (type) {
@@ -1166,6 +1188,7 @@ void gs_capture(const char *path, uint32_t vblanks) {
     }
 #undef REG
     cap_put('R', r, n * 16);
+    cap_put('S', &gs_shape, sizeof gs_shape);
 }
 
 /* A v-blank: what is on screen then, and the end of a capture. */

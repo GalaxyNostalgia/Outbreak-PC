@@ -18,6 +18,7 @@
 #include <time.h>
 
 int pc_skip_draw;
+int vu1_cut(void) { return 1; }
 uint32_t pc_vblank_count;
 static uint64_t priv[0x400];
 uint64_t gs_priv_reg(uint32_t offset) { return priv[(offset & 0x1FFF) / 8]; }
@@ -30,6 +31,7 @@ static double now(void) {
 }
 
 static uint32_t pixels[8192 * 4096], other[1024 * 1024];
+static int shape_given;                   /* --shape KIND: the captures' own is left alone (gs.h) */
 static int use_gpu, big, cmp, frames, each, loops = 1;
 static uint32_t *kept[4096];             /* --each: the software renderer's pictures */
 static void compare(const char *name, int w, int h);
@@ -60,6 +62,7 @@ static int play(const uint8_t *data, size_t n, const char *name, int what, int *
         switch (kind) {
         case 'M': gs_load_memory(p); break;
         case 'R': gs_write_registers((const uint64_t *)(const void *)p, bytes / 16); break;
+        case 'S': if (!shape_given) gs_set_shape(((const int32_t *)(const void *)p)[0], ((const int32_t *)(const void *)p)[1]); break;
         case 'G': gs_gif_write(p, bytes / 16); break;
         case 'P': gs_gif_packet(p); break;
         case 'I': gs_image_data(p, bytes); break;
@@ -158,6 +161,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc) scale = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--gpu")) use_gpu = 1;
         else if (!strcmp(argv[i], "--big")) big = 1;
+        else if (!strcmp(argv[i], "--shape") && i + 1 < argc) shape_given = 1, gs_set_shape(atoi(argv[++i]), 1333);
         else if (!strcmp(argv[i], "--straight")) gpu_set_fine(0);          /* movies enlarged as before the improvement */
         else if (!strcmp(argv[i], "--frames")) frames = 1;
         else if (!strcmp(argv[i], "--each")) each = 1;

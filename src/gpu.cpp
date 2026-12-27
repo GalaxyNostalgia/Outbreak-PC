@@ -21,6 +21,7 @@ extern "C" {
 #include "log.h"
 }
 #include "texcache.h"
+#include "vif1.h"
 
 #include <GL/glcorearb.h>       // third_party/khronos
 
@@ -56,7 +57,7 @@ namespace {
     F(PFNGLGETSTRINGIPROC, GetStringi) F(PFNGLGETUNIFORMLOCATIONPROC, GetUniformLocation) F(PFNGLLINKPROGRAMPROC, LinkProgram) \
     F(PFNGLPIXELSTOREIPROC, PixelStorei) F(PFNGLREADPIXELSPROC, ReadPixels) F(PFNGLSAMPLERPARAMETERIPROC, SamplerParameteri) \
     F(PFNGLSCISSORPROC, Scissor) F(PFNGLSHADERSOURCEPROC, ShaderSource) F(PFNGLTEXIMAGE2DPROC, TexImage2D) \
-    F(PFNGLTEXPARAMETERIPROC, TexParameteri) F(PFNGLTEXSUBIMAGE2DPROC, TexSubImage2D) F(PFNGLUNIFORM1IPROC, Uniform1i) \
+    F(PFNGLTEXPARAMETERIPROC, TexParameteri) F(PFNGLTEXSUBIMAGE2DPROC, TexSubImage2D) F(PFNGLUNIFORM1IPROC, Uniform1i) F(PFNGLUNIFORM1FPROC, Uniform1f) \
     F(PFNGLUNIFORM4FPROC, Uniform4f) F(PFNGLUNIFORM4IVPROC, Uniform4iv) F(PFNGLUSEPROGRAMPROC, UseProgram) \
     F(PFNGLVERTEXATTRIBPOINTERPROC, VertexAttribPointer) F(PFNGLVERTEXATTRIBIPOINTERPROC, VertexAttribIPointer) \
     F(PFNGLVIEWPORTPROC, Viewport)
@@ -75,26 +76,31 @@ layout(location = 1) in vec4 colour;
 layout(location = 2) in vec4 stqf;
 layout(location = 3) in ivec4 uv_at;    // a sprite's texture place at its first pixel, and its steps (1/65536 texels)
 layout(location = 4) in ivec4 first;    // that pixel, and its last one; z < 0: it isn't a sprite
-uniform vec4 size;                      // scale, 2 / width, 2 / height of the target
+layout(location = 5) in vec3 at_was;    // the first and the third a step of the game ago
+layout(location = 6) in vec3 stq_was;
+uniform float way;                      // 1: as it is now, less: on the way there
+uniform vec4 size;                      // scale, 2 / width, 2 / height of the target, how much wider than 4:3 (1: not)
 out vec4 col;
 out vec4 tc;
 flat out ivec4 uv;
-flat out ivec4 origin;
+flat out ivec4 first_last;
 void main() {
     // half a pixel, for the GS's sampling at a pixel's corner; and less than its finest step (1/16) back, so
     // that a left or top edge through that corner has the pixel inside, whatever the card's own rule is
-    vec2 p = (at.xy * size.x + 0.5 - vec2(1.0 / 32.0, 1.0 / 128.0)) * size.yz;
-    gl_Position = vec4(p.x - 1.0, 1.0 - p.y, at.z, 1.0);
+    vec3 to = mix(at_was, at, way);
+    vec2 p = (to.xy * size.x + 0.5 - vec2(1.0 / 32.0, 1.0 / 128.0)) * size.yz;
+    gl_Position = vec4(p.x - 1.0, 1.0 - p.y, to.z, 1.0);
     col = colour * 255.0;
-    tc = stqf;
+    tc = vec4(mix(stq_was, stqf.xyz, way), stqf.w);
     uv = uv_at;
-    origin = first;
+    first_last = first;
 }
 )";
 
 const char *const kDrawFs = R"(#version 330 core
 uniform ivec4 u[10];
 uniform vec4 size;
+uniform float middle;                   // the original's middle column
 uniform usampler2D image;
 uniform sampler2D picture;              // a target used as a texture
 uniform sampler2D under;                // what is there already, for the blends the card can't do
@@ -102,7 +108,7 @@ uniform sampler2D low;                  // red before it was halved
 in vec4 col;
 in vec4 tc;
 flat in ivec4 uv;
-flat in ivec4 origin;
+flat in ivec4 first_last;
 layout(location = 0, index = 0) out vec4 o0;
 layout(location = 0, index = 1) out vec4 o1;
 
@@ -154,9 +160,16 @@ vec4 cubic(float t) {
 
 ivec4 sample_texture(vec4 tc) {
     vec2 st;                            // in 1/16 texels
+    // in a wide picture (GS_WIDE) flat sprites are narrower by size.w: back to where the original has this pixel
+    ivec2 here = ivec2(gl_FragCoord.xy);
+    ivec4 origin = first_last;
+    if (origin.y >= 4096) {
+        origin.y -= 4096;
+        here.x = int(floor(((gl_FragCoord.x / size.x - middle) * size.w + middle) * size.x));
+    }
     if (SMOOTH != 0 && origin.z >= 0 && size.x > 1.0) {
         // between the original's pixels, not steps of them
-        ivec2 s = ivec2(size.x), p = max(ivec2(gl_FragCoord.xy) - origin.xy * s, ivec2(0)), f = p % s, g = s - f;
+        ivec2 s = ivec2(size.x), p = max(here - origin.xy * s, ivec2(0)), f = p % s, g = s - f;
         if (SMOOTH == 2) {
             // sharper than straight lines between the pixels; kept between the nearest four, so that edges get no halo
             ivec2 last = origin.zw - origin.xy, m = p / s;
@@ -182,7 +195,7 @@ ivec4 sample_texture(vec4 tc) {
     }
     if (origin.z >= 0) {                // sprites step in whole numbers: letters and frames are drawn to the pixel
         // (finer pixels stay between the first and the last of the original's: past those lies the texture's next letter)
-        ivec2 s = ivec2(size.x), p = clamp(ivec2(gl_FragCoord.xy) - origin.xy * s, ivec2(0), (origin.zw - origin.xy) * s);
+        ivec2 s = ivec2(size.x), p = clamp(here - origin.xy * s, ivec2(0), (origin.zw - origin.xy) * s);
         ivec2 a = uv.xy + uv.zw * (p / s) + uv.zw * (p % s) / s;
         st = vec2(a >> 12);
         if (TEXTURE == 2) st = vec2(a) / 4096.0;
@@ -381,7 +394,7 @@ GLuint program(const char *vs, const char *fs) {
 
 struct DrawProgram {
     GLuint id;
-    GLint u, size;
+    GLint u, size, middle, way;
 } draw_prog;
 struct CopyProgram {
     GLuint id;
@@ -434,6 +447,10 @@ struct Target {
     uint32_t gens[512];                 // g_tc_page_gen when the target and memory last agreed, or it was drawn
     int mx0, my0, mx1, my1;             // pages marked as drawn into (in pages, exclusive)
     unsigned last_use;
+    GsShape shape;                      // of the picture in it (gs.h)
+    unsigned serial;                    // counts the pictures; 0: none was begun in it
+    GLuint between;                     // the picture half a step of the game before this one
+    bool has_between;
 };
 constexpr int kTargets = 12;
 Target targets[kTargets];
@@ -636,6 +653,7 @@ void forget(Target &t) {
     if (t.fbo) gl.DeleteFramebuffers(1, &t.fbo);
     gl.DeleteTextures(1, &t.tex);
     if (t.low) gl.DeleteTextures(1, &t.low);
+    if (t.between) gl.DeleteTextures(1, &t.between);
     for (Target &o : targets)
         if (o.used && t.depth && o.fbo_depth == index_of(t)) o.fbo_depth = -2;  // attached to nothing that exists
     t.used = false;
@@ -727,8 +745,9 @@ struct Vertex {
     float s, t, q, fog;
     int32_t uv[4];                      // sprites, see the shader
     int16_t first[4];
+    float was[6];                       // x, y, z, s, t, q a step of the game ago
 };
-static_assert(sizeof(Vertex) == 56, "as the vertex array says");
+static_assert(sizeof(Vertex) == 80, "as the vertex array says");
 
 struct Command {
     uint32_t first, count;
@@ -738,11 +757,12 @@ struct Command {
     int32_t u[10][4];
     uint8_t write_rgb, write_a, write_z, blend, equation, feedback, halved;
     GLenum zfunc;
+    float wide;                         // how much wider than 4:3 its picture is
     int32_t scissor[4];                 // x, y, width, height
     int32_t box[4];                     // (feedback) what it covers, the same
 };
 
-constexpr uint32_t kMaxVertices = 1 << 16, kMaxCommands = 4096;
+constexpr uint32_t kMaxVertices = 1 << 18, kMaxCommands = 1 << 14;     // a whole picture, if it can be
 Vertex vertices[kMaxVertices];
 Command commands[kMaxCommands];
 uint32_t nvertices, ncommands;
@@ -752,6 +772,14 @@ Command base;                           // the command it makes
 bool fresh;                             // no primitive was drawn with it yet
 int last_mode;
 bool never;                             // nothing can pass its depth test
+float wide = 1;                         // GS_WIDE: the picture's width against 4:3's; 1: as the original
+float middle = 256;                     // of the frame, in the original's pixels
+int32_t left_end, right_end;            // the original's columns that can be seen (exclusive), beyond its own if wide
+
+void see();
+
+// Where a column of the original's lies in the picture: a wide one shows more of them in the same width.
+inline float column(float x) { return wide == 1 ? x : (x - middle) / wide + middle; }
 
 void begin_timing() {
     if (timing) return;
@@ -787,7 +815,8 @@ void bind_target(const Command &c) {
         gl.BindFramebuffer(GL_FRAMEBUFFER, t.fbo);
     }
     gl.Viewport(0, 0, t.w * scale, t.h * scale);
-    gl.Uniform4f(draw_prog.size, static_cast<float>(scale), 2.0f / static_cast<float>(t.w * scale), 2.0f / static_cast<float>(t.h * scale), 0);
+    gl.Uniform4f(draw_prog.size, static_cast<float>(scale), 2.0f / static_cast<float>(t.w * scale), 2.0f / static_cast<float>(t.h * scale), c.wide);
+    gl.Uniform1f(draw_prog.middle, static_cast<float>(t.w) / 2);
 }
 
 // The part of the target the primitive covers, copied for the shader to read.
@@ -805,6 +834,20 @@ void copy_under(const Command &c) {
     stats.copies++;
 }
 
+// --- Pictures between two steps of the game ---
+// The game takes 30 steps a second. Shown at 60, every second picture lies half way between two of them: what is queued for a
+// picture is drawn twice, first with every vertex half way from its place a step ago (vu1.cpp), and that one is kept beside
+// the real one and shown first. Only when all of a picture was queued at once, which is the rule.
+bool between_wanted;
+bool begin_here;                        // the next command begins a picture
+int begun = -1;                         // the command that began one
+int begun_in;                           // its target
+unsigned serials;
+const Target *show_between;             // this v-blank shows the one between of this target
+
+void run_commands(uint32_t from, uint32_t to, float way);
+void keep_between(Target &t);
+
 void submit() {
     if (ncommands == 0) {
         nvertices = 0;
@@ -814,9 +857,29 @@ void submit() {
     gl.BindBuffer(GL_ARRAY_BUFFER, stream);
     gl.BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(nvertices * sizeof(Vertex)), vertices, GL_STREAM_DRAW);
     for (GLuint i = 0; i < 4; i++) gl.BindSampler(i, nearest);
+    const uint32_t start = begun >= 0 ? static_cast<uint32_t>(begun) : 0;
+    if (begun >= 0) {
+        run_commands(0, start, 1.0f);
+        Target &t = targets[begun_in];
+        t.has_between = between_wanted && !vu1_cut();
+        if (t.has_between) {
+            run_commands(start, ncommands, 0.5f);
+            keep_between(t);
+            stats.between++;
+        }
+    } else {                            // more of a picture that is under way: the one between lacks it
+        for (uint32_t i = 0; i < ncommands; i++) targets[commands[i].colour].has_between = false;
+    }
+    run_commands(start, ncommands, 1.0f);
+    begun = -1;
+    ncommands = nvertices = 0;
+    fresh = true;
+}
+
+void run_commands(uint32_t from, uint32_t to, float way) {
     const Command *old = nullptr;       // the one before, whose settings stand
     bool pictured = true;               // a target is bound as a texture (it may be drawn into next)
-    for (uint32_t i = 0; i < ncommands; i++) {
+    for (uint32_t i = from; i < to; i++) {
         const Command &c = commands[i];
         if (c.count == 0) continue;
         Target &t = targets[c.colour];
@@ -832,13 +895,14 @@ void submit() {
         if (!old) {
             gl.BindVertexArray(draw_vao);
             gl.UseProgram(draw_prog.id);
+            gl.Uniform1f(draw_prog.way, way);
             gl.Enable(GL_SCISSOR_TEST);
         }
         if (c.halved && (!old || !old->halved || c.colour != old->colour)) {
             gl.ActiveTexture(GL_TEXTURE3);
             gl.BindTexture(GL_TEXTURE_2D, t.low);
         }
-        if (!old || c.colour != old->colour || c.depth != old->depth) bind_target(c);
+        if (!old || c.colour != old->colour || c.depth != old->depth || c.wide != old->wide) bind_target(c);
         if (!old || memcmp(c.scissor, old->scissor, sizeof c.scissor) != 0) gl.Scissor(c.scissor[0], c.scissor[1], c.scissor[2], c.scissor[3]);
         if (!old || memcmp(c.u, old->u, sizeof c.u) != 0) gl.Uniform4iv(draw_prog.u, 10, &c.u[0][0]);
         if (c.image && (!old || c.image != old->image)) {
@@ -872,8 +936,16 @@ void submit() {
         stats.draws++;
         old = &c;
     }
-    ncommands = nvertices = 0;
-    fresh = true;
+}
+
+// The picture just drawn goes beside its target.
+void keep_between(Target &t) {
+    whole_red(t);
+    gl.ActiveTexture(GL_TEXTURE0);
+    if (!t.between) t.between = new_texture(GL_RGBA8, t.w * scale, t.h * scale, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    attach(tmp_fbo, t.tex, 0);
+    gl.BindTexture(GL_TEXTURE_2D, t.between);
+    gl.CopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, t.w * scale, t.h * scale);
 }
 
 // --- Primitives ----------------------------------------------------------------------------------
@@ -915,6 +987,11 @@ Vertex *add(int mode, uint32_t n, const Box &box, bool covers) {
                 if (whole(t) && base.write_z && base.zfunc == GL_ALWAYS) t.stale = false;
                 else load(t);
             }
+        }
+        if (begin_here) {
+            begun = static_cast<int>(ncommands);
+            begun_in = base.colour;
+            begin_here = false;
         }
         Command &k = commands[ncommands++];
         k = base;
@@ -964,31 +1041,45 @@ template <class F> void draw(uint32_t n, const Box &box, bool covers, int alpha,
 }
 
 bool clip(Box &b) {
-    b.x0 = std::max(b.x0, now.sx0);
+    b.x0 = std::max(b.x0, left_end);
     b.y0 = std::max(b.y0, now.sy0);
-    b.x1 = std::min({b.x1, now.sx1 + 1, targets[base.colour].w});
+    b.x1 = std::min(b.x1, right_end);
     b.y1 = std::min({b.y1, now.sy1 + 1, targets[base.colour].h});
     return b.x0 < b.x1 && b.y0 < b.y1;
+}
+// A box of the original's pixels to the ones it touches in the picture.
+Box in_picture(Box b) {
+    if (wide == 1) return b;
+    const int w = targets[base.colour].w;
+    b.x0 = std::clamp(static_cast<int>(std::floor(column(static_cast<float>(b.x0)))), 0, w - 1);
+    b.x1 = std::clamp(static_cast<int>(std::ceil(column(static_cast<float>(b.x1)))), b.x0 + 1, w);
+    return b;
 }
 
 void triangle(const GsVertex *a, const GsVertex *b, const GsVertex *c) {
     const GsVertex *v[3] = {a, b, c};
     if (never) return;
     const int64_t x1 = b->x - a->x, y1 = b->y - a->y, x2 = c->x - a->x, y2 = c->y - a->y;
-    if (x1 * y2 == x2 * y1) return;
+    if (x1 * y2 == x2 * y1 && !between_wanted) return;
     // at the original's resolution one that lies between the pixels' corners draws nothing; at a higher one it still has
     // pixels of its own (faces are full of such small ones)
-    const int32_t up = scale > 1 ? 0 : 15;
+    const int32_t up = scale > 1 || between_wanted ? 0 : 15;
     Box box = {((std::min({a->x, b->x, c->x}) - now.ofx) + up) >> 4, ((std::min({a->y, b->y, c->y}) - now.ofy) + up) >> 4,
                ((std::max({a->x, b->x, c->x}) - now.ofx) >> 4) + 1, ((std::max({a->y, b->y, c->y}) - now.ofy) >> 4) + 1};
+    if (between_wanted) {               // and on its way there
+        box.x0 = std::min(box.x0, (std::min({a->was.x, b->was.x, c->was.x}) - now.ofx) >> 4);
+        box.y0 = std::min(box.y0, (std::min({a->was.y, b->was.y, c->was.y}) - now.ofy) >> 4);
+        box.x1 = std::max(box.x1, ((std::max({a->was.x, b->was.x, c->was.x}) - now.ofx) >> 4) + 1);
+        box.y1 = std::max(box.y1, ((std::max({a->was.y, b->was.y, c->was.y}) - now.ofy) >> 4) + 1);
+    }
     if (!clip(box)) return;
     const bool gouraud = now.attr & 1;
     const bool own_alpha = !now.tme || !now.tcc;
     const int alpha = own_alpha && (!gouraud || (a->a == b->a && b->a == c->a)) ? c->a : -1;
-    draw(3, box, false, alpha, [&](Vertex *o) {
+    draw(3, in_picture(box), false, alpha, [&](Vertex *o) {
         for (int i = 0; i < 3; i++, o++) {
             const GsVertex &p = *v[i], &col = gouraud ? p : *c;
-            o->x = static_cast<float>(p.x - now.ofx) / 16.0f;
+            o->x = column(static_cast<float>(p.x - now.ofx) / 16.0f);
             o->y = static_cast<float>(p.y - now.ofy) / 16.0f;
             o->z = depth_of(p.z);
             o->rgba[0] = col.r; o->rgba[1] = col.g; o->rgba[2] = col.b; o->rgba[3] = col.a;
@@ -1003,6 +1094,18 @@ void triangle(const GsVertex *a, const GsVertex *b, const GsVertex *c) {
             }
             o->fog = p.f;
             o->first[2] = -1;
+            o->was[0] = column(static_cast<float>(p.was.x - now.ofx) / 16.0f);
+            o->was[1] = static_cast<float>(p.was.y - now.ofy) / 16.0f;
+            o->was[2] = depth_of(static_cast<uint32_t>(std::max(p.was.z, 0)));
+            if (now.fst) {
+                o->was[3] = o->s;
+                o->was[4] = o->t;
+                o->was[5] = 1;
+            } else {
+                o->was[3] = p.was.s * static_cast<float>(now.tw * 16);
+                o->was[4] = p.was.t * static_cast<float>(now.th * 16);
+                o->was[5] = p.was.q;
+            }
         }
     });
 }
@@ -1010,6 +1113,28 @@ void triangle(const GsVertex *a, const GsVertex *b, const GsVertex *c) {
 void quad(Vertex *o, const Vertex &a, const Vertex &b, const Vertex &c, const Vertex &d) {
     o[0] = a; o[1] = b; o[2] = c;
     o[3] = c; o[4] = b; o[5] = d;
+    for (int i = 0; i < 6; i++) {       // flat things don't move between two steps
+        const float was[6] = {o[i].x, o[i].y, o[i].z, o[i].s, o[i].t, o[i].q};
+        memcpy(o[i].was, was, sizeof was);
+    }
+}
+
+// A picture is begun: all of it cleared. From here on it has the shape asked for (gs.h).
+void begin_picture() {
+    Target &t = targets[base.colour];
+    if (begin_here || (begun >= 0 && begun_in == base.colour)) return;          // the game clears twice
+    if (begun >= 0) return;                                                     // a buffer beside it (the shadows')
+    if (t.bp != 0 && t.bp != 0xE00) return;
+    t.shape = gs_shape;
+    t.serial = ++serials;
+    begin_here = true;
+    fresh = true;
+    const float w = gs_shape.kind == GS_WIDE ? static_cast<float>(gs_shape.ratio) / 1000.0f : 1.0f;
+    if (w == wide) return;
+    wide = w;
+    see();
+    base.wide = wide;
+    fresh = true;
 }
 
 void sprite(const GsVertex *v0, const GsVertex *v1) {
@@ -1029,7 +1154,21 @@ void sprite(const GsVertex *v0, const GsVertex *v1) {
     Box box = {(X0 + 15) >> 4, (Y0 + 15) >> 4, (X1 + 15) >> 4, (Y1 + 15) >> 4};
     int32_t uv[4] = {0, 0, 0, 0};
     const Box own = box;
-    if (!clip(box)) return;
+    const int width = targets[base.colour].w;
+    const bool across = own.x0 <= 0 && own.x1 >= width;
+    if (v1->z == 0 && across && !now.tme) begin_picture();
+    // what covers the whole width goes on doing so: clearing, fades, bars, the menus' background, buffers laid over the picture
+    // (depth 0); so do the menus' black edges, upright at both ends. A strip that ends at an edge still reaches it.
+    const bool edge = !now.tme && (own.x0 <= 0 || own.x1 >= width) && own.y0 <= 0 && own.y1 >= targets[base.colour].h && own.x1 - own.x0 < 32;
+    const bool stays = wide == 1 || v1->z == 0 || across || edge;
+    const bool to_left = !stays && own.x0 == 0 && own.x1 >= 64, to_right = !stays && own.x1 == width && own.x0 <= width - 64;
+    if (stays) {
+        box.x0 = std::max(box.x0, 0);
+        box.x1 = std::min(box.x1, width);
+        if (wide == 1 ? !clip(box) : (box.y0 = std::max(box.y0, now.sy0), box.y1 = std::min({box.y1, now.sy1 + 1, targets[base.colour].h}), box.x0 >= box.x1 || box.y0 >= box.y1)) return;
+    } else if (!clip(box)) {
+        return;
+    }
     if (now.tme) {
         const float du = (s1 - s0) / static_cast<float>(X1 - X0) * 16.0f, dv = (t1 - t0) / static_cast<float>(Y1 - Y0) * 16.0f;
         float ub = s0 + du * (static_cast<float>(own.x0 * 16 - X0) / 16.0f), vb = t0 + dv * (static_cast<float>(own.y0 * 16 - Y0) / 16.0f);
@@ -1039,10 +1178,15 @@ void sprite(const GsVertex *v0, const GsVertex *v1) {
         uv[2] = static_cast<int32_t>(du * 65536.0f); uv[3] = static_cast<int32_t>(dv * 65536.0f);
     }
     const bool own_alpha = !now.tme || !now.tcc;
-    draw(6, box, true, own_alpha ? v1->a : -1, [&](Vertex *o) {
+    Box seen = stays ? box : in_picture(box);
+    if (to_left) seen.x0 = 0;
+    if (to_right) seen.x1 = width;
+    draw(6, seen, stays, own_alpha ? v1->a : -1, [&](Vertex *o) {
         Vertex a;
         a.z = depth_of(v1->z);
         a.rgba[0] = v1->r; a.rgba[1] = v1->g; a.rgba[2] = v1->b; a.rgba[3] = v1->a;
+        static const bool holes = getenv("OUTBREAK_HOLES") != nullptr;     // tests: what nothing is drawn on shows in pink
+        if (holes && v1->z == 0 && across && !now.tme) a.rgba[0] = a.rgba[2] = 255, a.rgba[1] = 0;
         a.s = a.t = 0; a.q = 1;
         a.fog = v1->f;
         memcpy(a.uv, uv, sizeof uv);
@@ -1052,6 +1196,11 @@ void sprite(const GsVertex *v0, const GsVertex *v1) {
         a.x = static_cast<float>(own.x0); a.y = static_cast<float>(own.y0);
         Vertex b = a, c = a, d = a;
         b.x = d.x = static_cast<float>(own.x1);
+        if (!stays) {
+            a.x = c.x = to_left ? 0 : column(a.x);
+            b.x = d.x = to_right ? static_cast<float>(width) : column(b.x);
+            for (Vertex *p : {&a, &b, &c, &d}) p->first[1] = static_cast<int16_t>(p->first[1] + 4096);
+        }
         c.y = d.y = static_cast<float>(own.y1);
         quad(o, a, b, c, d);
     });
@@ -1083,7 +1232,12 @@ void line(const GsState *, const GsVertex *a, const GsVertex *b) {
     Box box = {static_cast<int>(std::floor(std::min(ax, bx))), static_cast<int>(std::floor(std::min(ay, by))),
                static_cast<int>(std::ceil(std::max(ax, bx) + ox)) + 1, static_cast<int>(std::ceil(std::max(ay, by) + oy)) + 1};
     if (!clip(box)) return;
-    draw(6, box, false, now.tme ? -1 : b->a, [&](Vertex *o) {
+    const bool across = std::min(x0, x1) <= 0 && std::max(x0, x1) >= targets[base.colour].w;
+    if (wide != 1 && !across) {         // a line upright gets a little thinner
+        ax = column(ax);
+        bx = column(bx);
+    }
+    draw(6, across ? Box{0, box.y0, targets[base.colour].w, box.y1} : in_picture(box), false, now.tme ? -1 : b->a, [&](Vertex *o) {
         Vertex p;
         p.x = ax; p.y = ay; p.z = depth_of(b->z);
         p.rgba[0] = b->r; p.rgba[1] = b->g; p.rgba[2] = b->b; p.rgba[3] = b->a;
@@ -1098,6 +1252,26 @@ void line(const GsState *, const GsVertex *a, const GsVertex *b) {
 }
 
 // --- State ---------------------------------------------------------------------------------------
+
+// What of the drawing area can be seen: the columns, and the card's scissor. All of the original's width is all of a wide one.
+void see() {
+    const int w = targets[base.colour].w;
+    left_end = now.sx0;
+    right_end = std::min(now.sx1 + 1, w);
+    float x0 = static_cast<float>(now.sx0), x1 = static_cast<float>(now.sx1 + 1);
+    if (wide != 1) {
+        middle = static_cast<float>(w) / 2;
+        const int more = static_cast<int>(std::ceil(middle * (wide - 1)));
+        if (left_end <= 0) left_end = -more;
+        else x0 = column(x0);
+        if (right_end >= w) right_end = w + more;
+        else x1 = column(x1);
+    }
+    base.scissor[0] = static_cast<int>(std::floor(x0 * static_cast<float>(scale)));
+    base.scissor[1] = now.sy0 * scale;
+    base.scissor[2] = static_cast<int>(std::ceil(x1 * static_cast<float>(scale))) - base.scissor[0];
+    base.scissor[3] = (now.sy1 + 1 - now.sy0) * scale;
+}
 
 // A mask that keeps some bits of a channel and not others. Not the one of 1 that the game sets for its
 // frames, red's lowest bit: it would have every pixel read back, and the shader can do without (halve_red).
@@ -1134,10 +1308,8 @@ void state(const GsState *d) {
         k.write_z = !d->zmsk;
         k.zfunc = d->ztst == 1 ? GL_ALWAYS : d->ztst == 2 ? GL_GEQUAL : GL_GREATER;
     }
-    k.scissor[0] = d->sx0 * scale;
-    k.scissor[1] = d->sy0 * scale;
-    k.scissor[2] = (d->sx1 + 1 - d->sx0) * scale;
-    k.scissor[3] = (d->sy1 + 1 - d->sy0) * scale;
+    k.wide = wide;
+    see();
 
     k.picture = -1;
     auto set = [&](int i, int a, int b, int c, int e) { k.u[i][0] = a; k.u[i][1] = b; k.u[i][2] = c; k.u[i][3] = e; };
@@ -1303,6 +1475,8 @@ extern "C" int gpu_init(GpuGetProc get) {
     if (!draw_prog.id || !down.id || !up.id || !up_depth.id || !show.id || !halve.id || !twice.id) return 0;
     draw_prog.u = gl.GetUniformLocation(draw_prog.id, "u");
     draw_prog.size = gl.GetUniformLocation(draw_prog.id, "size");
+    draw_prog.middle = gl.GetUniformLocation(draw_prog.id, "middle");
+    draw_prog.way = gl.GetUniformLocation(draw_prog.id, "way");
     down.arg = gl.GetUniformLocation(down.id, "scale");
     up.arg = gl.GetUniformLocation(up.id, "scale");
     up_depth.arg = gl.GetUniformLocation(up_depth.id, "scale");
@@ -1326,7 +1500,9 @@ extern "C" int gpu_init(GpuGetProc get) {
     gl.VertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), at(offsetof(Vertex, s)));
     gl.VertexAttribIPointer(3, 4, GL_INT, sizeof(Vertex), at(offsetof(Vertex, uv)));
     gl.VertexAttribIPointer(4, 4, GL_SHORT, sizeof(Vertex), at(offsetof(Vertex, first)));
-    for (GLuint i = 0; i < 5; i++) gl.EnableVertexAttribArray(i);
+    gl.VertexAttribPointer(5, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), at(offsetof(Vertex, was)));
+    gl.VertexAttribPointer(6, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), at(offsetof(Vertex, was) + 3 * sizeof(float)));
+    for (GLuint i = 0; i < 7; i++) gl.EnableVertexAttribArray(i);
     gl.GenSamplers(1, &nearest);
     gl.GenSamplers(1, &smooth);
     for (GLuint s : {nearest, smooth}) {
@@ -1369,6 +1545,26 @@ extern "C" void gpu_set_scale(int s) {
     scale = s;
 }
 
+extern "C" void gpu_set_between(int on) { between_wanted = on != 0; }
+
+// Which picture this v-blank shows: a new one is preceded by the one between it and the last, if the game takes its time
+// (what draws a new one each v-blank has no room for more).
+extern "C" void gpu_vblank(void) {
+    static unsigned last;
+    static int shown_for;
+    GsDisplay d;
+    submit();
+    show_between = nullptr;
+    Target *t = gs_display_area(&d, 1024, 1024) ? on_screen(d) : nullptr;
+    if (!t) return;
+    if (t->serial != last) {
+        if (shown_for >= 2 && t->has_between && between_wanted) show_between = t;
+        last = t->serial;
+        shown_for = 0;
+    }
+    shown_for++;
+}
+
 extern "C" void gpu_present(int w, int h, const uint32_t *pixels, int pw, int ph) {
     static uint32_t from_memory[1024 * 1024];
     submit();
@@ -1401,7 +1597,15 @@ extern "C" void gpu_present(int w, int h, const uint32_t *pixels, int pw, int ph
     gl.ClearColor(0, 0, 0, 1);
     gl.Clear(GL_COLOR_BUFFER_BIT);
     if (t || pixels) {
-        const int vw = std::min(w, h * 4 / 3), vh = std::min(h, w * 3 / 4);     // a TV's 4:3, whatever the picture's size
+        // a TV's 4:3, whatever the picture's size; or as much more as it was drawn for; or a film without its bars
+        const GsShape shape = t ? t->shape : GsShape{GS_WHOLE, 1000};
+        const bool band = shape.kind == GS_BAND && d.h == 448;
+        const float form = 4.0f / 3.0f * (shape.kind == GS_WIDE ? static_cast<float>(shape.ratio) / 1000.0f : band ? 448.0f / 320.0f : 1.0f);
+        const int vw = std::min(w, static_cast<int>(static_cast<float>(h) * form + 0.5f)), vh = std::min(h, static_cast<int>(static_cast<float>(w) / form + 0.5f));
+        if (band) {
+            d.y += 64;
+            d.h = 320;
+        }
         gl.ClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);      // a window's rows count from the bottom
         gl.Viewport((w - vw) / 2, (h - vh) / 2, vw, vh);
         gl.UseProgram(show.id);
@@ -1412,7 +1616,7 @@ extern "C" void gpu_present(int w, int h, const uint32_t *pixels, int pw, int ph
             gl.Uniform4f(show.arg, 0, 0, 1, 1);
         }
         gl.BindSampler(0, smooth);
-        gl.BindTexture(GL_TEXTURE_2D, t ? t->tex : shown_tex);
+        gl.BindTexture(GL_TEXTURE_2D, t ? (t == show_between ? t->between : t->tex) : shown_tex);
         gl.BindVertexArray(empty_vao);
         gl.DrawArrays(GL_TRIANGLES, 0, 3);
         gl.BindTexture(GL_TEXTURE_2D, 0);
@@ -1434,7 +1638,7 @@ extern "C" int gpu_read_display(uint32_t *out, int *w, int *h, size_t max) {
     *w = d.w * scale;
     *h = d.h * scale;
     if (static_cast<size_t>(*w) * static_cast<size_t>(*h) > max) return 0;
-    attach(tmp_fbo, t->tex, 0);
+    attach(tmp_fbo, t == show_between ? t->between : t->tex, 0);
     gl.ReadPixels(d.x * scale, d.y * scale, *w, *h, GL_BGRA, GL_UNSIGNED_BYTE, out);
     for (int i = 0; i < *w * *h; i++) out[i] |= 0xFF000000u;
     return 1;

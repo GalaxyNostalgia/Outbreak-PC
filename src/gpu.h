@@ -23,6 +23,10 @@ extern const GsRenderer gpu_renderer;
 void gpu_set_scale(int scale);
 int gpu_scale(void);
 int gpu_max_scale(void);
+/* With pictures between the game's steps (60 a second). They need every vertex's place a step ago: vu1_between (vif1.h). */
+void gpu_set_between(int on);
+/* Once a v-blank, before the picture is shown or read. */
+void gpu_vblank(void);
 void gpu_set_fine(int on);      /* movies enlarged with a sharper filter (1, the default) or straight between their pixels */
 
 /* The picture on screen into the window (w * h pixels), in a TV's 4:3; with pixels (0xAARRGGBB, pw * ph)
@@ -33,7 +37,7 @@ int gpu_read_display(uint32_t *out, int *w, int *h, size_t max);
 
 /* What was drawn since the last call, for the log. */
 typedef struct {
-    uint32_t primitives, draws, textures, readbacks, loads, copies;
+    uint32_t primitives, draws, textures, readbacks, loads, copies, between;
     double ms;                  /* the card's own time for the last frame it finished */
 } GpuStats;
 void gpu_stats(GpuStats *s);

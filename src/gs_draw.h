@@ -32,12 +32,18 @@ int gs_layout(uint32_t psm);
 uint32_t gs_row(int layout, uint32_t bp, uint32_t bw, uint32_t y, int *cls);
 
 typedef struct {
+    int32_t x, y, z;            /* 12.4 */
+    float s, t, q;
+} GsBefore;
+
+typedef struct {
     int32_t x, y;               /* 12.4, window coordinates */
     uint32_t z;
     uint8_t r, g, b, a;
     float s, t, q;
     int32_t u, v;               /* 12.4 */
     uint8_t f;
+    GsBefore was;               /* its place one step of the game ago, for a picture between the two; the same as now if not known */
 } GsVertex;
 
 typedef struct {
@@ -67,6 +73,11 @@ typedef struct {
     int32_t ofx, ofy, sx0, sy0, sx1, sy1;
     int fast;                   /* the renderer in use can draw with it; if not, gs.c does, pixel by pixel */
 } GsState;
+
+/* Set while a packet is written whose vertices were somewhere else a step ago (vu1.cpp): one for each vertex, in their order. */
+extern const GsBefore *gs_before;
+/* Called when a picture is begun: another of the game's two frames is cleared. */
+extern void (*gs_on_picture)(void);
 
 /* What draws the primitives: the software rasterizer (gsraster.cpp) or the graphics card (gpu.cpp).
  * GS memory is what both share. A renderer may keep newer pictures than the memory holds; it says so

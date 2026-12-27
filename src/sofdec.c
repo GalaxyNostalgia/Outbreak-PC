@@ -55,6 +55,8 @@ typedef struct {
     plm_plane_t clean[3];       /* the picture without its blocks' edges */
 } Player;
 
+static Player *g_playing;           /* the last one started */
+
 /* ---- reading the movie from the disc ---- */
 
 static void load_cb(plm_buffer_t *b, void *user) {
@@ -126,6 +128,7 @@ static void start(Player *p) {
     p->shown = 0;
     p->start_clock = audio_clock_vblanks();
     p->stat = p->nentry && open_entry(p, 0) == 0 ? STAT_PLAYING : STAT_ERROR;
+    g_playing = p;
 }
 
 /* The next frame of the queue, or NULL at its end. */
@@ -142,6 +145,9 @@ static plm_frame_t *next_frame(Player *p) {
     }
     return NULL;
 }
+
+/* The rows of the movie that is playing, 0 if none is. */
+int sofdec_rows(void) { return g_playing && g_playing->stat == STAT_PLAYING ? g_playing->height : 0; }
 
 /* --- Cleaned pictures (the improvement "Smoother movies") ---
  * The movies have few bits (500 to 700 kbit/s), and MPEG-1 decodes each 8x8 block by itself: their edges show, and the colour, kept
@@ -232,6 +238,7 @@ static void ply_destroy(MwPly *ply) {
     close_file(p);
     free(p->rgba);
     for (int i = 0; i < 3; i++) free(p->clean[i].data);
+    if (g_playing == p) g_playing = NULL;
     free(p);
 }
 

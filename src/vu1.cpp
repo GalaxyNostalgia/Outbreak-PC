@@ -15,12 +15,20 @@ extern "C" {
 #include "log.h"
 }
 
+#include "gs_draw.h"
+
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
+
+extern "C" uint32_t vu1_constants_version;
 
 namespace {
+
+int current_index();
 
 struct Vec4 {
     float x, y, z, w;
@@ -56,7 +64,19 @@ inline int32_t to_int(float f) {
     return INT32_MIN;
 }
 
-inline const VuQword &mem(uint32_t a) { return vu1_mem[a & 1023]; }
+// --- One step of the game ago ----------------------------------------------------------------------
+// For a picture between two steps (gpu.cpp) every vertex needs its place in the last one too. A batch's vertices are the same
+// numbers from step to step; what moves them are the constants (the matrices, a character's bones). So each step's constants
+// are kept with the batches they were for, and a batch met again is also run with its old ones.
+
+uint32_t limit = 0;                     // the constants lie below this, the batches above
+const VuQword *constants = vu1_mem;     // the ones in use: VU1's own, or old ones
+bool replaying;                         // running with old ones: nothing is drawn, the places are noted
+
+inline const VuQword &mem(uint32_t a) {
+    a &= 1023;
+    return a < limit ? constants[a] : vu1_mem[a];
+}
 inline Vec4 vec(uint32_t a) {
     const VuQword &q = mem(a);
     return {q.f[0], q.f[1], q.f[2], q.f[3]};
@@ -83,13 +103,19 @@ struct Packet {
 Packet packet;
 Vertex last[2];                         // older, newer
 struct ClipVertex {
-    Vec4 pos, colour, uv;
+    Vec4 pos, colour, uv, was;          // was: pos, a step ago
 };
+GsBefore was_out[256 + 2];              // the batch's vertices a step ago, after the last two of the one before
+GsBefore was_last[2];
+Vec4 was_clip[256];                     // and in clip space (rooms)
+uint32_t nth;                           // the vertex being made
+bool have_was;                          // the two above are filled in
 ClipVertex recent[3];                   // oldest first
 uint32_t outside;                       // clip flags of the last three, newest in bits 0-5
 Vec4 screen[3];                         // oldest first (back faces)
 
 inline void clip_test(const Vec4 &p) {
+    if (replaying) return;
     float w = std::fabs(p.w);
     uint32_t f = (p.x > w ? 1u : 0) | (p.x < -w ? 2u : 0) | (p.y > w ? 4u : 0) | (p.y < -w ? 8u : 0) |
                  (p.z > w ? 16u : 0) | (p.z < -w ? 32u : 0);
@@ -137,6 +163,7 @@ Batch batch(uint32_t top) {
 
 // Registers: on to the GS as they are.
 void pass(const Batch &b) {
+    if (replaying) return;
     static VuQword out[1025];
     uint32_t n = b.count < 1024 ? b.count : 1024;
     memcpy(&out[0], b.tag, 16);
@@ -144,18 +171,56 @@ void pass(const Batch &b) {
     gs_gif_write(out, n + 1);
 }
 
+// Completes was_out for a strip of n new vertices, now(i) being where vertex i (of n + 2) is now: not known, or moved too far
+// to be the same thing, it was there already.
+uint32_t vertices_seen, vertices_far;
+template <class F> void places_before(uint32_t n, F now) {
+    constexpr int32_t FAR = 80 << 4;
+    bool good = have_was;
+    if (good)
+        for (uint32_t i = 2; i < n + 2 && good; i++) {
+            const GsBefore a = now(i);
+            GsBefore &b = was_out[i];
+            if (a.q <= 0 || b.q <= 0) {                 // behind the camera
+                b = a;
+            } else if (a.x > 1400 << 4 && a.x < 2700 << 4 && a.y > 1400 << 4 && a.y < 2700 << 4) {      // the picture and some more
+                good = std::abs(a.x - b.x) < FAR && std::abs(a.y - b.y) < FAR;
+            }
+        }
+    vertices_seen += have_was ? n : 0;
+    vertices_far += have_was && !good ? n : 0;
+    if (!good)
+        for (uint32_t i = 2; i < n + 2; i++) was_out[i] = now(i);
+    was_out[0] = was_last[0];
+    was_out[1] = was_last[1];
+    was_last[0] = was_out[n];
+    was_last[1] = was_out[n + 1];
+    if (!good) have_was = false;
+}
+
 // A strip: vertex(address, out) makes one vertex; the packet starts with the last two before.
 template <class F> void strip(const Batch &b, uint32_t stride, F vertex) {
     uint32_t n = b.count < 256 ? b.count : 256;
     if (n == 0) return;
+    if (replaying) {
+        for (nth = 0; nth < n; nth++) {
+            Vertex v;
+            vertex(b.at + nth * stride, v);
+            was_out[nth + 2] = {v.x, v.y, v.z >> 4, v.s, v.t, v.q};
+        }
+        return;
+    }
     memcpy(packet.tag, b.tag, 16);
     packet.tag[0] = (packet.tag[0] & 0xFFFF8000u) | (n + 2);
     packet.v[0] = last[0];
     packet.v[1] = last[1];
-    for (uint32_t i = 0; i < n; i++) vertex(b.at + i * stride, packet.v[i + 2]);
+    for (nth = 0; nth < n; nth++) vertex(b.at + nth * stride, packet.v[nth + 2]);
     last[0] = packet.v[n];
     last[1] = packet.v[n + 1];
+    places_before(n, [&](uint32_t i) { const Vertex &v = packet.v[i]; return GsBefore{v.x, v.y, v.z >> 4, v.s, v.t, v.q}; });
+    gs_before = was_out;
     gs_gif_write(&packet, 1 + (n + 2) * 3);
+    gs_before = nullptr;
 }
 
 // --- Clipping (rooms) ----------------------------------------------------------------------------
@@ -188,7 +253,7 @@ void clip_triangle(const ClipOut &o) {
             if (!ao) out[m++] = a;
             if (ao != bo) {
                 float da = dist(a), t = std::fabs(da * recip(dist(b) - da));
-                out[m++] = {a.pos + (b.pos - a.pos) * t, a.colour + (b.colour - a.colour) * t, a.uv + (b.uv - a.uv) * t};
+                out[m++] = {a.pos + (b.pos - a.pos) * t, a.colour + (b.colour - a.colour) * t, a.uv + (b.uv - a.uv) * t, a.was + (b.was - a.was) * t};
             }
         }
         if (m == 0) return;
@@ -198,6 +263,7 @@ void clip_triangle(const ClipOut &o) {
         out = s;
     }
     struct { uint32_t tag[4]; Vertex v[16]; } fan;
+    GsBefore was[16];
     memcpy(fan.tag, mem(CLIP_TAG).u, 16);
     fan.tag[0] += n;
     for (uint32_t i = 0; i < n; i++) {
@@ -210,16 +276,32 @@ void clip_triangle(const ClipOut &o) {
         set_colour(v, c);
         set_pos(v, p * q);
         v.w = o.fog ? fog(o.range, p.w) : 16;
+        was[i] = {v.x, v.y, v.z >> 4, v.s, v.t, v.q};
+        const Vec4 pw = full(o.to_screen, in[i].was);
+        if (have_was && pw.w > 1.0f) {
+            const float qw = recip(pw.w);
+            Vertex w;
+            set_uv(w, in[i].uv, qw);
+            set_pos(w, pw * qw);
+            if (std::abs(w.x - v.x) < 80 << 4 && std::abs(w.y - v.y) < 80 << 4) was[i] = {w.x, w.y, w.z >> 4, w.s, w.t, w.q};
+        }
     }
+    gs_before = was;
     gs_gif_write(&fan, 1 + n * 3);
+    gs_before = nullptr;
 }
 
 // A room vertex's last steps: its place in clip space decides whether its triangle is drawn as it
 // is, cut (then drawn here) or left out.
 inline void finish_room(Vertex &v, uint32_t adc, const Vec4 &clip, const Vec4 &uv, const ClipOut &o) {
+    if (replaying) {
+        was_clip[nth] = clip;
+        v.w = adc;
+        return;
+    }
     recent[0] = recent[1];
     recent[1] = recent[2];
-    recent[2] = {clip, {float(v.rgba[0]), float(v.rgba[1]), float(v.rgba[2]), float(v.rgba[3])}, uv};
+    recent[2] = {clip, {float(v.rgba[0]), float(v.rgba[1]), float(v.rgba[2]), float(v.rgba[3])}, uv, have_was ? was_clip[nth] : clip};
     clip_test(clip);
     if (adc == 0 && outside != 0) {
         if (!all_outside()) clip_triangle(o);
@@ -233,6 +315,8 @@ inline void finish_room(Vertex &v, uint32_t adc, const Vec4 &clip, const Vec4 &u
 
 // Rooms lit by a point light. With fog: 0x18, without: 0x19 (its constants sit one lower).
 template <bool FOG> struct LitRoom {
+    static constexpr uint32_t kStride = 4;
+    static constexpr bool kWeights = false;
     Mat4 view, clip;
     UvMat uv;
     ClipOut cut;
@@ -274,6 +358,8 @@ template <bool FOG> struct LitRoom {
 
 // Rooms with only the vertices' own colours. With fog: 0x0E, without: 0x1A.
 template <bool FOG> struct PlainRoom {
+    static constexpr uint32_t kStride = 3;
+    static constexpr bool kWeights = false;
     Mat4 view, clip;
     UvMat uv;
     ClipOut cut;
@@ -304,6 +390,8 @@ template <bool FOG> struct PlainRoom {
 
 // Room parts with their own colours that aren't cut: a triangle that reaches outside goes. With fog: 0x0D, without: 0x0A.
 template <bool FOG> struct Plain {
+    static constexpr uint32_t kStride = 3;
+    static constexpr bool kWeights = false;
     Mat4 view, clip;
     UvMat uv;
     Vec4 scale, range;
@@ -332,6 +420,8 @@ template <bool FOG> struct Plain {
 
 // The same without a texture matrix or fog: 0x05.
 struct PlainUv {
+    static constexpr uint32_t kStride = 3;
+    static constexpr bool kWeights = false;
     Mat4 view, clip;
     Vec4 scale;
 
@@ -356,6 +446,8 @@ struct PlainUv {
 
 // And without a texture: 0x06. Its vertices are only a colour and a place.
 struct Coloured {
+    static constexpr uint32_t kStride = 2;
+    static constexpr bool kWeights = false;
     struct Short {
         int32_t rgba[4];
         int32_t x, y, z;
@@ -378,6 +470,15 @@ struct Coloured {
         if (b.kind != 1) return pass(b);
         uint32_t n = b.count < 256 ? b.count : 256;
         if (n == 0) return;
+        if (replaying) {
+            for (uint32_t i = 0; i < n; i++) {
+                Vertex v;
+                Vec4 p = point(view, vec(b.at + i * 2));
+                set_pos(v, p * recip(p.w));
+                was_out[i + 2] = {v.x, v.y, v.z >> 4, 0, 0, 1};
+            }
+            return;
+        }
         memcpy(out.tag, b.tag, 16);
         out.tag[0] = (out.tag[0] & 0xFFFF8000u) | (n + 2);
         out.v[0] = before[0];
@@ -394,7 +495,10 @@ struct Coloured {
         }
         before[0] = out.v[n];
         before[1] = out.v[n + 1];
+        places_before(n, [&](uint32_t i) { const Short &v = out.v[i]; return GsBefore{v.x, v.y, v.z >> 4, 0, 0, 1}; });
+        gs_before = was_out;
         gs_gif_write(&out, 1 + (n + 2) * 2);
+        gs_before = nullptr;
     }
 };
 
@@ -403,6 +507,8 @@ struct Coloured {
 // of cutscenes) cuts what reaches outside like the rooms' programs, and has neither texture matrix nor scale.
 // RIGID: without bones, the lights and matrices in the thing's own space; 0x12 leaves out back faces, 0x14 doesn't.
 template <bool CULL, bool CUT = false, bool RIGID = false> struct Skinned {
+    static constexpr uint32_t kStride = RIGID ? 3 : 5;
+    static constexpr bool kWeights = !RIGID;
     Mat4 view, clip;
     ClipOut cut;
     Vec4 scale, range, lx, ly, lz, reach;
@@ -481,6 +587,7 @@ template <bool CULL, bool CUT = false, bool RIGID = false> struct Skinned {
                 return;
             }
             clip_test(point(clip, place));
+            if (replaying) return;
             screen[0] = screen[1];
             screen[1] = screen[2];
             screen[2] = at;
@@ -500,6 +607,8 @@ template <bool CULL> using Rigid = Skinned<CULL, false, true>;
 
 // Effects lit by three directional lights (they have a normal where the unlit ones have none), without fog. 0x07.
 struct LitEffect {
+    static constexpr uint32_t kStride = 3;
+    static constexpr bool kWeights = false;
     Mat4 view, clip;
     UvMat uv;
     Vec4 lx, ly, lz;                    // the three directions' x, y and z
@@ -543,6 +652,8 @@ struct LitEffect {
 
 // Shadows: a texture in one colour. 0x08.
 struct Shadow {
+    static constexpr uint32_t kStride = 2;
+    static constexpr bool kWeights = false;
     Mat4 view, clip;
     UvMat uv;
     Vec4 colour;
@@ -575,7 +686,86 @@ struct Shadow {
 
 template <class P> P program;
 template <class P> void start_one() { program<P>.start(); }
-template <class P> void run_one(uint32_t top) { program<P>.run(batch(top)); }
+
+// What a step keeps: its batches by what their vertices are, each with its constants.
+struct Kept {
+    uint64_t key;
+    int32_t next;                       // with the same place in the table
+    uint32_t constants, limit;          // where they are, how many (each program has its own number)
+    bool used;                          // found by a batch of the step after
+};
+struct Step {
+    std::vector<VuQword> constants;
+    std::vector<Kept> batches;
+    std::vector<int32_t> table;
+};
+constexpr uint32_t kTable = 4096;       // a power of two
+Step steps[2];
+int step;                               // the one being drawn
+bool between;                           // wanted at all
+uint32_t kept_version = ~0u, kept_limit;        // the constants that were kept last
+
+uint64_t key_of(const VuQword *q, uint32_t n, uint64_t seed) {
+    uint64_t h = seed * 0x9E3779B97F4A7C15ull + n;
+    for (uint32_t i = 0; i < n; i++) {
+        uint64_t a, b;
+        memcpy(&a, &q[i], 8);
+        memcpy(&b, &q[i].u[2], 8);
+        h = (h ^ a) * 0xFF51AFD7ED558CCDull;
+        h = (h ^ (h >> 32) ^ b) * 0xC4CEB9FE1A85EC53ull;
+    }
+    return h ^ (h >> 29);
+}
+
+template <class P> void run_one(uint32_t top) {
+    const Batch b = batch(top);
+    have_was = false;
+    const bool vertices = b.kind == 1 || (P::kWeights && b.kind == 2);
+    if (between && vertices && b.count && limit) {
+        const uint32_t n = std::min(b.count, 256u) * P::kStride;
+        const uint64_t key = key_of(&vu1_mem[b.at & 1023], std::min(n, 1024 - (b.at & 1023)), static_cast<uint64_t>(current_index()));
+        Step &s = steps[step], &old = steps[step ^ 1];
+        if (kept_version != vu1_constants_version || kept_limit != limit || s.constants.empty()) {
+            s.constants.insert(s.constants.end(), vu1_mem, vu1_mem + limit);
+            kept_version = vu1_constants_version;
+            kept_limit = limit;
+        }
+        const uint32_t at = static_cast<uint32_t>(s.constants.size()) - limit, slot = key & (kTable - 1);
+        s.batches.push_back({key, s.table[slot], at, limit, false});
+        s.table[slot] = static_cast<int32_t>(s.batches.size()) - 1;
+        // the same one in the step before: of several, the one drawn first that is left (the table has the last first)
+        Kept *found = nullptr;
+        for (int32_t i = old.table[slot]; i >= 0; i = old.batches[static_cast<size_t>(i)].next) {
+            Kept &k = old.batches[static_cast<size_t>(i)];
+            if (k.key == key && k.limit == limit && !k.used) found = &k;
+        }
+        if (found) {
+            found->used = true;
+            constants = &old.constants[found->constants];
+            replaying = true;
+            static P then;
+            then = program<P>;          // its material goes on
+            then.start();
+            then.run(b);
+            replaying = false;
+            constants = vu1_mem;
+            have_was = true;
+        }
+    }
+    program<P>.run(b);
+}
+
+// A picture is begun: the step that was drawn is the one before now.
+void next_step() {
+    step ^= 1;
+    Step &s = steps[step];
+    s.constants.clear();
+    s.batches.clear();
+    s.table.assign(kTable, -1);
+    if (steps[step ^ 1].table.empty()) steps[step ^ 1].table.assign(kTable, -1);
+    kept_version = ~0u;
+    vertices_seen = vertices_far = 0;
+}
 
 struct Program {
     uint64_t hash;
@@ -616,8 +806,24 @@ Program programs[] = {
     {0x7a3d670ac73336fbull, 0x1A, NATIVE(PlainRoom<false>)},
 };
 Program *current;
+int current_index() { return current ? current->index : -1; }
 
 }
+
+extern "C" void vu1_between(int on) {
+    if (on == static_cast<int>(between)) return;
+    between = on != 0;
+    gs_on_picture = between ? next_step : nullptr;
+    for (Step &s : steps) {
+        s.constants.clear();
+        s.batches.clear();
+        s.table.assign(kTable, -1);
+    }
+    kept_version = ~0u;
+}
+// More than a quarter of what is there moved far: another camera, or another place. Nothing lies between those.
+extern "C" int vu1_cut(void) { return vertices_seen == 0 || vertices_far * 4 > vertices_seen; }
+extern "C" void vu1_constants_below(uint32_t base) { limit = base; }
 
 extern "C" void vu1_program(uint64_t hash, uint32_t len) {
     current = nullptr;
