@@ -953,7 +953,10 @@ void triangle(const GsVertex *a, const GsVertex *b, const GsVertex *c) {
     if (never) return;
     const int64_t x1 = b->x - a->x, y1 = b->y - a->y, x2 = c->x - a->x, y2 = c->y - a->y;
     if (x1 * y2 == x2 * y1) return;
-    Box box = {((std::min({a->x, b->x, c->x}) - now.ofx) + 15) >> 4, ((std::min({a->y, b->y, c->y}) - now.ofy) + 15) >> 4,
+    // at the original's resolution one that lies between the pixels' corners draws nothing; at a higher one it still has
+    // pixels of its own (faces are full of such small ones)
+    const int32_t up = scale > 1 ? 0 : 15;
+    Box box = {((std::min({a->x, b->x, c->x}) - now.ofx) + up) >> 4, ((std::min({a->y, b->y, c->y}) - now.ofy) + up) >> 4,
                ((std::max({a->x, b->x, c->x}) - now.ofx) >> 4) + 1, ((std::max({a->y, b->y, c->y}) - now.ofy) >> 4) + 1};
     if (!clip(box)) return;
     const bool gouraud = now.attr & 1;

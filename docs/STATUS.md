@@ -1,4 +1,4 @@
-# Where the work stands (2026-12-25)
+# Where the work stands (2026-12-27)
 
 For the next session: read `CLAUDE.md` first, then this. Keep this file current: it replaces a chat's memory.
 
@@ -44,17 +44,22 @@ from that save with random input to v-blank 9500, headless, and scenario 5 with 
 Windows, by ear, and this build with the English disc (it wasn't in the workspace). The run that was killed while closing on 2026-12-24 didn't happen again; that workspace may simply
 have been out of memory, as happened here once with many snapshots open. The resume pack was refreshed (20 parts; the old 16 are in `_old_2026-12-24`).
 
-**The newest build** (`outbreak-pc-test\2026-12-25-graphics-card-2`; WHERE-TO-LOOK.txt says what to try and which logs to send; `run-speed-test.bat` plays scenario 4 with each renderer
-as fast as it goes): under Wine, Mesa's software driver, all five scenarios from `save_c5` with random input to v-blank 7000 at the original resolution, scenario 1 to 4300 at the
-window's (x3): every run ended normally, no warning in the logs, nothing read back or loaded in play. F9 to F12 tried under Wine on the build before it (`2026-12-25-graphics-card`, the same without the
-last corrections of red, menu depths and menu gaps). Not tested: a real card, real Windows, the English disc, by ear. The resume pack's contents didn't change: it was left as it is.
+**The newest build** (`outbreak-pc-test\2026-12-27-options-window`): the options window, keyboard and mouse, the graphics card renderer with the faces mended. Its
+`saves-all-scenarios` holds the user's own save after his playthrough (the one before it: `save-before-copy-2026-12-27.bak`).
+
+**What the user has tried himself (2026-12-27, build `2026-12-27-keyboard-and-mouse`, Windows, RTX 4060 Laptop, English disc):** scenario 1 from start to end, about 40 minutes, with the
+new keys: no crash, saved at the end. 59.9 v-blanks a second at 4x (lowest ten seconds 57.8), the card 1 to 8 ms, single frames up to 122 ms where something loads. His spoken
+feedback comes with the next chat. He hasn't opened the options window's build, nor scenarios 2-5, yet. His four F12 reports showed black holes in faces: at more than the original's resolution
+gpu.cpp triangle() left out triangles that touch no pixel of the original's size. `gsreplay --cmp` couldn't see it, as it compares at the original's: **look at
+`gsreplay --gpu --scale 4 --big --frames --out x_ FILE.gsc` too**, zoomed in on faces. Not looked into: dark dots along the top edge of a plank (report-040751, the window
+upstairs) and dark lines in Kevin's fringe at 4x.
 
 ## The order the user chose (2026-12-24)
 
-The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (done), 4. the graphics card renderer (in; the user has to try it on a real card, see below).** Then the
+The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (done), 4. the graphics card renderer (in, and works on the user's card).** Then the
 modifications (`OPTIONS.md`: 16:9, 60 fps, controllers and mouse, the third-person mode, ...), online play, voice chat, File 2.
 
-### The graphics card renderer: in since 2026-12-25, not yet seen on a real card
+### The graphics card renderer: in since 2026-12-25, runs on the user's card since 2026-12-27
 
 `src/gpu.cpp` (OpenGL 3.3 + ARB_clip_control; how and why: `DESIGN.md`, "The two renderers"). It's the default with a window; the software renderer is the reference
 (F9, `--renderer software`) and takes over if OpenGL can't start (tried under Wine with a driver that has only 2.1). F10 / `--resolution` changes the resolution, F11 full
@@ -171,7 +176,8 @@ and that everything is remembered. Not tried: a real controller on its page, the
 2. The small functions still missing that offline play can reach (listed above, "The decompilation checked"); of game 391 aren't in C, most of them online's.
 3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
 4. (Done: the VU1 programs, see "Visual effects".)
-5. (Done 2026-12-25: the graphics card renderer, see above.) **Next: what the user finds with it on a real card**, then the modifications.
+5. (Done 2026-12-25: the graphics card renderer, see above.) It works on the user's RTX 4060. **Next: the user's feedback on scenario 1, then the modifications**
+   (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
 6. Community fixes and the third-person camera (`OPTIONS.md`).
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
 8. File 2. Also: the English intro movie in NETBIO01, and the Japanese button hints still in some pictures.
