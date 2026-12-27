@@ -26,6 +26,8 @@ const Improvement improvements[PC_IMPROVEMENTS] = {
                    "Takes the blocks out of the disc's 512 x 320 movies and enlarges them with a better filter (graphics card only)."},
     [PC_BELL] = {"hellfire's bell counts", IMPROVE_OURS, "The bell in \"hellfire\" counts",
                  "In the original it never counts as an event, so INFINITY can't be opened. Ring it once with this on."},
+    [PC_DOORS] = {"faster doors", IMPROVE_OFFLINE, "Faster doors while running",
+                  "Hold run, or press confirm again, and a door takes a good second instead of four. Otherwise it's as in the original. Not online."},
 };
 
 int func_001AF4D0(void);        /* the game's: 1 offline */
@@ -33,6 +35,33 @@ int func_001AF4D0(void);        /* the game's: 1 offline */
 int pc_improved(int what) {
     if (settings.original || !settings.improve[what]) return 0;
     return improvements[what].online == IMPROVE_OURS || func_001AF4D0();
+}
+
+/* --- Doors (charmove.c func_0063CAD0, actsladder.c) ------------------------------------------------------
+ *
+ * Of the four seconds a door takes, a fifth of one is loading; the rest is how it's staged. Someone in a hurry gets the same steps,
+ * three at a time, and shorter fades. Once in a hurry, it stays so until our player stands in the next room. */
+extern uint32_t pc_vblank_count;
+#define DOOR_STEPS 3
+
+static struct {
+    int hurry;
+    uint32_t last;              /* v-blank of the last step */
+} g_door;
+
+int pc_door_steps(int own, int run, int confirm, int arriving) {
+    if (!own) return 1;
+    const uint32_t gap = pc_vblank_count - g_door.last;
+    const int begins = gap > (arriving ? 240 : 8);
+    g_door.last = pc_vblank_count;
+    if (begins) g_door.hurry = 0;
+    if ((run || (confirm && !begins)) && pc_improved(PC_DOORS)) g_door.hurry = 1;    /* the press that opened it doesn't count */
+    return g_door.hurry ? DOOR_STEPS : 1;
+}
+
+int pc_door_hurry(void) {
+    const uint32_t gap = pc_vblank_count - g_door.last;
+    return !g_door.hurry || gap >= 240 ? 0 : gap < 8 ? 2 : 1;
 }
 
 /* --- 16:9 (the drawing is in gpu.cpp) ------------------------------------------------------------------- */

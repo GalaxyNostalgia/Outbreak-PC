@@ -108,6 +108,13 @@ How: OPTIONS.md, "The improvements that are in". Tests without a window: `OUTBRE
   a few hundred pixels at most, on edges. Kevin at 4x looked at. A camera's cut has no picture between. `N between steps` in the log's `speed:` line counts them.
 - Both seen under Wine in a 1280x720 screen (16:9 also at 4:3 and with "Original game"). Not on real Windows or a card. Cost of 60 there: about 3 ms of the processor for each v-blank, twice the drawing.
 
+### Waiting times (2026-12-27)
+
+Measured with the player (`g.run` two v-blanks at a time, state and action noted): OPTIONS.md L1 to L3. Faster doors: `run/enter.py` (`enter(k)` in a server) brings our player through every
+entrance of every room, normally and with run held, and compares where he ends up: 391 entrances in the five scenarios, none different (room 26 of scenario 1 doesn't exist and crashes it). It doesn't
+have ladders between rooms (actions 0x44/0x45, 0x5B/0x5C): scenario 2's from room 9 to 3 was compared by hand. An action whose movement (`unk4E4`) is added outside of it needs the sum of its steps.
+Give `srv.sh` a save's name, not its path: with a path the game starts without a save.
+
 ### Controllers (2026-12-27)
 
 `sh tools/dev/padtest.sh` runs pad.c against controllers that SDL makes up: buttons, own buttons kept in settings.txt, every angle of the stick, motors, two controllers, one taken away.
@@ -211,8 +218,7 @@ and that everything is remembered. Not tried: the sound by ear.
 4. (Done: the VU1 programs, see "Visual effects".)
 5. (Done 2026-12-25: the graphics card renderer, see above.) It works on the user's RTX 4060. **Next: the user's choice from the list of improvements given to him on 2026-12-27, one after the other**
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
-   The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), **3. waiting times (next: doors, menus, a partner arriving; measure first;
-   online only if Obsrv's staff agrees)**, 4. smarter partners (offline only), 5. the map shows who has key items, subtitles, text size, brightness, 6. quicksave and pause (offline only),
+   The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), 3. waiting times (done: doors, offline; the rest has none), **4. smarter partners (next; offline only)**, 5. the map shows who has key items, subtitles, text size, brightness, 6. quicksave and pause (offline only),
    7. third-person camera with a crosshair. 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
    His newest build: `2026-12-27-wide-and-60fps` (he hadn't started the one before it, `-improvements`). What he reports about it comes first.
 6. Community fixes and the third-person camera (`OPTIONS.md`).

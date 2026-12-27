@@ -17,12 +17,13 @@ a page "Improvements" with the "Original game" switch at its top comes with the 
 
 `src/improve.c` has the list: key in `settings.txt`, what it may do online, name and text for the window's page "Improvements"; the game's code asks
 `pc_improved(PC_X)` (decomp `include/pcport.h`, always inside `#ifdef PLATFORM_PC`), which also answers for "Original game" and, for those marked
-`IMPROVE_OFFLINE`, for a match online. A new one: a line in the enum, one in the list, the code. All here are of the class "ours alone".
+`IMPROVE_OFFLINE`, for a match online. A new one: a line in the enum, one in the list, the code. All here are of the class "ours alone" unless they say otherwise.
 
 | option | what it does | where |
 |---|---|---|
 | 16:9 | in play the room is shown wider in a wide window (up to 16:9; beyond that black at the sides): the game sends what lies beyond the TV's edge anyway. Menus, text and item pictures keep their shape, what covers the whole screen goes on covering it. Films and cutscenes with black bars fill the screen without them, title, menus and results stay 4:3 | improve.c improve_shape, gs.h GsShape, gpu.cpp `column`, `begin_picture` |
 | 60 pictures a second | the game's 30 steps stay; between two of them a picture with every vertex half way. Not between two cameras. What the processor draws itself (sparks, some smoke, menus) still moves 30 times a second. The picture comes one v-blank (1/60 s) later than without | vu1.cpp "One step of the game ago", gpu.cpp "Pictures between two steps" |
+| faster doors while running (**not online**) | hold run, or press confirm again, and a door, stairs, a ladder or a crawl space takes about a third of the time: the same steps of the game, three at a time, and shorter fades. Without that a door is as in the original (4.1 s, of which 0.2 are loading) | improve.c `pc_door_steps`, actsladder.c `IN_STEPS`, charmove.c func_0063CAD0, gametask.c, frame.c |
 | controllers (page "Controller") | **Vibration**: the game's own patterns on the controller's motors, its strength to choose. **Own buttons** for everything, and two that the PS2 pad has none for: the quick turn and the special move. **Dead zone**: a round one of 12% (0 to 60) instead of the game's third of the way on each axis, which also bends a slight angle to straight ahead (up to 32 degrees at a push of 60%; now 0.7); "Original game" has the PS2's. The controller used last counts; both sticks pressed open the options; `gamecontrollerdb.txt` beside the program is read | pad.c, padmap.c, `tools/dev/padtest.sh` |
 | keep walking when the camera changes (CAM2) | the camera under which the stick was first pushed counts until it's let go or pushed more than 60 degrees another way; through a door: on the way we came out | improve.c, charmove.c func_006307E0 |
 | shadows stay on the ground | a character's shadow is a body cut out of light, from the limbs down to 200 below the hips: on stairs it comes out at the wall below. Now it ends a step under the lowest floor it can fall on, and is closed there | ingame.c shadow_end, func_00347D60 |
@@ -152,8 +153,8 @@ Doors the scenario marks take half of our damage, a fifth of the others'. The st
 
 | point | what the code says, how to do it |
 |---|---|
-| L1 doors | Mostly done by being a port: 0.77 s out of play a door (scenario 1, four doors, measured here without a window). To see on the user's machine. Left: the PS2's waits, if any show. Online: ask whether being first in a room is a problem |
-| L2 menu screens, L3 a partner arriving | not measured yet: same way as the doors, then decide |
+| L1 doors | done offline (see above). Measured: 1.7 s opening, 0.6 fading out, 0.2 loading, 1.6 walking in without control. Online: ask Obsrv's staff first |
+| L2 menu screens, L3 a partner arriving | measured, nothing to do: the item page, the map and the options are there after 8 to 12 v-blanks (under 0.2 s; the PS2's wait was its disc drive), and someone coming into the room costs 1.5 ms. What feels like waiting for partners is that they don't follow: AI1 |
 | AI1, AI2, AI4, AI5 partners | the partners' code is all in C (`single/partner.c`, `fight.c`, `pickup.c`, `pmoves.c`) and runs only offline. It has helping up, coming to help and coming for an item; find what makes them give up |
 | AI3, C3 where others are | the map already draws the other players' marks, with a state (fine, danger, down, dead: mapdata.c 4550). Add who holds a key item |
 | AI6 choosing partners | the collection's text has "PARTNER SELECT", see U2 |
