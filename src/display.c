@@ -330,7 +330,6 @@ static void key(SDL_Scancode k) {
         break;
     case SDL_SCANCODE_F11:
         SDL_SetWindowFullscreen(g_win, SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
-        SDL_ShowCursor(!(SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP));
         break;
     case SDL_SCANCODE_F12: keep_report(); break;
     default: break;
@@ -338,15 +337,20 @@ static void key(SDL_Scancode k) {
 }
 
 static void pump(void) {
+    static uint32_t moved;      /* when the mouse was last moved: its pointer shows for two seconds, never in full screen */
+    static int shown = 1;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         pc_pad_sdl_event(&e);
+        if (e.type == SDL_MOUSEMOTION) moved = SDL_GetTicks();
         if (e.type == SDL_KEYDOWN && !e.key.repeat) key(e.key.keysym.scancode);
         if (e.type == SDL_QUIT) {
             log_info("display: window closed");
             exit(0);
         }
     }
+    int show = !(SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP) && SDL_GetTicks() - moved < 2000;
+    if (show != shown) SDL_ShowCursor(shown = show);
 }
 #endif
 

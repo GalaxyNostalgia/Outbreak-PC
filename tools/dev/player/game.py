@@ -54,6 +54,11 @@ class Game:
     def tap(self, b, n=4, wait=8):
         self.run(n, b); self.run(wait)
     def draw(self, on): self.cmd('draw %d' % on); self.drawing = on
+    def key(self, *names, n=4, wait=8):         # the keyboard and mouse (src/keys.c): these held for n v-blanks
+        for k in names: self.cmd('key 1 ' + k)
+        self.run(n)
+        for k in names: self.cmd('key 0 ' + k)
+        self.run(wait)
     # memory
     def addr(self, a):
         if isinstance(a, int): return a

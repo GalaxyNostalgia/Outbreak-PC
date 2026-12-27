@@ -44,8 +44,12 @@ The vanilla game first (see `STATUS.md`), then these, each a switch (defaults: s
 
 - **16:9**, as above. **60 fps** by drawing pictures between the game's 30 steps a second, never by running the steps faster:
   speeds, timers and enemies stay as they are (camera cuts aren't blended). The graphics card renderer it needs is there.
+- **Keyboard and mouse** (works; the user, 2026-12-27: WASD, like good PC games): `src/keys.c`, laid out like Capcom's own PC versions (WASD, Shift runs, right
+  mouse aims, left attacks, F uses, Q quick turn, R reload, Tab items, M map, Esc options / back, Space the special move, 1-5 the phrases).
+  A key means what fits: play, menu, question, movie. WASD is the left stick (walks by the camera, keeps its way over a cut), the arrows the
+  PS2's d-pad. The game's controller types A-F don't change the keys. All in `controls.txt` beside the program, written at the first start.
 - **Controllers**: Xbox, PlayStation and third-party ones. `src/pad.c` takes any pad SDL has a mapping for, the first one connected.
-  Missing: vibration (libdbc's motors), remapping of pad and keyboard, a file of mappings for pads SDL doesn't know, a dead zone,
+  Missing: vibration (libdbc's motors), remapping of the pad, a file of mappings for pads SDL doesn't know, a dead zone,
   the pad's own button pictures, and the choice of Circle or Cross (B or A) to confirm.
 - **Partners**: clearer commands (wait, follow, give me that). **Quicksave** offline. **Subtitles, text size, brightness.**
 - **Proximity voice chat**, after online play: its own connection beside the game's, off by default, push to talk, mute per player.

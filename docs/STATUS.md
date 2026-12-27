@@ -154,6 +154,14 @@ A run that needs one says so: `[error] left out: ... isn't decompiled yet`.
 
 Speed: of the time the PC build took, the game's own code was under 2% (sampled, scenarios 1 and 5); nearly all was the software renderer.
 
+## Keyboard and mouse (2026-12-27)
+
+`src/keys.c`: see OPTIONS.md. To test it without a window: `g.key('Left Shift', 'W', n=30)` in the player (remote command `key 1 NAME`), which goes
+through the same code as SDL's events. Tried so: from the title into play with Enter alone, walking, running, quick turn, aiming, attack, kick, doors,
+item page, map and options with each of the six controller types. Under Wine with xdotool's keys and mouse too. What the game is doing is read from
+D_0048BF60 (state, +0xC4 options), D_00720BE0+4 (1 item page, 2 map, 4 options) and our character's action; D_0048BF60's 0x39 is always 1 in play, and its 0x3C
+is above 1 only during a movie (their comments in game.h say less).
+
 ## Missing, in the order planned
 
 1. (Done 2026-12-25: all five scenarios played through in order, see "Works".) The user has yet to play the build and listen to it: what they report comes first.

@@ -5,8 +5,7 @@
  * v-blanks. libpad2 hands the game the PS2's raw report: two bytes of buttons (active low), the
  * sticks, and the twelve pressure bytes.
  *
- * Keyboard: arrows = d-pad, Enter = START, Backspace = SELECT, Z = Cross, X = Circle, A = Square,
- * S = Triangle, Q/W = L1/R1, 1/2 = L2/R2. Numpad 8/4/2/6 = left stick.
+ * The keyboard and the mouse are in keys.c.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -18,14 +17,8 @@
 #include "libpad2.h"
 #include "log.h"
 #include "remote.h"
-
-/* PS2 pad button bits, as the 16-bit value (first byte << 8 | second byte) has them */
-enum {
-    BTN_SELECT = 0x0100, BTN_L3 = 0x0200, BTN_R3 = 0x0400, BTN_START = 0x0800,
-    BTN_UP = 0x1000, BTN_RIGHT = 0x2000, BTN_DOWN = 0x4000, BTN_LEFT = 0x8000,
-    BTN_L2 = 0x0001, BTN_R2 = 0x0002, BTN_L1 = 0x0004, BTN_R1 = 0x0008,
-    BTN_TRIANGLE = 0x0010, BTN_CIRCLE = 0x0020, BTN_CROSS = 0x0040, BTN_SQUARE = 0x0080,
-};
+#include "keys.h"
+#include "pad_bits.h"
 
 static const struct { const char *name; uint16_t bit; } g_names[] = {
     {"SELECT", BTN_SELECT}, {"L3", BTN_L3}, {"R3", BTN_R3}, {"START", BTN_START}, {"UP", BTN_UP},
@@ -73,6 +66,31 @@ void pc_pad_sdl_event(const void *ev) {
         SDL_GameControllerClose(g_pad);
         g_pad = NULL;
     }
+    switch (e->type) {
+    case SDL_KEYDOWN:
+        if (!e->key.repeat && !(e->key.keysym.mod & KMOD_ALT && e->key.keysym.scancode == SDL_SCANCODE_TAB))
+            keys_event(e->key.keysym.scancode, 1, pc_vblank_count);
+        break;
+    case SDL_KEYUP: keys_event(e->key.keysym.scancode, 0, pc_vblank_count); break;
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEBUTTONUP: {
+        static const int which[] = {-1, KEY_MOUSE_LEFT, KEY_MOUSE_MIDDLE, KEY_MOUSE_RIGHT, KEY_MOUSE_BACK, KEY_MOUSE_FORWARD};
+        if (e->button.button < sizeof which / sizeof which[0])
+            keys_event(which[e->button.button], e->type == SDL_MOUSEBUTTONDOWN, pc_vblank_count);
+        break;
+    }
+    case SDL_MOUSEWHEEL:
+        if (e->wheel.y) {
+            int key = e->wheel.y > 0 ? KEY_WHEEL_UP : KEY_WHEEL_DOWN;
+            keys_event(key, 1, pc_vblank_count);
+            keys_event(key, 0, pc_vblank_count);
+        }
+        break;
+    case SDL_WINDOWEVENT:
+        if (e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) keys_release_all();
+        break;
+    default: break;
+    }
 }
 
 static uint8_t axis(SDL_GameControllerAxis a) {
@@ -91,20 +109,6 @@ static void pad_poll(uint16_t *buttons, uint8_t stick[4]) {
         if (pc_vblank_count >= g_script[i].from && pc_vblank_count < g_script[i].to) b |= g_script[i].bit;
 #ifdef HAVE_SDL2
     if (SDL_WasInit(SDL_INIT_VIDEO)) {
-        const Uint8 *k = SDL_GetKeyboardState(NULL);
-        static const struct { SDL_Scancode key; uint16_t bit; } keys[] = {
-            {SDL_SCANCODE_UP, BTN_UP}, {SDL_SCANCODE_DOWN, BTN_DOWN}, {SDL_SCANCODE_LEFT, BTN_LEFT},
-            {SDL_SCANCODE_RIGHT, BTN_RIGHT}, {SDL_SCANCODE_RETURN, BTN_START}, {SDL_SCANCODE_BACKSPACE, BTN_SELECT},
-            {SDL_SCANCODE_Z, BTN_CROSS}, {SDL_SCANCODE_X, BTN_CIRCLE}, {SDL_SCANCODE_A, BTN_SQUARE},
-            {SDL_SCANCODE_S, BTN_TRIANGLE}, {SDL_SCANCODE_Q, BTN_L1}, {SDL_SCANCODE_W, BTN_R1},
-            {SDL_SCANCODE_1, BTN_L2}, {SDL_SCANCODE_2, BTN_R2},
-        };
-        for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++)
-            if (k[keys[i].key]) b |= keys[i].bit;
-        if (k[SDL_SCANCODE_KP_4]) stick[2] = 0x00;
-        if (k[SDL_SCANCODE_KP_6]) stick[2] = 0xFF;
-        if (k[SDL_SCANCODE_KP_8]) stick[3] = 0x00;
-        if (k[SDL_SCANCODE_KP_2]) stick[3] = 0xFF;
         if (g_pad) {
             static const struct { SDL_GameControllerButton btn; uint16_t bit; } pads[] = {
                 {SDL_CONTROLLER_BUTTON_A, BTN_CROSS}, {SDL_CONTROLLER_BUTTON_B, BTN_CIRCLE},
@@ -126,6 +130,7 @@ static void pad_poll(uint16_t *buttons, uint8_t stick[4]) {
         }
     }
 #endif
+    keys_read(pc_vblank_count, &b, stick);
 #ifdef OUTBREAK_REMOTE
     b |= pc_remote_buttons;
     if (pc_remote_stick[2] != 0x80 || pc_remote_stick[3] != 0x80) memcpy(stick, pc_remote_stick, 4);
@@ -137,7 +142,10 @@ s32 sceDbcInit(void) { return 1; }
 s32 sceDbcEnd(void) { return 1; }
 s32 scePad2Init(s32 mode) {
 #ifdef HAVE_SDL2
-    if (SDL_WasInit(SDL_INIT_VIDEO)) SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+    if (SDL_WasInit(SDL_INIT_VIDEO)) {
+        SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+        keys_load("controls.txt");
+    }
 #endif
     return 1;
 }

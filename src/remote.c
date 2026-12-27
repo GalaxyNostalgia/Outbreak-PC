@@ -3,6 +3,7 @@
  * the script listens on. The game then stops after a v-blank until it is told how to go on:
  *
  *   run N BUTTONS [LX LY]   N v-blanks with these buttons (hex, pad.c's bits) and stick   -> ok VBLANK
+ *   key 0|1 NAME            lets go of a key of the keyboard or mouse, or holds it (keys.c)
  *   snap FIFO               a snapshot: this process stays as it is and a copy goes on. A byte written to
  *                           FIFO makes another copy go on from there ('q': the snapshot ends)   -> ok VBLANK
  *   exit                    ends this copy (before going back to a snapshot)
@@ -21,6 +22,7 @@
 int pc_skip_draw;
 #ifdef OUTBREAK_REMOTE
 #include "gs.h"
+#include "keys.h"
 #include "log.h"
 #include <fcntl.h>
 #include <signal.h>
@@ -83,6 +85,7 @@ void remote_init(const char *path) {
     sigaction(SIGILL, &sa, NULL);
     sigaction(SIGABRT, &sa, NULL);
     signal(SIGCHLD, SIG_IGN);
+    keys_load(NULL);
 }
 
 /* Where one can walk from a place, on a grid: each place's floor and which of its 8 neighbours it leads to. */
@@ -204,6 +207,9 @@ void remote_vblank(void) {
             _exit(0);
         } else if (sscanf(s, "draw %u", &a) == 1) {
             pc_skip_draw = !a;
+            strcpy(out, "ok\n");
+        } else if (sscanf(s, "key %u %n", &a, (int *)&b) == 1) {
+            keys_event(keys_number(s + b), a != 0, pc_vblank_count);
             strcpy(out, "ok\n");
         } else if (!strncmp(s, "shot ", 5)) {
             display_shot(s + 5);
