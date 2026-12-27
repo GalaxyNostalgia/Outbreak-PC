@@ -44,8 +44,23 @@ from that save with random input to v-blank 9500, headless, and scenario 5 with 
 Windows, by ear, and this build with the English disc (it wasn't in the workspace). The run that was killed while closing on 2026-12-24 didn't happen again; that workspace may simply
 have been out of memory, as happened here once with many snapshots open. The resume pack was refreshed (20 parts; the old 16 are in `_old_2026-12-24`).
 
-**The newest build** (`outbreak-pc-test\2026-12-27-options-window`): the options window, keyboard and mouse, the graphics card renderer with the faces mended. Its
-`saves-all-scenarios` holds the user's own save after his playthrough (the one before it: `save-before-copy-2026-12-27.bak`).
+**The newest build** (`outbreak-pc-test\2026-12-27-improvements`): the first five improvements with their page in the options window (OPTIONS.md, "The improvements that
+are in"). Its `saves-all-scenarios` holds the user's own save after his playthrough of scenario 1.
+
+**The user's feedback on scenario 1 (2026-12-27) and what came of it:**
+- Shadows wrong on the stairs (room 24, report-118687): the original's own way of drawing them (func_00347D60 and the rest compared with the asm); an improvement now.
+- Cutscenes stay on screen after their end, hands and things come apart: seen in rooms 14, 18, 19, 20, 22; an improvement now. The movies don't have it.
+- Movies are low in resolution: they are 512 x 320 at 500 to 700 kbit/s on the disc. Cleaned and enlarged better; no more detail than there is.
+- Zombies seemed to leave the partners alone: no fault found. The code that notices and picks (enemyupd.c, zombie*.c) does the same as the original in difftest.py. Each
+  enemy has an order of the four players (D_006FB4E0, four different ones, given out by set), so no player is preferred; in the alley (room 19) without touching the pad
+  one partner died and another was the target half of the time.
+- His four reports drawn again at 4x: faces whole, the dark lines in Kevin's fringe are hair (at the original's resolution too). Left: single dark dots along the top of the
+  upstairs planks (report-040751).
+
+Tested for this build: everything above in the Linux test build, by pictures and numbers (shadows on flat floors in 19 rooms: the same picture as before but for up to 43 pixels in 917,504; the bell: "no" nothing,
+"yes" event 25 and 30 points once; a cut of 146 degrees with the stick 0, 20, 45, -30 and 90 degrees off); under Wine the new page, its switches and that they are kept, and all five
+scenarios headless with random input to v-blank 8000: every run ended normally. Not tested: on real Windows and the user's card, with a real controller, online, INFINITY itself (only
+that the bell's event now comes), the movies' filter in motion. The movies of scenario 1 are `mov3.gz` in stage/fetch (not in the resume pack, like mov1 and mov2).
 
 **What the user has tried himself (2026-12-27, build `2026-12-27-keyboard-and-mouse`, Windows, RTX 4060 Laptop, English disc):** scenario 1 from start to end, about 40 minutes, with the
 new keys: no crash, saved at the end. 59.9 v-blanks a second at 4x (lowest ten seconds 57.8), the card 1 to 8 ms, single frames up to 122 ms where something loads. His spoken
@@ -176,7 +191,7 @@ and that everything is remembered. Not tried: a real controller on its page, the
 2. The small functions still missing that offline play can reach (listed above, "The decompilation checked"); of game 391 aren't in C, most of them online's.
 3. The last common jobs: 00588EA0, 00589CF0, 0058A950, 0058A960, 0058A9A0 (each scenario's own are all in C).
 4. (Done: the VU1 programs, see "Visual effects".)
-5. (Done 2026-12-25: the graphics card renderer, see above.) It works on the user's RTX 4060. **Next: the user's feedback on scenario 1, then the modifications**
+5. (Done 2026-12-25: the graphics card renderer, see above.) It works on the user's RTX 4060. **Next: the user's choice from the list of improvements given to him on 2026-12-27, one after the other**
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
 6. Community fixes and the third-person camera (`OPTIONS.md`).
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.

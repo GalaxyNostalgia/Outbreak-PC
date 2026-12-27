@@ -3,7 +3,7 @@
 Everything here is a switch, and with all of them off the game plays like the original disc.
 **Defaults (the user, 2026-12-26):** improvements are ON when the game starts, matters of taste are settings that start OFF, and one
 "Original game" switch turns every one of them off at once. Which is which: "The research report" below.
-None of it is in yet unless it says "works". Mods and patches by other people are the models for what
+Nothing here is in yet unless it says "works"; "The improvements that are in" lists the first of them. Mods and patches by other people are the models for what
 an option should do; the code here is the port's own, and they are credited.
 
 ## The options window (works; asked for by the user, 2026-12-27)
@@ -12,6 +12,20 @@ F1, over the game, which stands still meanwhile (offline; online it mustn't): `s
 full screen), Sound (volume of everything, silent in the background), Keyboard and mouse (every key by a click), Controller (what is connected,
 confirm with A or B). Kept in `settings.txt` (`src/settings.c`) and `controls.txt`; the command line wins over them for one run. New options go there:
 a page "Improvements" with the "Original game" switch at its top comes with the first of them.
+
+## The improvements that are in (2026-12-27)
+
+`src/improve.c` has the list: key in `settings.txt`, what it may do online, name and text for the window's page "Improvements"; the game's code asks
+`pc_improved(PC_X)` (decomp `include/pcport.h`, always inside `#ifdef PLATFORM_PC`), which also answers for "Original game" and, for those marked
+`IMPROVE_OFFLINE`, for a match online. A new one: a line in the enum, one in the list, the code. All five here are of the class "ours alone".
+
+| option | what it does | where |
+|---|---|---|
+| keep walking when the camera changes (CAM2) | the camera under which the stick was first pushed counts until it's let go or pushed more than 60 degrees another way; through a door: on the way we came out | improve.c, charmove.c func_006307E0 |
+| shadows stay on the ground | a character's shadow is a body cut out of light, from the limbs down to 200 below the hips: on stairs it comes out at the wall below. Now it ends a step under the lowest floor it can fall on, and is closed there | ingame.c shadow_end, func_00347D60 |
+| clean start and end of cutscenes | those drawn by the game (not the movies) begin with one picture without room and camera, and go on for 8 v-blanks after their end, in which characters move on without the things in their hands; and the PC's loading held the last of them. The screen is black for those | gametask.c func_005BD690, improve.c |
+| smoother movies | the edges of MPEG's blocks softened, colours between their samples, Catmull-Rom instead of straight lines when enlarged | sofdec.c, gpu.cpp SMOOTH 2 |
+| the bell in "hellfire" counts (U2) | below | records.c func_0034B260, improve.c |
 
 ## Drawing
 
@@ -68,7 +82,7 @@ Both stay.
 **Keeping the direction when the camera changes** (the user, 2026-12-26: whoever holds a direction goes on that way, whatever the camera does).
 The original does this, and the port too (tried in the bar, room 1, with the stick: a cut that turns the view by 146 degrees, and Kevin's
 heading stays 138): at a cut (D_003AEF50.unk4) it keeps the stick's angle (unkFA8, unkFAA) and walks straight on while the stick stays near it.
-Its weak spot: "near" is 0x71C, 10 degrees either way. With the stick 5 degrees off he goes on, with 8 to 40 (as sent to the pad) he turns round toward
+(The improvement is in, see the top.) Its weak spot: "near" is 0x71C, 10 degrees either way. With the stick 5 degrees off he goes on, with 8 to 40 (as sent to the pad) he turns round toward
 the new camera's direction at once. The improvement: keep the *old camera's* angle as the reference for as long as the stick is held, so that
 small corrections steer as before the cut, and take the new camera's when it's let go or clearly pushed another way. Only our own player's
 input changes; check that it stays so online. The d-pad isn't touched by cuts.
@@ -109,7 +123,7 @@ for the player's flag 112 (0x70 of D_0048AC10). Nothing sets it: not the scripts
 109, the two tags), nor a zone, nor a call in the code with that number. Tried in play: button pressed, "yes": event flags 297 and 298 are set, the bell
 rings, no event; with flag 112 set by hand the event and its 30 points come at once.
 What it blocks: "every event of the five scenarios seen" (fact 0x60, func_0034D6F0), which alone opens collection entry 176, **INFINITY**.
-- The fix: in hellfire, when event flag 298 comes on for the button our own player pressed, set that player's flag 112. One small function called beside
+- **Done (2026-12-27).** The fix: in hellfire, when event flag 298 comes on for the button our own player pressed (flags 96 and 111 are on while the question is ours), set that player's flag 112. One small function called beside
   func_0034B260, only with the option on. No change to the game's data, nothing sent to others: offline first, online after the check below.
 - Old saves: the bell has to be rung once more; everything already seen stays.
 - Test: press it, "no" first (nothing), then "yes" (event 25, 30 points, once); the results screen's list; a save with all other events, then INFINITY.

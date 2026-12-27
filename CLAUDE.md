@@ -372,6 +372,8 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
   with `tools/dev/gsreplay` (build.sh; STATUS.md): it draws captures of what the GS was sent with both. A snapshot (fork) of the
   player can't take an OpenGL context along: the player draws in software, its captures are drawn with the card afterwards.
 - `tools/dev/player`: plays the scenarios with the pad (STATUS.md, "The player"): the way to test anything in play.
+- Improvements over the original: `src/improve.c` and decomp `include/pcport.h` (OPTIONS.md, "The improvements that are in"). `D_0048BF88` is GameState.unk28, "a message or cutscene is up", not
+  "online" as some comments say; offline is `func_001AF4D0() == 1`, our own player `func_001AF540(o) == 1`.
 - `docs/OPTIONS.md`: what is planned as options (English, community fixes, third-person camera).
 - `src/`: the platform layer (disc/ISO reader, Sony I/O, GS model, display, audio, movie stubs).
 - Sound: `src/audio.cpp` (mixer, SDL2, .wav), `src/adx.c` + `src/cri_adx.c` (music, speech, movies' sound), `src/tsnddrv.c` + `src/synth.c` (sound
