@@ -113,6 +113,14 @@ offline clears too. The facts that open the collection count clears of both kind
 Still to check: that each of the other events can happen (the same search for the other four scenarios), and that each of the 260 files and special
 items is placed offline.
 
+### The 75 kicks of a File 2 door (D2; looked into 2026-12-27): not a bug, left alone
+
+A File 2 player counted 75 kicks. That is the game's own number. Doors have a strength from a table by difficulty and 16 levels (File 1 0x6E36D0, File 2
+0x7253B0: the same numbers), level 11 on easy and normal is 3000, and every kick or tackle takes 40 (the attacks' table, File 1 0x6E7C90, File 2 0x729490,
+at 0x14): 3000 / 40 = 75. A handgun takes 100, Kevin's .45 180 (17 shots). The same sums give the hits of a File 1 fan guide for that game's first door
+(18, 18, 28, 38 kicks). The code that takes it off (File 1 func_005A9DB0, func_00540A30; File 2 func_005AC1E0, func_00543A60) does so once a hit, and nothing refills it.
+Doors the scenario marks take half of our damage, a fifth of the others'. The strengths stay as they are, online and offline.
+
 ### The other points against the code
 
 | point | what the code says, how to do it |
