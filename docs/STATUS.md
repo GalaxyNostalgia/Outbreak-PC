@@ -211,6 +211,10 @@ and that everything is remembered. Not tried: the sound by ear.
 4. (Done: the VU1 programs, see "Visual effects".)
 5. (Done 2026-12-25: the graphics card renderer, see above.) It works on the user's RTX 4060. **Next: the user's choice from the list of improvements given to him on 2026-12-27, one after the other**
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
+   The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), **3. waiting times (next: doors, menus, a partner arriving; measure first;
+   online only if Obsrv's staff agrees)**, 4. smarter partners (offline only), 5. the map shows who has key items, subtitles, text size, brightness, 6. quicksave and pause (offline only),
+   7. third-person camera with a crosshair. 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
+   His newest build: `2026-12-27-wide-and-60fps` (he hadn't started the one before it, `-improvements`). What he reports about it comes first.
 6. Community fixes and the third-person camera (`OPTIONS.md`).
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
 8. File 2. Also: the English intro movie in NETBIO01, and the Japanese button hints still in some pictures.
