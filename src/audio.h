@@ -24,6 +24,9 @@ void audio_vblank(void);                /* once a v-blank, on the game's thread 
 void audio_lock(void);
 void audio_unlock(void);
 
+void audio_pause(int on);               /* the options window is open: silence, and the sound's clock stands still */
+void audio_in_front(int on);            /* the game's window has the keyboard (settings.quiet_behind) */
+
 /* Time in v-blanks (59.94 a second) for pictures that go with sound: the sound's clock when a device
    plays, else the v-blanks counted. Only differences mean something. */
 double audio_clock_vblanks(void);

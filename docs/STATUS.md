@@ -162,6 +162,9 @@ item page, map and options with each of the six controller types. Under Wine wit
 D_0048BF60 (state, +0xC4 options), D_00720BE0+4 (1 item page, 2 map, 4 options) and our character's action; D_0048BF60's 0x39 is always 1 in play, and its 0x3C
 is above 1 only during a movie (their comments in game.h say less).
 
+The options window (F1) was tried under Wine: each page, changing keys, both renderers, resolutions, full screen, in a movie and in a room, without OpenGL,
+and that everything is remembered. Not tried: a real controller on its page, the sound by ear.
+
 ## Missing, in the order planned
 
 1. (Done 2026-12-25: all five scenarios played through in order, see "Works".) The user has yet to play the build and listen to it: what they report comes first.

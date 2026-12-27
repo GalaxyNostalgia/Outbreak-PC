@@ -86,6 +86,8 @@ packets keep the PS2's layout. The game's data is converted at build time into a
 | `src/` | the PC platform layer: disc image reader, Sony file I/O, graphics (`gs.c` GS model, `sce_graph.c` Sony graphics library, `display.c` window), sound (`audio.cpp` mixer, `adx.c` streams, `synth.c` sound effects) |
 | `tools/gen_data.py` | converts your executable's data into linkable assembly; writes stubs for functions not decompiled yet |
 | `third_party/khronos` | OpenGL's header (MIT) |
+| `third_party/imgui` | Dear ImGui (MIT): the options window |
+| `third_party/roboto` | the Roboto font's Latin letters (Apache 2.0), for that window |
 | `third_party/pl_mpeg` | MPEG video decoder (MIT), extended for the MPEG-2 video in the game's Sofdec movies |
 | `config/f1.json` | how `gen_data.py` treats File 1's data (VU microcode ranges, pointer overrides) |
 | `cmake/mingw-i686.cmake` | toolchain file for cross-compiling the Windows build |

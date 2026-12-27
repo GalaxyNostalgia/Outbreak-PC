@@ -6,6 +6,13 @@ Everything here is a switch, and with all of them off the game plays like the or
 None of it is in yet unless it says "works". Mods and patches by other people are the models for what
 an option should do; the code here is the port's own, and they are credited.
 
+## The options window (works; asked for by the user, 2026-12-27)
+
+F1, over the game, which stands still meanwhile (offline; online it mustn't): `src/options.cpp`, drawn with Dear ImGui. Pages: Picture (renderer, resolution,
+full screen), Sound (volume of everything, silent in the background), Keyboard and mouse (every key by a click), Controller (what is connected,
+confirm with A or B). Kept in `settings.txt` (`src/settings.c`) and `controls.txt`; the command line wins over them for one run. New options go there:
+a page "Improvements" with the "Original game" switch at its top comes with the first of them.
+
 ## Drawing
 
 - **Graphics card or software renderer** (works): `--renderer gpu` (the default with a window) or `software`; F9 while playing. If the

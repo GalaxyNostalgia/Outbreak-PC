@@ -1,5 +1,6 @@
 /* Sound output: see audio.h. */
 #include "audio.h"
+#include "settings.h"
 extern "C" {
 #include "log.h"
 }
@@ -27,6 +28,7 @@ uint32_t g_wav_bytes;
 #ifdef HAVE_SDL2
 SDL_AudioDeviceID g_dev;
 int g_dev_frames;
+volatile bool g_in_front = true;
 uint64_t g_cb_count, g_cb_frames;       /* when the last callback came, and the frames mixed before it */
 #endif
 
@@ -79,9 +81,12 @@ void SDLCALL callback(void *, Uint8 *stream, int len) {
     int frames = len / (int)(2 * sizeof(float));
     g_cb_count = SDL_GetPerformanceCounter();
     g_cb_frames = g_frames;
+    const float v = settings.quiet_behind && !g_in_front ? 0.0f : static_cast<float>(settings.volume * settings.volume) / 10000.0f;
     while (frames > 0) {
         int n = frames < kMaxFrames ? frames : kMaxFrames;
         mix(out, n);
+        if (v < 1.0f)
+            for (int i = 0; i < n * 2; i++) out[i] *= v;
         out += n * 2;
         frames -= n;
     }
@@ -158,6 +163,22 @@ extern "C" void audio_lock(void) {
 extern "C" void audio_unlock(void) {
 #ifdef HAVE_SDL2
     if (g_dev) SDL_UnlockAudioDevice(g_dev);
+#endif
+}
+
+extern "C" void audio_pause(int on) {
+#ifdef HAVE_SDL2
+    if (g_dev) SDL_PauseAudioDevice(g_dev, on);
+#else
+    (void)on;
+#endif
+}
+
+extern "C" void audio_in_front(int on) {
+#ifdef HAVE_SDL2
+    g_in_front = on != 0;
+#else
+    (void)on;
 #endif
 }
 

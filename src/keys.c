@@ -18,37 +18,37 @@
 
 enum { UP, DOWN, LEFT, RIGHT, ACTION, RUN, AIM, AIM_FREE, SPECIAL, TURN, RELOAD, ITEMS, MAP, SPEAK, COME, GO, HELP, THANKS, WAIT, CALL,
        PAUSE, OK, PAGE_BACK, PAGE_NEXT, ZOOM_IN, ZOOM_OUT, PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, ACTIONS };
-static const struct { const char *name, *keys, *what; } g_actions[ACTIONS] = {
-    {"forward", "W", "walk; in menus: up"},
-    {"backward", "S", NULL},
-    {"left", "A", NULL},
-    {"right", "D", NULL},
-    {"action", "Left Mouse, F, E", "attack while aiming, else use, take, open; in menus: confirm"},
-    {"run", "Left Shift, Right Shift", "hold"},
-    {"aim", "Right Mouse", "hold: aims at the nearest enemy; in menus: back"},
-    {"aim ahead", "Left Ctrl, Middle Mouse", "hold: aims straight ahead"},
-    {"special", "Space", "the character's own move: Kevin's kick, a tackle, a dodge...; in menus: confirm"},
-    {"quick turn", "Q", NULL},
-    {"reload", "R", "hold"},
-    {"items", "Tab, I", NULL},
-    {"map", "M", NULL},
-    {"speak", "T", "says something that fits the moment"},
-    {"come on", "1", "tells the others"},
-    {"go", "2", NULL},
-    {"help", "3", NULL},
-    {"thanks", "4", NULL},
-    {"wait", "5", NULL},
-    {"call", "C", "hold, with 1 to 4: the names of the others, yes, no"},
-    {"pause", "Escape, Backspace", "the options; in menus: back; in a movie: skips it"},
-    {"ok", "Return, Keypad Enter", "start, confirm; in a movie: skips it"},
-    {"page back", "Q, PageUp", "in menus only"},
-    {"page next", "E, PageDown", "in menus only"},
-    {"zoom in", "Wheel Up", "the map"},
-    {"zoom out", "Wheel Down", NULL},
-    {"original up", "Up", "the PS2's d-pad: walks ahead and turns the character, whatever the camera shows"},
-    {"original down", "Down", NULL},
-    {"original left", "Left", NULL},
-    {"original right", "Right", NULL},
+static const struct { const char *name, *keys, *what, *group; } g_actions[ACTIONS] = {
+    {"forward", "W", "by what the camera shows", "Walking"},
+    {"backward", "S", "", NULL},
+    {"left", "A", "", NULL},
+    {"right", "D", "", NULL},
+    {"action", "Left Mouse, F, E", "attack while aiming, else use, take, open; in menus: confirm", "Doing things"},
+    {"run", "Left Shift, Right Shift", "hold", "Walking"},
+    {"aim", "Right Mouse", "hold: aims at the nearest enemy; in menus: back", "Fighting"},
+    {"aim ahead", "Left Ctrl, Middle Mouse", "hold: aims straight ahead", NULL},
+    {"special", "Space", "the character's own move (Kevin's kick, a tackle...); in menus: confirm", NULL},
+    {"quick turn", "Q", "", "Walking"},
+    {"reload", "R", "hold", "Fighting"},
+    {"items", "Tab, I", "", "Doing things"},
+    {"map", "M", "", NULL},
+    {"speak", "T", "says something that fits the moment", "Talking"},
+    {"come on", "1", "", NULL},
+    {"go", "2", "", NULL},
+    {"help", "3", "", NULL},
+    {"thanks", "4", "", NULL},
+    {"wait", "5", "", NULL},
+    {"call", "C", "hold, with the four above: the names of the others, yes, no", NULL},
+    {"pause", "Escape, Backspace", "the game's own options; in menus: back; in a movie: skips it", "Doing things"},
+    {"start", "Return, Keypad Enter", "at the title; confirm; in a movie: skips it", NULL},
+    {"page back", "Q, PageUp", "", "Only in menus and on the map"},
+    {"page next", "E, PageDown", "", NULL},
+    {"zoom in", "Wheel Up", "", NULL},
+    {"zoom out", "Wheel Down", "", NULL},
+    {"original up", "Up", "ahead, whatever the camera shows", "The PS2's own steering"},
+    {"original down", "Down", "", NULL},
+    {"original left", "Left", "turns the character", NULL},
+    {"original right", "Right", "", NULL},
 };
 
 /* Key names by their USB numbers: letters and digits are written out in keys_number. */
@@ -62,6 +62,7 @@ static const struct { const char *name; int key; } g_names[] = {
     {"Mouse 5", KEY_MOUSE_FORWARD}, {"Wheel Up", KEY_WHEEL_UP}, {"Wheel Down", KEY_WHEEL_DOWN},
 };
 
+static char g_path[260];
 static uint32_t g_does[KEY_COUNT];      /* a bit per action */
 
 typedef struct {
@@ -89,7 +90,19 @@ int keys_number(const char *name) {
     for (size_t i = 0; i < sizeof g_names / sizeof g_names[0]; i++)
         if (same(name, g_names[i].name)) return g_names[i].key;
     if (sscanf(name, "Keypad %u", &n) == 1 && n < 10) return n ? 88 + (int)n : 98;
+    if (sscanf(name, "Key %u", &n) == 1 && n < 256) return (int)n;
     return -1;
+}
+
+const char *keys_key_name(int key) {
+    static char s[16];
+    for (size_t i = 0; i < sizeof g_names / sizeof g_names[0]; i++)
+        if (g_names[i].key == key) return g_names[i].name;
+    if (key >= 4 && key < 30) snprintf(s, sizeof s, "%c", 'A' + key - 4);
+    else if (key >= 30 && key < 40) snprintf(s, sizeof s, "%d", (key - 29) % 10);
+    else if (key >= 89 && key < 99) snprintf(s, sizeof s, "Keypad %d", (key - 88) % 10);
+    else snprintf(s, sizeof s, "Key %d", key);
+    return s;
 }
 
 /* "W, Up": every key of the list does the action. */
@@ -110,28 +123,66 @@ static void bind(int action, const char *list, const char *where) {
     }
 }
 
-static void write_file(const char *path) {
-    FILE *f = fopen(path, "w");
-    if (!f) return;
-    fputs("# The keys of Biohazard Outbreak PC. Change what is behind the \"=\" and start the game again.\n"
+int keys_actions(void) { return ACTIONS; }
+const char *keys_action(int a, const char **what, const char **group) {
+    const char *g = NULL;
+    for (int i = a; i >= 0 && !g; i--) g = g_actions[i].group;
+    *what = g_actions[a].what;
+    *group = g;
+    return g_actions[a].name;
+}
+
+/* The keys of an action, the first ones first. */
+int keys_of(int a, int *list, int max) {
+    int n = 0;
+    for (int k = 0; k < KEY_COUNT && n < max; k++)
+        if (g_does[k] >> a & 1) list[n++] = k;
+    return n;
+}
+
+void keys_unbind(int a, int key) { g_does[key] &= ~(1u << a); }
+
+/* A key does one thing in play, and may do another in menus: it leaves what it did before. */
+void keys_bind(int a, int key) {
+    const uint32_t menus = 1u << PAGE_BACK | 1u << PAGE_NEXT | 1u << ZOOM_IN | 1u << ZOOM_OUT;
+    g_does[key] &= menus >> a & 1 ? ~menus : menus;
+    g_does[key] |= 1u << a;
+}
+
+void keys_defaults(void) {
+    memset(g_does, 0, sizeof g_does);
+    for (int a = 0; a < ACTIONS; a++) bind(a, g_actions[a].keys, "our own");
+}
+
+void keys_save(void) {
+    int list[8];
+    if (!g_path[0]) return;
+    FILE *f = fopen(g_path, "w");
+    if (!f) {
+        log_warn("keys: can't write %s", g_path);
+        return;
+    }
+    fputs("# The keys of Biohazard Outbreak PC. The options window (F1) changes them; so can you, here.\n"
           "# More than one key: put commas between them. Delete this file to get the first keys back.\n"
           "# Keys go by their place on an English keyboard. Names: A-Z, 0-9, Space, Return, Escape, Tab, Backspace, Left Shift,\n"
           "# Left Ctrl, Left Alt, Up, Down, Left, Right, PageUp, PageDown, Home, End, Insert, Delete, Keypad 0-9, Keypad Enter,\n"
           "# Comma, Left Mouse, Right Mouse, Middle Mouse, Mouse 4, Mouse 5, Wheel Up, Wheel Down\n\n", f);
-    for (int i = 0; i < ACTIONS; i++) {
-        if (g_actions[i].what) fprintf(f, "# %s\n", g_actions[i].what);
-        fprintf(f, "%s = %s\n", g_actions[i].name, g_actions[i].keys);
+    for (int a = 0; a < ACTIONS; a++) {
+        int n = keys_of(a, list, 8);
+        if (g_actions[a].what[0]) fprintf(f, "# %s\n", g_actions[a].what);
+        fprintf(f, "%s =", g_actions[a].name);
+        for (int i = 0; i < n; i++) fprintf(f, "%s %s", i ? "," : "", keys_key_name(list[i]));
+        fputc('\n', f);
     }
     fclose(f);
-    log_info("keys: wrote %s", path);
 }
 
 void keys_load(const char *path) {
     char line[256];
     uint32_t set = 0;
     FILE *f = path ? fopen(path, "r") : NULL;
+    snprintf(g_path, sizeof g_path, "%s", path ? path : "");
     memset(g_does, 0, sizeof g_does);
-    if (!f && path) write_file(path);
     while (f && fgets(line, sizeof line, f)) {
         char *p = line, *eq;
         if (!strncmp(p, "\xEF\xBB\xBF", 3)) p += 3;    /* Notepad's mark */
@@ -152,9 +203,11 @@ void keys_load(const char *path) {
         set |= 1u << a;
         bind(a, eq + 1, path);
     }
+    const int had = f != NULL;
     if (f) fclose(f);
     for (int a = 0; a < ACTIONS; a++)
         if (!(set >> a & 1)) bind(a, g_actions[a].keys, "our own");     /* the file doesn't mention it */
+    if (!had) keys_save();
 }
 
 /* What the game is doing, from its own state (game.h, mapmenu.h, object.h). */

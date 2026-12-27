@@ -1,0 +1,404 @@
+/* The options window: what the port itself can be told, over the game's picture. F1 opens and closes it. The game's own options
+ * (its controller types, music and effects volume, brightness) stay where they were, on Esc.
+ *
+ * Drawn with Dear ImGui (third_party/imgui, MIT) in the colours of the game's own pause screen, with the graphics card or through
+ * SDL's renderer. What is chosen holds at once and is kept in settings.txt and controls.txt.
+ */
+#ifdef HAVE_SDL2
+#define SDL_MAIN_HANDLED
+#include "options.h"
+#include "display.h"
+#include "keys.h"
+#include "pad_bits.h"
+#include "settings.h"
+
+#include <SDL.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include "imgui.h"
+#include "imgui_impl_opengl3.h"
+#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdlrenderer2.h"
+#include "roboto_latin.h"
+
+extern "C" const char *pc_pad_name(void);
+
+namespace {
+SDL_Window *window;
+SDL_Renderer *renderer;
+bool ready, is_open;
+float font_px;                  /* the size the letters were made for */
+Uint32 started;                 /* the first seconds say which key opens it */
+int asking = -1, instead = -1;  /* the action that waits for a key, and the key it replaces (-1: one more) */
+bool ask_soon;                  /* open the "press a key" box */
+
+const ImVec4 kText(.84f, .86f, .92f, 1), kDim(.55f, .58f, .68f, 1), kGreen(.30f, .92f, .38f, 1), kBlue(.33f, .42f, .88f, 1);
+
+void colours() {
+    ImGuiStyle &s = ImGui::GetStyle();
+    s = ImGuiStyle();
+    ImGui::StyleColorsDark(&s);
+    s.WindowRounding = 6;
+    s.WindowBorderSize = 2;
+    s.FrameRounding = s.GrabRounding = s.PopupRounding = s.TabRounding = 3;
+    s.WindowPadding = ImVec2(18, 14);
+    s.FramePadding = ImVec2(9, 4);
+    s.ItemSpacing = ImVec2(10, 7);
+    s.ScrollbarSize = 13;
+    s.WindowTitleAlign = ImVec2(.5f, .5f);
+    ImVec4 *c = s.Colors;
+    const auto blue = [](float a) { return ImVec4(kBlue.x, kBlue.y, kBlue.z, a); };
+    c[ImGuiCol_Text] = kText;
+    c[ImGuiCol_TextDisabled] = kDim;
+    c[ImGuiCol_WindowBg] = ImVec4(.03f, .05f, .12f, .95f);
+    c[ImGuiCol_PopupBg] = ImVec4(.04f, .06f, .15f, .98f);
+    c[ImGuiCol_Border] = blue(1);
+    c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] = ImVec4(.09f, .12f, .32f, 1);
+    c[ImGuiCol_FrameBg] = c[ImGuiCol_Button] = ImVec4(.12f, .16f, .36f, 1);
+    c[ImGuiCol_FrameBgHovered] = c[ImGuiCol_ButtonHovered] = ImVec4(.20f, .27f, .58f, 1);
+    c[ImGuiCol_FrameBgActive] = c[ImGuiCol_ButtonActive] = blue(1);
+    c[ImGuiCol_Tab] = ImVec4(.08f, .11f, .27f, 1);
+    c[ImGuiCol_TabHovered] = ImVec4(.24f, .32f, .68f, 1);
+    c[ImGuiCol_TabSelected] = ImVec4(.18f, .24f, .54f, 1);
+    c[ImGuiCol_TabSelectedOverline] = kGreen;
+    c[ImGuiCol_CheckMark] = c[ImGuiCol_SliderGrab] = c[ImGuiCol_SliderGrabActive] = kGreen;
+    c[ImGuiCol_Separator] = blue(.5f);
+    c[ImGuiCol_NavHighlight] = kGreen;
+    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, .55f);
+}
+
+/* Letters for the window's size: made again when it changes much. */
+void fit(bool gl) {
+    int w, h, dw, dh;
+    SDL_GetWindowSize(window, &w, &h);
+    if (gl) SDL_GL_GetDrawableSize(window, &dw, &dh);
+    else SDL_GetRendererOutputSize(renderer, &dw, &dh);
+    if (w < 1 || h < 1 || dh < 1) return;
+    const float dense = static_cast<float>(dh) / static_cast<float>(h);
+    const float want = std::floor(std::clamp(static_cast<float>(std::min(dh, dw * 3 / 4)) / 42.0f, 13.0f, 60.0f));
+    ImGuiIO &io = ImGui::GetIO();
+    if (font_px > 0 && std::fabs(want - font_px) < 1.5f) return;
+    font_px = want;
+    io.Fonts->Clear();
+    static const ImWchar range[] = {0x20, 0x17F, 0x2013, 0x2026, 0};
+    io.Fonts->AddFontFromMemoryCompressedTTF(roboto_latin_compressed_data, static_cast<int>(roboto_latin_compressed_size), want, nullptr, range);
+    io.FontGlobalScale = 1.0f / dense;
+    if (gl) {
+        ImGui_ImplOpenGL3_DestroyFontsTexture();
+        ImGui_ImplOpenGL3_CreateFontsTexture();
+    } else {
+        ImGui_ImplSDLRenderer2_DestroyFontsTexture();
+        ImGui_ImplSDLRenderer2_CreateFontsTexture();
+    }
+    colours();
+    ImGui::GetStyle().ScaleAllSizes(want / dense / 18.0f);
+}
+
+void note(const char *s) {
+    ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+    ImGui::TextWrapped("%s", s);
+    ImGui::PopStyleColor();
+}
+
+void heading(const char *s) {
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * .25f));
+    ImGui::TextColored(kGreen, "%s", s);
+    ImGui::Separator();
+}
+
+void picture() {
+    bool changed = false;
+    heading("Drawn by");
+    if (!display_has_gpu()) {
+        note("The graphics card isn't used in this run (game-log.txt says why): the software renderer draws.");
+    } else {
+        int soft = display_is_software();
+        if (ImGui::RadioButton("Graphics card", &soft, 0)) changed = true;
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Software (the processor, original resolution)", &soft, 1)) changed = true;
+        if (changed) {
+            settings.software = soft;
+            display_set_software(soft);
+        }
+    }
+    heading("Resolution");
+    ImGui::BeginDisabled(display_is_software() || !display_has_gpu());
+    char name[64];
+    const int most = display_max_resolution(), now = display_resolution();
+    snprintf(name, sizeof name, "As sharp as the window (now %d x %d)", 512 * display_scale(), 448 * display_scale());
+    int pick = -1;
+    if (ImGui::RadioButton(now == 0 ? name : "As sharp as the window", now == 0)) pick = 0;
+    if (ImGui::RadioButton("The PS2's (512 x 448)", now == 1)) pick = 1;
+    for (int i = 2; i <= std::min(most, 8); i++) {
+        snprintf(name, sizeof name, "%d x", i);
+        if (i > 2) ImGui::SameLine();
+        if (ImGui::RadioButton(name, now == i)) pick = i;
+    }
+    if (pick >= 0) {
+        settings.resolution = pick;
+        display_set_resolution(pick);
+        changed = true;
+    }
+    ImGui::EndDisabled();
+    heading("Window");
+    bool full = display_fullscreen() != 0;
+    if (ImGui::Checkbox("Full screen", &full)) {
+        settings.fullscreen = full;
+        display_set_fullscreen(full);
+        changed = true;
+    }
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * .4f));
+    note("While playing: F9 changes the renderer, F10 the resolution, F11 full screen. F12 saves what is on screen for a report. "
+         "Brightness is in the game's own options (Esc).");
+    if (changed) settings_save();
+}
+
+void sound() {
+    heading("Volume");
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * .7f);
+    ImGui::SliderInt("Everything", &settings.volume, 0, 100, "%d %%", ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemDeactivatedAfterEdit()) settings_save();
+    bool quiet = settings.quiet_behind != 0;
+    if (ImGui::Checkbox("Silent while another window is in front", &quiet)) {
+        settings.quiet_behind = quiet;
+        settings_save();
+    }
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * .4f));
+    note("Music and effects have their own volumes in the game's options (Esc). The game is paused while this window is open, so you hear the change once it is closed.");
+}
+
+void keyboard() {
+    if (ImGui::Button("Back to the first keys")) {
+        keys_defaults();
+        keys_save();
+    }
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("Click a key to change it, + to add one, right-click to remove one.");
+    const char *last = nullptr;
+    ImGui::BeginChild("keys", ImVec2(0, 0));
+    static const char *const order[] = {"Walking", "Doing things", "Fighting", "Talking", "Only in menus and on the map", "The PS2's own steering"};
+    for (const char *want : order) {
+        for (int a = 0; a < keys_actions(); a++) {
+            const char *what, *group, *name = keys_action(a, &what, &group);
+            if (strcmp(group, want) != 0) continue;
+            if (last != want) heading(want);
+            last = want;
+            char label[40];
+            snprintf(label, sizeof label, "%s", name);
+            label[0] = static_cast<char>(SDL_toupper(label[0]));
+            ImGui::PushID(a);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(label);
+            int list[6];
+            const int n = keys_of(a, list, 6);
+            const float from = ImGui::GetContentRegionAvail().x * .24f;
+            ImGui::SameLine(from);
+            for (int i = 0; i < n; i++) {
+                ImGui::PushID(i);
+                if (ImGui::Button(keys_key_name(list[i]))) {
+                    asking = a;
+                    instead = list[i];
+                    ask_soon = true;
+                }
+                if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                    keys_unbind(a, list[i]);
+                    keys_save();
+                }
+                ImGui::PopID();
+                ImGui::SameLine();
+            }
+            if (n < 4 && ImGui::Button("+")) {
+                asking = a;
+                instead = -1;
+                ask_soon = true;
+            }
+            if (what[0]) {
+                ImGui::SameLine();
+                const float room = ImGui::GetContentRegionAvail().x;
+                ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+                if (ImGui::CalcTextSize(what).x > room) {
+                    ImGui::NewLine();
+                    ImGui::SetCursorPosX(from);
+                    ImGui::TextWrapped("%s", what);
+                } else {
+                    ImGui::TextUnformatted(what);
+                }
+                ImGui::PopStyleColor();
+            }
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+}
+
+void controller() {
+    heading("Connected");
+    const char *name = pc_pad_name();
+    ImGui::TextUnformatted(name ? name : "No controller. Connect one at any time, it works at once.");
+    heading("Buttons");
+    bool a = settings.confirm_a != 0;
+    if (ImGui::Checkbox("Confirm and attack with the lower button (A, or Cross)", &a)) {
+        settings.confirm_a = a;
+        settings_save();
+    }
+    note("Off, it is as on a Japanese PS2: the right button (B, Circle) confirms and the lower one cancels and runs.");
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * .3f));
+    static const char *const rows[][2] = {
+        {"Left stick", "walk, by what the camera shows"}, {"D-pad", "walk, turning the character"}, {nullptr, "confirm, attack, use"}, {nullptr, "cancel, run (hold); special move while aiming"},
+        {"X (Square)", "speak"}, {"Y (Triangle)", "map"}, {"RB (R1)", "aim at the nearest enemy"}, {"RT (R2)", "aim straight ahead"},
+        {"LB (L1)", "reload (hold)"}, {"LT (L2)", "with the right stick: names, yes, no"}, {"Right stick", "Go! Come on! Help! Thanks!  Pressed: Wait!"},
+        {"Start", "items"}, {"Back (Select)", "the game's own options"}};
+    if (ImGui::BeginTable("pad", 2, ImGuiTableFlags_BordersInnerH)) {
+        ImGui::TableSetupColumn("b", ImGuiTableColumnFlags_WidthStretch, .28f);
+        ImGui::TableSetupColumn("d", ImGuiTableColumnFlags_WidthStretch, .72f);
+        int k = 0;
+        for (const auto &r : rows) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            if (r[0]) ImGui::TextUnformatted(r[0]);
+            else ImGui::TextUnformatted((k++ == 0) == a ? "A (Cross)" : "B (Circle)");
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(r[1]);
+        }
+        ImGui::EndTable();
+    }
+    note("With the game's controller type A. Its options (Esc) have five others.");
+}
+
+/* "Press a key": options_event takes the next one. */
+void ask() {
+    if (ask_soon) {
+        ImGui::OpenPopup("Press a key");
+        ask_soon = false;
+    }
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(.5f, .5f));
+    if (ImGui::BeginPopupModal("Press a key", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+        if (asking < 0) {
+            ImGui::CloseCurrentPopup();
+        } else {
+            const char *what, *group;
+            ImGui::Text("Press the key or mouse button for \"%s\".", keys_action(asking, &what, &group));
+            ImGui::TextDisabled("Esc: leave it as it is");
+        }
+        ImGui::EndPopup();
+    }
+}
+
+void answer(int key) {
+    if (key >= 0) {
+        if (instead >= 0) keys_unbind(asking, instead);
+        keys_bind(asking, key);
+        keys_save();
+    }
+    asking = instead = -1;
+}
+
+void set_open(bool on) {
+    is_open = on;
+    asking = instead = -1;
+    ImGui::GetIO().ClearInputKeys();
+}
+}  // namespace
+
+extern "C" void options_init(void *win, void *gl, void *ren) {
+    window = static_cast<SDL_Window *>(win);
+    renderer = static_cast<SDL_Renderer *>(ren);
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO &io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad | ImGuiConfigFlags_NoMouseCursorChange;
+    if (gl) ready = ImGui_ImplSDL2_InitForOpenGL(window, gl) && ImGui_ImplOpenGL3_Init("#version 330");
+    else ready = renderer && ImGui_ImplSDL2_InitForSDLRenderer(window, renderer) && ImGui_ImplSDLRenderer2_Init(renderer);
+    started = SDL_GetTicks();
+}
+
+extern "C" int options_open(void) { return is_open; }
+
+extern "C" int options_event(const void *ev) {
+    const SDL_Event *e = static_cast<const SDL_Event *>(ev);
+    if (!ready) return 0;
+    if (e->type == SDL_KEYDOWN && e->key.keysym.scancode == SDL_SCANCODE_F1) {
+        if (!e->key.repeat) set_open(!is_open);
+        return 1;
+    }
+    if (!is_open) return 0;
+    if (asking >= 0 && !ask_soon) {
+        static const int mouse[] = {-1, KEY_MOUSE_LEFT, KEY_MOUSE_MIDDLE, KEY_MOUSE_RIGHT, KEY_MOUSE_BACK, KEY_MOUSE_FORWARD};
+        if (e->type == SDL_KEYDOWN) {
+            const SDL_Scancode k = e->key.keysym.scancode;
+            if (e->key.repeat || (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12) || k >= 256) return 1;
+            answer(k == SDL_SCANCODE_ESCAPE ? -1 : static_cast<int>(k));
+            return 1;
+        }
+        if (e->type == SDL_MOUSEBUTTONDOWN) {
+            if (e->button.button < SDL_arraysize(mouse)) answer(mouse[e->button.button]);
+            return 1;
+        }
+        if (e->type == SDL_MOUSEWHEEL) {
+            if (e->wheel.y) answer(e->wheel.y > 0 ? KEY_WHEEL_UP : KEY_WHEEL_DOWN);
+            return 1;
+        }
+    }
+    if (e->type == SDL_KEYDOWN && e->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
+        set_open(false);
+        return 1;
+    }
+    ImGui_ImplSDL2_ProcessEvent(e);
+    /* F9-F12 work here too */
+    return !(e->type == SDL_KEYDOWN && e->key.keysym.scancode >= SDL_SCANCODE_F9 && e->key.keysym.scancode <= SDL_SCANCODE_F12);
+}
+
+extern "C" void options_draw(void) {
+    const bool hint = SDL_GetTicks() - started < 9000;
+    if (!ready || (!is_open && !hint)) return;
+    fit(renderer == nullptr);
+    if (renderer) ImGui_ImplSDLRenderer2_NewFrame();
+    else ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplSDL2_NewFrame();
+    ImGui::NewFrame();
+    const ImVec2 all = ImGui::GetIO().DisplaySize, mid(all.x / 2, all.y / 2);
+    if (!is_open) {
+        ImGui::SetNextWindowPos(ImVec2(all.x / 2, all.y * .03f), ImGuiCond_Always, ImVec2(.5f, 0));
+        ImGui::SetNextWindowBgAlpha(.75f);
+        ImGui::Begin("hint", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
+        ImGui::TextColored(kGreen, "F1");
+        ImGui::SameLine();
+        ImGui::TextUnformatted("options: picture, sound, keys, controller");
+        ImGui::End();
+    } else {
+        const float high = all.y * .84f, wide = std::min(all.x * .92f, high * 1.25f);
+        ImGui::SetNextWindowPos(mid, ImGuiCond_Always, ImVec2(.5f, .5f));
+        ImGui::SetNextWindowSize(ImVec2(wide, high), ImGuiCond_Always);
+        bool keep = true;
+        if (ImGui::Begin("OPTIONS", &keep, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse)) {
+            static const struct { const char *name; void (*show)(); } tabs[] = {
+                {"Picture", picture}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller}};
+            const float foot = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+            if (ImGui::BeginTabBar("tabs")) {
+                for (const auto &t : tabs) {
+                    if (!ImGui::BeginTabItem(t.name)) continue;
+                    ImGui::BeginChild("page", ImVec2(0, -foot));
+                    t.show();
+                    ImGui::EndChild();
+                    ImGui::EndTabItem();
+                }
+                ImGui::EndTabBar();
+            }
+            ImGui::Separator();
+            if (ImGui::Button("Back to the game")) keep = false;
+            ImGui::SameLine();
+            ImGui::TextDisabled("F1 or Esc closes this window. The game waits meanwhile.");
+            ask();
+        }
+        ImGui::End();
+        if (!keep) set_open(false);
+    }
+    ImGui::Render();
+    if (renderer) ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
+    else ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+}
+#endif

@@ -19,6 +19,7 @@
 #include "remote.h"
 #include "keys.h"
 #include "pad_bits.h"
+#include "settings.h"
 
 static const struct { const char *name; uint16_t bit; } g_names[] = {
     {"SELECT", BTN_SELECT}, {"L3", BTN_L3}, {"R3", BTN_R3}, {"START", BTN_START}, {"UP", BTN_UP},
@@ -93,6 +94,8 @@ void pc_pad_sdl_event(const void *ev) {
     }
 }
 
+const char *pc_pad_name(void) { return g_pad ? SDL_GameControllerName(g_pad) : NULL; }
+
 static uint8_t axis(SDL_GameControllerAxis a) {
     int v = SDL_GameControllerGetAxis(g_pad, a);
     return (uint8_t)((v + 32768) >> 8);
@@ -100,6 +103,13 @@ static uint8_t axis(SDL_GameControllerAxis a) {
 #else
 void pc_pad_sdl_event(const void *ev) { (void)ev; }
 #endif
+
+/* The options window closes: what is held on the pad since then doesn't count until it is let go. */
+static uint16_t g_ignore;
+void pc_pad_wait_release(void) {
+    g_ignore = 0xFFFF;
+    keys_release_all();
+}
 
 /* The pad now: buttons (1 = pressed) and sticks rx, ry, lx, ly. */
 static void pad_poll(uint16_t *buttons, uint8_t stick[4]) {
@@ -121,12 +131,15 @@ static void pad_poll(uint16_t *buttons, uint8_t stick[4]) {
             };
             for (size_t i = 0; i < sizeof pads / sizeof pads[0]; i++)
                 if (SDL_GameControllerGetButton(g_pad, pads[i].btn)) b |= pads[i].bit;
+            if (settings.confirm_a && !(b & BTN_CROSS) != !(b & BTN_CIRCLE)) b ^= BTN_CROSS | BTN_CIRCLE;
             if (SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) b |= BTN_L2;
             if (SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) b |= BTN_R2;
             stick[0] = axis(SDL_CONTROLLER_AXIS_RIGHTX);
             stick[1] = axis(SDL_CONTROLLER_AXIS_RIGHTY);
             stick[2] = axis(SDL_CONTROLLER_AXIS_LEFTX);
             stick[3] = axis(SDL_CONTROLLER_AXIS_LEFTY);
+            g_ignore &= b;
+            b &= (uint16_t)~g_ignore;
         }
     }
 #endif

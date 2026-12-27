@@ -1,12 +1,16 @@
 /* The window: what the GS shows, sixty times a second, and the choice of what draws it. The graphics
  * card's renderer (gpu.cpp) puts its pictures there itself; if it can't start, or isn't wanted, the
  * software renderer's go through SDL. While the game runs: F9 changes the renderer, F10 the resolution
- * (the window's or the original's), F11 full screen, F12 keeps what is being drawn in a file. */
+ * (the window's or the original's), F11 full screen, F12 keeps what is being drawn in a file; F1 opens the
+ * options window (options.cpp), and the game waits until it is closed. */
 #include "display.h"
 #include "remote.h"
 #include "gpu.h"
 #include "gs.h"
+#include "audio.h"
 #include "log.h"
+#include "options.h"
+#include "settings.h"
 #include "vif1.h"
 
 #include <stdio.h>
@@ -35,8 +39,8 @@ static uint32_t g_pixels[MAX_W * MAX_H];
 static int g_headless = 1, g_frame, g_dumped, g_stop;
 static const char *g_dump_dir;
 static uint32_t g_last_hash;
-static int g_want_gpu = -1;             /* -1: with a window */
-static int g_resolution;                /* the original's times this; 0: by the window's size */
+static int g_want_gpu = -1;             /* -1: not said: with a window */
+static int g_resolution = -1;           /* -1: not said;  the original's times this; 0: by the window's size */
 static int g_fast;                      /* tests: no waiting for the next v-blank */
 
 int display_option(const char *name, const char *value) {
@@ -132,8 +136,12 @@ void display_open(void) {
     int gpu = 0;
     if (opened) return;
     opened = 1;
+#ifdef HAVE_SDL2
+    const int said = g_want_gpu >= 0;
+#endif
     if (g_want_gpu < 0) g_want_gpu = !g_headless;
     if (g_headless) {
+        if (g_resolution < 0) g_resolution = 0;
         if (!g_want_gpu) return;
         if (gl_headless_context()) gpu = gpu_init(gl_headless_proc);
 #ifdef HAVE_SDL2
@@ -152,9 +160,13 @@ void display_open(void) {
         g_headless = 1;
         return;
     }
+    /* what the player chose, unless the command line says otherwise */
+    settings_load("settings.txt");
+    if (g_resolution < 0) g_resolution = settings.resolution;
     if (g_want_gpu) {
         gpu = open_gpu(0);
-        if (gpu) gs_use_renderer(&gpu_renderer);
+        if (gpu && (said || !settings.software)) gs_use_renderer(&gpu_renderer);
+        else if (gpu) log_info("display: settings.txt asks for the software renderer");
         else log_warn("gpu: the graphics card renderer couldn't start: the software renderer draws");
     }
     if (!gpu) {
@@ -163,9 +175,10 @@ void display_open(void) {
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
         g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_ACCELERATED);
         if (!g_ren) g_ren = SDL_CreateRenderer(g_win, -1, 0);
-        SDL_RenderSetLogicalSize(g_ren, 1280, 960);     /* a TV's 4:3, whatever the picture's size */
     }
     g_next_tick = SDL_GetPerformanceCounter();
+    if (settings.fullscreen) display_set_fullscreen(1);
+    options_init(g_win, g_gl, g_ren);
     log_info("display: window open");
     show_choice();
 #endif
@@ -279,6 +292,7 @@ static void present(void) {
         } else if (have) {
             gpu_present(ww, wh, g_pixels, w, h);
         }
+        options_draw();
         SDL_GL_SwapWindow(g_win);
         return;
     }
@@ -289,7 +303,12 @@ static void present(void) {
     }
     SDL_UpdateTexture(g_tex, NULL, g_pixels, w * 4);
     SDL_RenderClear(g_ren);
-    SDL_RenderCopy(g_ren, g_tex, NULL, NULL);
+    SDL_GetRendererOutputSize(g_ren, &ww, &wh);
+    SDL_Rect to = {0, 0, ww < wh * 4 / 3 ? ww : wh * 4 / 3, wh < ww * 3 / 4 ? wh : ww * 3 / 4};    /* a TV's 4:3, whatever the picture's size */
+    to.x = (ww - to.w) / 2;
+    to.y = (wh - to.h) / 2;
+    SDL_RenderCopy(g_ren, g_tex, NULL, &to);
+    options_draw();
     SDL_RenderPresent(g_ren);
 }
 
@@ -313,24 +332,32 @@ static void keep_report(void) {
 }
 
 void pc_pad_sdl_event(const void *ev);
+void pc_pad_wait_release(void);
+
+int display_has_gpu(void) { return g_gl != NULL; }
+int display_is_software(void) { return !using_gpu(); }
+void display_set_software(int on) {
+    if (!g_gl || on == !using_gpu()) return;
+    gs_use_renderer(on ? &gsr_software : &gpu_renderer);
+    show_choice();
+}
+int display_resolution(void) { return g_resolution; }
+void display_set_resolution(int r) { g_resolution = r; }        /* present() does the rest */
+int display_max_resolution(void) { return g_gl ? gpu_max_scale() : 1; }
+int display_scale(void) { return g_gl ? gpu_scale() : 1; }
+int display_fullscreen(void) { return (SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP; }
+void display_set_fullscreen(int on) { SDL_SetWindowFullscreen(g_win, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0); }
 
 static void key(SDL_Scancode k) {
     switch (k) {
     case SDL_SCANCODE_F9:
-        if (!g_gl) {
-            log_info("display: without OpenGL there is only the software renderer");
-            break;
-        }
-        gs_use_renderer(using_gpu() ? &gsr_software : &gpu_renderer);
-        show_choice();
+        if (!g_gl) log_info("display: without OpenGL there is only the software renderer");
+        display_set_software(using_gpu());
         break;
     case SDL_SCANCODE_F10:
-        if (!using_gpu()) break;
-        g_resolution = g_resolution == 1 ? 0 : 1;
+        if (using_gpu()) g_resolution = g_resolution == 1 ? 0 : 1;
         break;
-    case SDL_SCANCODE_F11:
-        SDL_SetWindowFullscreen(g_win, SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
-        break;
+    case SDL_SCANCODE_F11: display_set_fullscreen(!display_fullscreen()); break;
     case SDL_SCANCODE_F12: keep_report(); break;
     default: break;
     }
@@ -341,16 +368,34 @@ static void pump(void) {
     static int shown = 1;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-        pc_pad_sdl_event(&e);
         if (e.type == SDL_MOUSEMOTION) moved = SDL_GetTicks();
-        if (e.type == SDL_KEYDOWN && !e.key.repeat) key(e.key.keysym.scancode);
+        if (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST || e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED))
+            audio_in_front(e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED);
+        const int theirs = options_event(&e);
+        if (!theirs || e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED) pc_pad_sdl_event(&e);
+        if (!theirs && e.type == SDL_KEYDOWN && !e.key.repeat) key(e.key.keysym.scancode);
         if (e.type == SDL_QUIT) {
             log_info("display: window closed");
             exit(0);
         }
     }
-    int show = !(SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP) && SDL_GetTicks() - moved < 2000;
+    int show = options_open() || (!display_fullscreen() && SDL_GetTicks() - moved < 2000);
     if (show != shown) SDL_ShowCursor(shown = show);
+}
+
+/* The game stands still while the options window is open. */
+static void wait_for_options(void) {
+    pc_pad_wait_release();
+    audio_pause(1);
+    while (options_open()) {
+        present();
+        pump();
+        SDL_Delay(5);
+    }
+    audio_pause(0);
+    pc_pad_wait_release();
+    memset(&g_time, 0, sizeof g_time);
+    g_next_tick = SDL_GetPerformanceCounter();
 }
 #endif
 
@@ -381,6 +426,7 @@ void display_vsync(void) {
         present();
         if (g_time.work_from) time_report(now, SDL_GetPerformanceCounter(), freq);
         pump();
+        if (options_open()) wait_for_options();
         now = SDL_GetPerformanceCounter();
         g_next_tick += (uint64_t)((double)freq * 1001.0 / 60000.0);    /* NTSC field rate */
         if (g_fast) g_next_tick = now;

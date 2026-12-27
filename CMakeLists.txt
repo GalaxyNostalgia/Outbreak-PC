@@ -46,7 +46,7 @@ else()
 endif()
 
 set(PLATFORM_SOURCES src/iso9660.c src/sce_io.c src/libc_extra.c src/log.c src/gs.c src/display.c src/sce_graph.c src/cri_adx.c src/adx.c src/audio.cpp src/synth.c src/sce_cdvd.c src/overlay.c src/disctext.c src/tsnddrv.c
-    src/ps2ram.c src/hw.c src/kernel.c src/sce_sif.c src/asm.c src/dma.c src/vif1.c src/pad.c src/keys.c src/mc2.c src/usbkb.c src/remote.c src/dnas.c src/sofdec.c src/texcache.cpp src/gsraster.cpp src/gpu.cpp src/glcontext.c src/vu1.cpp)
+    src/ps2ram.c src/hw.c src/kernel.c src/sce_sif.c src/asm.c src/dma.c src/vif1.c src/pad.c src/keys.c src/settings.c src/options.cpp src/mc2.c src/usbkb.c src/remote.c src/dnas.c src/sofdec.c src/texcache.cpp src/gsraster.cpp src/gpu.cpp src/glcontext.c src/vu1.cpp)
 # floats in SSE registers: single precision like the PS2's, the same on Windows and Linux
 add_compile_options(-msse2 -mfpmath=sse)
 
@@ -71,6 +71,19 @@ endif()
 find_package(SDL2 CONFIG QUIET)
 if(SDL2_FOUND)
   target_compile_definitions(platform PRIVATE HAVE_SDL2)
+  # the options window: Dear ImGui (warnings off, it isn't ours)
+  set(IMGUI third_party/imgui)
+  add_library(imgui STATIC ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
+      ${IMGUI}/imgui_impl_sdl2.cpp ${IMGUI}/imgui_impl_opengl3.cpp ${IMGUI}/imgui_impl_sdlrenderer2.cpp)
+  target_include_directories(imgui SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/${IMGUI} ${CMAKE_CURRENT_SOURCE_DIR}/third_party/roboto)
+  target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS)
+  target_compile_options(imgui PRIVATE -O2 -w -fno-exceptions -fno-rtti -mstackrealign)
+  if(TARGET SDL2::SDL2-static AND WIN32)
+    target_link_libraries(imgui PUBLIC SDL2::SDL2-static)
+  else()
+    target_link_libraries(imgui PUBLIC SDL2::SDL2 ${CMAKE_DL_LIBS})
+  endif()
+  target_link_libraries(platform PUBLIC imgui)
   if(TARGET SDL2::SDL2-static AND WIN32)
     target_link_libraries(platform PUBLIC SDL2::SDL2-static)
   else()
