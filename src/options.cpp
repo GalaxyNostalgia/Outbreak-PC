@@ -12,6 +12,7 @@
 #include "improve.h"
 #include "keys.h"
 #include "pad_bits.h"
+#include "quicksave.h"
 #include "settings.h"
 
 #include <SDL.h>
@@ -37,6 +38,8 @@ int asking_pad = -1;            /* what waits for a button of the controller */
 bool ask_soon;                  /* open the "press a key" box */
 
 const ImVec4 kText(.84f, .86f, .92f, 1), kDim(.55f, .58f, .68f, 1), kGreen(.30f, .92f, .38f, 1), kBlue(.33f, .42f, .88f, 1);
+
+void set_open(bool on);
 
 void colours() {
     ImGuiStyle &s = ImGui::GetStyle();
@@ -188,6 +191,84 @@ void improved() {
         ImGui::PopID();
     }
     ImGui::EndDisabled();
+}
+
+/* A line at the top of the picture for a few seconds: what F5 and F8 did. */
+char said[120];
+Uint32 said_until;
+void say(const char *s) {
+    snprintf(said, sizeof said, "%s", s);
+    said_until = SDL_GetTicks() + 2500;
+}
+
+const char *quick_name(const QuickInfo &q, char *out, size_t n) {
+    static const char *const scenarios[] = {"Outbreak", "Below freezing point", "The hive", "Hellfire", "Decisions, decisions"};
+    static const char *const people[] = {"Kevin", "Mark", "Jim", "George", "David", "Alyssa", "Yoko", "Cindy"};
+    static const char *const hard[] = {"Easy", "Normal", "Hard", "Very hard"};
+    const auto of = [](const char *const *list, int count, int i) { return i >= 0 && i < count ? list[i] : "?"; };
+    snprintf(out, n, "%s, %s, %s, %d:%02d played", of(scenarios, 5, q.scenario), of(people, 8, q.character), of(hard, 4, q.difficulty), q.minutes, q.seconds);
+    return out;
+}
+
+int over = -1;                  /* the slot whose "Save here" waits for a yes */
+void saves() {
+    heading("Quicksave");
+    const char *no = quick_can_save();
+    note("Keeps a scenario as it is now, for later. Only offline, and apart from the game's own saves at its typewriters. "
+         "Loading puts you back in the room with your things and your partners; enemies may stand a step from where they were.");
+    if (no) ImGui::TextColored(kText, "Saving: %s", no);
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * .3f));
+    const int newest = quick_newest();
+    for (int i = 0; i < QUICK_SLOTS; i++) {
+        const QuickInfo &q = *quick_info(i);
+        char name[160];
+        ImGui::PushID(i);
+        ImGui::BeginDisabled(no != nullptr);
+        if (ImGui::Button(over == i ? "Replace it?" : "Save here")) {
+            if (q.there && over != i) {
+                over = i;
+            } else {
+                over = -1;
+                say(quick_save(i) ? "Saved" : "It couldn't be saved (game-log.txt says why)");
+            }
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!q.there || !quick_can_load());
+        if (ImGui::Button("Load")) {
+            if (quick_load(i)) set_open(false);
+            else say("This one can't be loaded (game-log.txt says why)");
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        if (q.there) ImGui::TextUnformatted(quick_name(q, name, sizeof name));
+        else ImGui::TextDisabled("empty");
+        if (q.there) {
+            ImGui::Indent(ImGui::GetFrameHeight());
+            ImGui::TextDisabled("%s%s", q.when, i == newest ? "   (the newest)" : "");
+            ImGui::Unindent(ImGui::GetFrameHeight());
+        }
+        ImGui::PopID();
+    }
+    if (SDL_GetTicks() < said_until) ImGui::TextColored(kGreen, "%s", said);
+    heading("Keys");
+    bool keys = settings.quick_keys != 0;
+    if (ImGui::Checkbox("F5 saves, F8 loads the newest", &keys)) {
+        settings.quick_keys = keys;
+        settings_save();
+    }
+    note("F5 takes an empty slot, or else the oldest. Off at the start, so that nobody presses them by mistake.");
+    heading("Pause");
+    ImGui::BeginDisabled(settings.original != 0);
+    bool pages = settings.pages_pause != 0 && !settings.original;
+    if (ImGui::Checkbox("The item page and the map stop the game", &pages)) {
+        settings.pages_pause = pages;
+        settings_save();
+    }
+    ImGui::EndDisabled();
+    note("Only offline. Off at the start: in the original zombies go on while you look for a herb. What you then do with an item takes its "
+         "time as always. This window (F1, or both sticks pressed in) and the game's own options (Esc) always stop the game.");
 }
 
 void sound() {
@@ -383,6 +464,7 @@ void answer_pad(int button) {
 
 void set_open(bool on) {
     is_open = on;
+    over = -1;
     asking = instead = asking_pad = -1;
     ImGui::GetIO().ClearInputKeys();
 }
@@ -415,6 +497,18 @@ extern "C" int options_event(const void *ev) {
         SDL_GameController *pad = SDL_GameControllerFromInstanceID(e->cbutton.which);
         if (pad && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSTICK) && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK)) {
             set_open(!is_open);
+            return 1;
+        }
+    }
+    if (!is_open && e->type == SDL_KEYDOWN && settings.quick_keys && !e->key.repeat) {
+        if (e->key.keysym.scancode == SDL_SCANCODE_F5) {
+            const char *no = quick_can_save();
+            say(no ? no : quick_save(quick_oldest()) ? "Saved" : "It couldn't be saved (game-log.txt says why)");
+            return 1;
+        }
+        if (e->key.keysym.scancode == SDL_SCANCODE_F8) {
+            const int slot = quick_newest();
+            say(slot < 0 ? "There is no quicksave yet" : !quick_can_load() ? "Not now" : quick_load(slot) ? "Loading" : "It can't be loaded (game-log.txt says why)");
             return 1;
         }
     }
@@ -454,7 +548,7 @@ extern "C" int options_event(const void *ev) {
 }
 
 extern "C" void options_draw(void) {
-    const bool hint = SDL_GetTicks() - started < 9000;
+    const bool told = SDL_GetTicks() < said_until, hint = told || SDL_GetTicks() - started < 9000;
     if (!ready || (!is_open && !hint)) return;
     fit(renderer == nullptr);
     if (renderer) ImGui_ImplSDLRenderer2_NewFrame();
@@ -466,9 +560,13 @@ extern "C" void options_draw(void) {
         ImGui::SetNextWindowPos(ImVec2(all.x / 2, all.y * .03f), ImGuiCond_Always, ImVec2(.5f, 0));
         ImGui::SetNextWindowBgAlpha(.75f);
         ImGui::Begin("hint", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
-        ImGui::TextColored(kGreen, "F1");
-        ImGui::SameLine();
-        ImGui::TextUnformatted("options: picture, improvements, sound, keys, controller");
+        if (told) {
+            ImGui::TextUnformatted(said);
+        } else {
+            ImGui::TextColored(kGreen, "F1");
+            ImGui::SameLine();
+            ImGui::TextUnformatted("options: picture, improvements, quicksave, sound, keys, controller");
+        }
         ImGui::End();
     } else {
         const float high = all.y * .84f, wide = std::min(all.x * .92f, high * 1.25f);
@@ -477,7 +575,7 @@ extern "C" void options_draw(void) {
         bool keep = true;
         if (ImGui::Begin("OPTIONS", &keep, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse)) {
             static const struct { const char *name; void (*show)(); } tabs[] = {
-                {"Picture", picture}, {"Improvements", improved}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller}};
+                {"Picture", picture}, {"Improvements", improved}, {"Saving and pause", saves}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller}};
             const float foot = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
             if (ImGui::BeginTabBar("tabs")) {
                 for (const auto &t : tabs) {

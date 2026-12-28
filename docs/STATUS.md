@@ -1,4 +1,4 @@
-# Where the work stands (2026-12-27)
+# Where the work stands (2026-12-28)
 
 For the next session: read `CLAUDE.md` first, then this. Keep this file current: it replaces a chat's memory.
 
@@ -68,6 +68,12 @@ feedback comes with the next chat. He hasn't opened the options window's build, 
 gpu.cpp triangle() left out triangles that touch no pixel of the original's size. `gsreplay --cmp` couldn't see it, as it compares at the original's: **look at
 `gsreplay --gpu --scale 4 --big --frames --out x_ FILE.gsc` too**, zoomed in on faces. Not looked into: dark dots along the top edge of a plank (report-040751, the window
 upstairs) and dark lines in Kevin's fringe at 4x.
+
+**Quicksave and pause (2026-12-28), what was tested:** in the Linux test build, a save and a load at once in 127 rooms (every room of scenarios 2 to 5 that a door leads to, and
+scenario 1 played from its start to the main street with a save and a load at every stage, going on only from the loaded one): room, place, health, items, doors, event flags, partners and enemies the
+same but for steps taken meanwhile. The bar's break-in and scenario 2's first movie come after a load as without one (in scenario 2 five seconds later: that script's wait begins again). From the logos,
+the title, its menus and after "YOU DIED" (from the title); a damaged file and an empty slot are refused. Pause: no step while the item page or the map is up, asking a partner for an item. Windows build
+under Wine: the page, F5, F8, "Replace it?". To repeat it: `quick_can_save`, `quick_save`, `quick_load` called through tools/dev/player.
 
 ## The order the user chose (2026-12-24)
 
@@ -225,7 +231,7 @@ and that everything is remembered. Not tried: the sound by ear.
 4. (Done: the VU1 programs, see "Visual effects".)
 5. (Done 2026-12-25: the graphics card renderer, see above.) It works on the user's RTX 4060. **Next: the user's choice from the list of improvements given to him on 2026-12-27, one after the other**
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
-   The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), 3. waiting times (done: doors, offline; the rest has none), 4. smarter partners (following and calls done, offline only), 5. the map shows partners and key items, text size (done; brightness and six subtitle settings are in the game's own options), 6. quicksave and pause (offline only),
+   The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), 3. waiting times (done: doors, offline; the rest has none), 4. smarter partners (following and calls done, offline only), 5. the map shows partners and key items, text size (done; brightness and six subtitle settings are in the game's own options), 6. quicksave and pause (done, offline only),
    7. third-person camera with a crosshair. 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
    His newest build: `2026-12-28-doors-and-partners`, given to him as a .zip in the chat because his PC wasn't connected (a .bat in it copies his saves from `2026-12-27-wide-and-60fps`; look whether it is in outbreak-pc-test, and which of the two has the newest save). On 2026-12-27 at 23:05 he had started neither that one nor `-improvements`. What he reports about it comes first.
 6. Community fixes and the third-person camera (`OPTIONS.md`).

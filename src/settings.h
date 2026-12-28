@@ -15,6 +15,8 @@ typedef struct {
     int vibration;      /* 0-100: how strong the controller shakes (the game's own options switch it on and off) */
     int dead_zone;      /* 0-60 percent: how far a stick has to be pushed; 0: only the game's own */
     int text_size;      /* 100-150 percent: message lines and subtitles */
+    int quick_keys;     /* 1: F5 makes a quicksave, F8 loads the newest */
+    int pages_pause;    /* 1: the item page and the map stop the game (offline) */
     int original;       /* 1: the original game: none of the improvements */
     int improve[PC_IMPROVEMENTS];   /* 1: on (improve.c) */
 } Settings;

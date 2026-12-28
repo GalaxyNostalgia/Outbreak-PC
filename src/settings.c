@@ -14,7 +14,8 @@ static const struct { const char *name; int *value; int most; } g_lines[] = {
     {"full screen", &settings.fullscreen, 1},           {"volume", &settings.volume, 100},
     {"quiet in the background", &settings.quiet_behind, 1}, {"confirm with the lower button", &settings.confirm_a, 1},
     {"vibration", &settings.vibration, 100},             {"stick dead zone", &settings.dead_zone, 60},
-    {"text size", &settings.text_size, 150},
+    {"text size", &settings.text_size, 150},             {"quicksave keys", &settings.quick_keys, 1},
+    {"items and map pause", &settings.pages_pause, 1},
     {"original game", &settings.original, 1},
 };
 #define LINES (sizeof g_lines / sizeof g_lines[0])

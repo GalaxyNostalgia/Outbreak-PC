@@ -32,6 +32,7 @@ extern uint32_t pc_vblank_count;
 int func_001A8300(const char *name);           /* disc file size */
 void func_001BC780(char *dst, const char *name); /* "cdrom0:\NAME;1" */
 int func_001A87F0(int argc, char **argv);      /* the game's main() */
+#include "quicksave.h"
 void pc_mc2_set_dir(const char *dir);             /* mc2.c: where memory card saves go */
 
 static int keep_going;          /* --keep-going */
@@ -110,7 +111,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--keep-going")) keep_going = 1;
         else if (!strcmp(argv[i], "--dump-frames") && i + 1 < argc) dump = argv[++i];
         else if (!strcmp(argv[i], "--dump-audio") && i + 1 < argc) wav = argv[++i];
-        else if (!strcmp(argv[i], "--saves") && i + 1 < argc) pc_mc2_set_dir(argv[++i]);
+        else if (!strcmp(argv[i], "--saves") && i + 1 < argc) {
+            pc_mc2_set_dir(argv[++i]);
+            quick_init(argv[i]);
+        }
         else if (!strcmp(argv[i], "--input") && i + 1 < argc) pc_pad_script(argv[++i]);
         else if (!strcmp(argv[i], "--fast")) fast = 1, display_fast();
         else if (i + 1 < argc && display_option(argv[i], argv[i + 1])) i++;
@@ -136,6 +140,7 @@ int main(int argc, char **argv) {
         log_error("the program was loaded above 0x10000000; it must be linked at a low fixed address");
         return 1;
     }
+    quick_init(NULL);
     if (iso_open(iso) != 0) return 1;
     IsoFile elf;
     if (iso_find(GAME_ELF, &elf) != 0) {

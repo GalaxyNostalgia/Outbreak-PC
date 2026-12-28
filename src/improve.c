@@ -41,6 +41,8 @@ int pc_improved(int what) {
     return improvements[what].online == IMPROVE_OURS || func_001AF4D0();
 }
 
+int pc_pages_pause(void) { return settings.pages_pause && !settings.original && func_001AF4D0(); }
+
 /* --- Doors (charmove.c func_0063CAD0, actsladder.c) ------------------------------------------------------
  *
  * Of the four seconds a door takes, a fifth of one is loading; the rest is how it's staged. Someone in a hurry gets the same steps,
