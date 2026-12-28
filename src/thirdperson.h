@@ -11,6 +11,7 @@ int camera3_quick(void);                        /* it turned so far in this step
 int camera3_can(void);                          /* it may be switched on: offline, not the "Original game" */
 void camera3_mouse(int dx, int dy);             /* the mouse moved */
 void camera3_stick(const unsigned char stick[2]);   /* the right stick, once a reading */
+void camera3_by_pad(int pad);                   /* he aims with the controller (1), or with mouse and keys (0) */
 int camera3_crosshair(void);                    /* aiming a gun: 1 */
 void camera3_toggle(void);
 int camera3_can_preview(void);                  /* a scenario is being played, with nothing in the way: the options window may show the camera's changes at once */

@@ -217,6 +217,7 @@ static const uint16_t bits[16] = {BTN_CIRCLE, BTN_CROSS, BTN_SQUARE, BTN_TRIANGL
 /* The pad now: buttons (1 = pressed) and sticks rx, ry, lx, ly. */
 static void pad_poll(uint16_t *buttons, uint8_t stick[4]) {
     uint16_t b = 0;
+    int by_pad = 0;             /* the controller holds an aim button */
     stick[0] = stick[1] = stick[2] = stick[3] = 0x80;
     for (int i = 0; i < g_nscript; i++)
         if (pc_vblank_count >= g_script[i].from && pc_vblank_count < g_script[i].to) b |= g_script[i].bit;
@@ -241,6 +242,7 @@ static void pad_poll(uint16_t *buttons, uint8_t stick[4]) {
                 const int now = held(pad_map[PADDO_TURN + i]);
                 if (now != was[i]) keys_event(KEY_PAD_TURN + i, was[i] = now, pc_vblank_count);
             }
+            if (b & (BTN_R1 | BTN_R2)) by_pad = 1;
             motors();
             g_ignore &= b;
             b &= (uint16_t)~g_ignore;
@@ -248,6 +250,7 @@ static void pad_poll(uint16_t *buttons, uint8_t stick[4]) {
     }
 #endif
     keys_read(pc_vblank_count, &b, stick);
+    if (by_pad || b & (BTN_R1 | BTN_R2)) camera3_by_pad(by_pad);
 #ifdef OUTBREAK_REMOTE
     b |= pc_remote_buttons;
     if (pc_remote_stick[2] != 0x80 || pc_remote_stick[3] != 0x80) memcpy(stick, pc_remote_stick, 4);

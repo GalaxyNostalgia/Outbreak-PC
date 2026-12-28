@@ -350,6 +350,7 @@ void camera() {
         }
         if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
     }
+    note("Aiming with the mouse, a gun hits only what the crosshair is on (shotguns still spread). With a controller, the original's help with aiming stays.");
     if (settings.crosshair) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float unit = ImGui::GetIO().DisplaySize.y / 960 * static_cast<float>(settings.crosshair_size) / 100, h = std::max(ImGui::GetFontSize() * 2.6f, 42 * unit);

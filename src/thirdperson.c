@@ -313,6 +313,11 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
 
 int pc_third_person(void) { return camera3_active(); }
 
+/* With the mouse a shot hits what the crosshair is on and nothing beside it; with a stick the original's help stays (hits.c). */
+static int g_by_pad;
+void camera3_by_pad(int pad) { g_by_pad = pad; }
+int pc_exact_shots(void) { return camera3_active() && !g_by_pad; }
+
 /* --- Seen through ----------------------------------------------------------------------------------------
  *
  * Whoever stands right before the camera, or between it and our player, is drawn see-through; enemies less than friends, since one
