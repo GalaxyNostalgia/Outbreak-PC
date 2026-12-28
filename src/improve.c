@@ -30,6 +30,8 @@ const Improvement improvements[PC_IMPROVEMENTS] = {
                   "Hold run, or press confirm again, and a door takes a good second instead of four. Otherwise it's as in the original."},
     [PC_PARTNERS] = {"partners listen", IMPROVE_OFFLINE, "Partners stay with you and listen",
                      "They come along when you change rooms. \"Come on!\" and \"Help!\" bring both, \"Wait!\" makes them stay. After \"Go!\" they go their own way."},
+    [PC_KEYS] = {"partners on the map", IMPROVE_OFFLINE, "The map shows your partners",
+                 "In the rooms that you know. With an O beside one who carries an item that the scenario needs."},
 };
 
 int func_001AF4D0(void);        /* the game's: 1 offline */
@@ -65,6 +67,9 @@ int pc_door_hurry(void) {
     const uint32_t gap = pc_vblank_count - g_door.last;
     return !g_door.hurry || gap >= 240 ? 0 : gap < 8 ? 2 : 1;
 }
+
+/* A matter of taste: as in the original at the start (options.cpp, "Picture"). */
+int pc_text_size(void) { return settings.original || settings.text_size < 100 ? 100 : settings.text_size; }
 
 /* --- 16:9 (the drawing is in gpu.cpp) ------------------------------------------------------------------- */
 

@@ -151,6 +151,11 @@ void picture() {
         display_set_fullscreen(full);
         changed = true;
     }
+    heading("Text");
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * .5f);
+    ImGui::SliderInt("Messages and subtitles", &settings.text_size, 100, 150, "%d %%", ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+    note("Lines too long for that are made as big as fits. Whether there are subtitles is in the game's own options (Esc).");
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * .4f));
     note("While playing: F9 changes the renderer, F10 the resolution, F11 full screen. F12 saves what is on screen for a report. "
          "Brightness is in the game's own options (Esc).");

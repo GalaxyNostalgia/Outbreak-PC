@@ -7,13 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-Settings settings = {.volume = 100, .vibration = 100, .dead_zone = 12, .improve = {[0 ... PC_IMPROVEMENTS - 1] = 1}};
+Settings settings = {.volume = 100, .vibration = 100, .dead_zone = 12, .text_size = 100, .improve = {[0 ... PC_IMPROVEMENTS - 1] = 1}};
 static char g_path[260];
 static const struct { const char *name; int *value; int most; } g_lines[] = {
     {"software renderer", &settings.software, 1},       {"resolution", &settings.resolution, 16},
     {"full screen", &settings.fullscreen, 1},           {"volume", &settings.volume, 100},
     {"quiet in the background", &settings.quiet_behind, 1}, {"confirm with the lower button", &settings.confirm_a, 1},
     {"vibration", &settings.vibration, 100},             {"stick dead zone", &settings.dead_zone, 60},
+    {"text size", &settings.text_size, 150},
     {"original game", &settings.original, 1},
 };
 #define LINES (sizeof g_lines / sizeof g_lines[0])
