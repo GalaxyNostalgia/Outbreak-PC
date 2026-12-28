@@ -14,6 +14,7 @@
 #include "pad_bits.h"
 #include "quicksave.h"
 #include "settings.h"
+#include "thirdperson.h"
 
 #include <SDL.h>
 #include <algorithm>
@@ -210,6 +211,78 @@ const char *quick_name(const QuickInfo &q, char *out, size_t n) {
     return out;
 }
 
+struct Colour { const char *name; ImVec4 c; };
+const Colour kCross[] = {{"white", {.95f, .95f, .95f, .9f}}, {"green", {.35f, 1, .4f, .9f}}, {"red", {1, .3f, .25f, .9f}}, {"yellow", {1, .9f, .3f, .9f}}, {"blue", {.45f, .7f, 1, .9f}}};
+
+void draw_crosshair(ImDrawList *to, ImVec2 at, float high) {
+    const float unit = high / 960 * static_cast<float>(settings.crosshair_size) / 100;
+    const ImU32 dark = ImGui::GetColorU32(ImVec4(0, 0, 0, .55f)), colour = ImGui::GetColorU32(kCross[std::clamp(settings.crosshair_colour, 0, 4)].c);
+    if (settings.crosshair == 1) {
+        to->AddCircleFilled(at, 4.6f * unit, dark, 20);
+        to->AddCircleFilled(at, 3.0f * unit, colour, 20);
+        return;
+    }
+    static const float way[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (int pass = 0; pass < 2; pass++)
+        for (const auto &w : way) {
+            const float a = (pass ? 7 : 6) * unit, b = (pass ? 17 : 18) * unit;
+            to->AddLine(ImVec2(at.x + w[0] * a, at.y + w[1] * a), ImVec2(at.x + w[0] * b, at.y + w[1] * b), pass ? colour : dark, (pass ? 2 : 4) * unit);
+        }
+}
+
+void camera() {
+    bool changed = false;
+    heading("Third person");
+    note("The camera behind your character's shoulder instead of the original's fixed ones; you walk where it looks and aim with a crosshair. "
+         "Films, cutscenes and close-ups keep the game's own cameras. Only offline, and off at the start: the game was made for the fixed ones.");
+    ImGui::BeginDisabled(!camera3_can());
+    bool on = settings.third_person != 0 && camera3_can();
+    if (ImGui::Checkbox("Third person", &on)) camera3_toggle();
+    ImGui::EndDisabled();
+    int list[2];
+    const char *what, *group;
+    for (int a = 0; a < keys_actions(); a++)
+        if (!strcmp(keys_action(a, &what, &group), "camera") && keys_of(a, list, 1)) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("(%s changes it while you play)", keys_key_name(list[0]));
+        }
+    const auto slide = [&](const char *name, int *v, int from, int to) {
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * .5f);
+        ImGui::SliderInt(name, v, from, to, "%d %%", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+    };
+    heading("Turning");
+    slide("Mouse", &settings.camera_mouse, 10, 400);
+    slide("Right stick", &settings.camera_stick, 10, 300);
+    bool down = settings.camera_invert != 0;
+    if (ImGui::Checkbox("Up looks down", &down)) settings.camera_invert = down, changed = true;
+    slide("Distance", &settings.camera_back, 60, 150);
+    note("With a controller the four calls (Go! Come on! Help! Thanks!) are on the d-pad meanwhile.");
+    heading("Crosshair");
+    static const char *const kinds[] = {"None", "Dot", "Cross"};
+    for (int i = 0; i < 3; i++) {
+        if (i) ImGui::SameLine();
+        if (ImGui::RadioButton(kinds[i], settings.crosshair == i)) settings.crosshair = i, changed = true;
+    }
+    ImGui::BeginDisabled(!settings.crosshair);
+    slide("Size", &settings.crosshair_size, 50, 300);
+    for (int i = 0; i < 5; i++) {
+        if (i) ImGui::SameLine();
+        ImGui::PushStyleColor(ImGuiCol_Text, kCross[i].c);
+        if (ImGui::RadioButton(kCross[i].name, settings.crosshair_colour == i)) settings.crosshair_colour = i, changed = true;
+        ImGui::PopStyleColor();
+    }
+    if (settings.crosshair) {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float h = ImGui::GetFontSize() * 2.6f;
+        ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + h * 1.6f, p.y + h), ImGui::GetColorU32(ImVec4(.10f, .10f, .09f, 1)));
+        draw_crosshair(ImGui::GetWindowDrawList(), ImVec2(p.x + h * .8f, p.y + h * .5f), ImGui::GetIO().DisplaySize.y);
+        ImGui::Dummy(ImVec2(h * 1.6f, h));
+    }
+    ImGui::EndDisabled();
+    if (changed) settings_save();
+}
+
 int over = -1;                  /* the slot whose "Save here" waits for a yes */
 void saves() {
     heading("Quicksave");
@@ -295,7 +368,7 @@ void keyboard() {
     ImGui::TextDisabled("Click a key to change it, + to add one, right-click to remove one.");
     const char *last = nullptr;
     ImGui::BeginChild("keys", ImVec2(0, 0));
-    static const char *const order[] = {"Walking", "Doing things", "Fighting", "Talking", "Only in menus and on the map", "The PS2's own steering"};
+    static const char *const order[] = {"Walking", "Doing things", "Fighting", "Talking", "Only in menus and on the map", "The PS2's own steering", "The camera"};
     for (const char *want : order) {
         for (int a = 0; a < keys_actions(); a++) {
             const char *what, *group, *name = keys_action(a, &what, &group);
@@ -549,14 +622,16 @@ extern "C" int options_event(const void *ev) {
 
 extern "C" void options_draw(void) {
     const bool told = SDL_GetTicks() < said_until, hint = told || SDL_GetTicks() - started < 9000;
-    if (!ready || (!is_open && !hint)) return;
+    const bool cross = !is_open && camera3_crosshair();
+    if (!ready || (!is_open && !hint && !cross)) return;
     fit(renderer == nullptr);
     if (renderer) ImGui_ImplSDLRenderer2_NewFrame();
     else ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
     const ImVec2 all = ImGui::GetIO().DisplaySize, mid(all.x / 2, all.y / 2);
-    if (!is_open) {
+    if (cross) draw_crosshair(ImGui::GetBackgroundDrawList(), mid, all.y);
+    if (!is_open && hint) {
         ImGui::SetNextWindowPos(ImVec2(all.x / 2, all.y * .03f), ImGuiCond_Always, ImVec2(.5f, 0));
         ImGui::SetNextWindowBgAlpha(.75f);
         ImGui::Begin("hint", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing);
@@ -568,14 +643,14 @@ extern "C" void options_draw(void) {
             ImGui::TextUnformatted("options: picture, improvements, quicksave, sound, keys, controller");
         }
         ImGui::End();
-    } else {
+    } else if (is_open) {
         const float high = all.y * .84f, wide = std::min(all.x * .92f, high * 1.25f);
         ImGui::SetNextWindowPos(mid, ImGuiCond_Always, ImVec2(.5f, .5f));
         ImGui::SetNextWindowSize(ImVec2(wide, high), ImGuiCond_Always);
         bool keep = true;
         if (ImGui::Begin("OPTIONS", &keep, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse)) {
             static const struct { const char *name; void (*show)(); } tabs[] = {
-                {"Picture", picture}, {"Improvements", improved}, {"Saving and pause", saves}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller}};
+                {"Picture", picture}, {"Improvements", improved}, {"Camera", camera}, {"Saving and pause", saves}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller}};
             const float foot = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
             if (ImGui::BeginTabBar("tabs")) {
                 for (const auto &t : tabs) {

@@ -12,12 +12,13 @@
 #include "keys.h"
 #include "log.h"
 #include "pad_bits.h"
+#include "thirdperson.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
 enum { UP, DOWN, LEFT, RIGHT, ACTION, RUN, AIM, AIM_FREE, SPECIAL, TURN, RELOAD, ITEMS, MAP, SPEAK, COME, GO, HELP, THANKS, WAIT, CALL,
-       PAUSE, OK, PAGE_BACK, PAGE_NEXT, ZOOM_IN, ZOOM_OUT, PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, ACTIONS };
+       PAUSE, OK, PAGE_BACK, PAGE_NEXT, ZOOM_IN, ZOOM_OUT, PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, CAMERA, ACTIONS };
 static const struct { const char *name, *keys, *what, *group; } g_actions[ACTIONS] = {
     {"forward", "W", "by what the camera shows", "Walking"},
     {"backward", "S", "", NULL},
@@ -49,6 +50,7 @@ static const struct { const char *name, *keys, *what, *group; } g_actions[ACTION
     {"original down", "Down", "", NULL},
     {"original left", "Left", "turns the character", NULL},
     {"original right", "Right", "", NULL},
+    {"camera", "V", "third person or the original cameras (only offline)", "The camera"},
 };
 
 /* Key names by their USB numbers: letters and digits are written out in keys_number. */
@@ -305,6 +307,7 @@ int keys_read(uint32_t vblank, uint16_t *buttons, uint8_t stick[4]) {
                 break;
             default:
                 m = d & ~pages;
+                if (IS(CAMERA)) camera3_toggle();
                 if (IS(OK)) m = (m & ~(1u << OK)) | 1u << ACTION;
                 break;
             }

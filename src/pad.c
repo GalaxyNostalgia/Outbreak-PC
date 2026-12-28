@@ -22,6 +22,7 @@
 #include "keys.h"
 #include "pad_bits.h"
 #include "settings.h"
+#include "thirdperson.h"
 
 static const struct { const char *name; uint16_t bit; } g_names[] = {
     {"SELECT", BTN_SELECT}, {"L3", BTN_L3}, {"R3", BTN_R3}, {"START", BTN_START}, {"UP", BTN_UP},
@@ -227,6 +228,13 @@ static void pad_poll(uint16_t *buttons, uint8_t stick[4]) {
             if (settings.confirm_a && !(b & BTN_CROSS) != !(b & BTN_CIRCLE)) b ^= BTN_CROSS | BTN_CIRCLE;
             stick_of(SDL_CONTROLLER_AXIS_RIGHTX, stick);
             stick_of(SDL_CONTROLLER_AXIS_LEFTX, stick + 2);
+            if (camera3_turns() && !(b & BTN_L2)) {
+                /* third person: this stick turns the camera, and the four calls are on the d-pad; with L2 held it is as in the original */
+                camera3_stick(stick);
+                stick[0] = b & BTN_LEFT ? 0 : b & BTN_RIGHT ? 0xFF : 0x80;
+                stick[1] = b & BTN_UP ? 0 : b & BTN_DOWN ? 0xFF : 0x80;
+                b &= (uint16_t)~(BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT);
+            }
             /* what keys.c does out of several buttons */
             static int was[2];
             for (int i = 0; i < 2; i++) {

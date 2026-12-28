@@ -17,6 +17,13 @@ typedef struct {
     int text_size;      /* 100-150 percent: message lines and subtitles */
     int quick_keys;     /* 1: F5 makes a quicksave, F8 loads the newest */
     int pages_pause;    /* 1: the item page and the map stop the game (offline) */
+    int third_person;   /* 1: the camera behind our character (thirdperson.c) */
+    int camera_mouse, camera_stick;     /* percent: how fast they turn it */
+    int camera_invert;  /* 1: up looks down */
+    int camera_back;    /* percent: how far behind */
+    int crosshair;      /* 0: none, 1: a dot, 2: a cross */
+    int crosshair_size; /* percent */
+    int crosshair_colour;       /* options.cpp's list */
     int original;       /* 1: the original game: none of the improvements */
     int improve[PC_IMPROVEMENTS];   /* 1: on (improve.c) */
 } Settings;

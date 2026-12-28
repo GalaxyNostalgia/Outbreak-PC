@@ -13,6 +13,7 @@ extern "C" int pc_skip_draw;     // remote.c
 extern "C" {
 #include "gs.h"
 #include "log.h"
+#include "thirdperson.h"
 }
 
 #include "gs_draw.h"
@@ -174,8 +175,9 @@ void pass(const Batch &b) {
 // Completes was_out for a strip of n new vertices, now(i) being where vertex i (of n + 2) is now: not known, or moved too far
 // to be the same thing, it was there already.
 uint32_t vertices_seen, vertices_far;
+int32_t far_away = 80 << 4;             // more than that in a step is no movement; the third-person camera turns faster than any of the game's
 template <class F> void places_before(uint32_t n, F now) {
-    constexpr int32_t FAR = 80 << 4;
+    const int32_t FAR = far_away;
     bool good = have_was;
     if (good)
         for (uint32_t i = 2; i < n + 2 && good; i++) {
@@ -757,6 +759,7 @@ template <class P> void run_one(uint32_t top) {
 
 // A picture is begun: the step that was drawn is the one before now.
 void next_step() {
+    far_away = camera3_steady() ? 260 << 4 : 80 << 4;
     step ^= 1;
     Step &s = steps[step];
     s.constants.clear();

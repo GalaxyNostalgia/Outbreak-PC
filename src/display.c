@@ -11,6 +11,7 @@
 #include "audio.h"
 #include "log.h"
 #include "options.h"
+#include "thirdperson.h"
 #include "settings.h"
 #include "vif1.h"
 
@@ -398,6 +399,7 @@ static void pump(void) {
         if (e.type == SDL_MOUSEMOTION) moved = SDL_GetTicks();
         if (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST || e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED))
             audio_in_front(e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED);
+        if (e.type == SDL_MOUSEMOTION && SDL_GetRelativeMouseMode()) camera3_mouse(e.motion.xrel, e.motion.yrel);
         const int theirs = options_event(&e);
         if (!theirs || e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED) pc_pad_sdl_event(&e);
         if (!theirs && e.type == SDL_KEYDOWN && !e.key.repeat) key(e.key.keysym.scancode);
@@ -405,6 +407,12 @@ static void pump(void) {
             log_info("display: window closed");
             exit(0);
         }
+    }
+    /* third person: the mouse turns the camera, so it stays in the window until a menu comes up or another window is in front */
+    const int keep = camera3_turns() && !options_open() && SDL_GetKeyboardFocus() == g_win;
+    if (keep != (SDL_GetRelativeMouseMode() == SDL_TRUE)) {
+        SDL_SetRelativeMouseMode(keep ? SDL_TRUE : SDL_FALSE);
+        SDL_FlushEvent(SDL_MOUSEMOTION);
     }
     int show = options_open() || (!display_fullscreen() && SDL_GetTicks() - moved < 2000);
     if (show != shown) SDL_ShowCursor(shown = show);

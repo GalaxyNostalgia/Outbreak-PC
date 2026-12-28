@@ -7,7 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-Settings settings = {.volume = 100, .vibration = 100, .dead_zone = 12, .text_size = 100, .improve = {[0 ... PC_IMPROVEMENTS - 1] = 1}};
+Settings settings = {.volume = 100, .vibration = 100, .dead_zone = 12, .text_size = 100, .camera_mouse = 100, .camera_stick = 100, .camera_back = 100,
+                     .crosshair = 1, .crosshair_size = 100, .improve = {[0 ... PC_IMPROVEMENTS - 1] = 1}};
 static char g_path[260];
 static const struct { const char *name; int *value; int most; } g_lines[] = {
     {"software renderer", &settings.software, 1},       {"resolution", &settings.resolution, 16},
@@ -16,6 +17,10 @@ static const struct { const char *name; int *value; int most; } g_lines[] = {
     {"vibration", &settings.vibration, 100},             {"stick dead zone", &settings.dead_zone, 60},
     {"text size", &settings.text_size, 150},             {"quicksave keys", &settings.quick_keys, 1},
     {"items and map pause", &settings.pages_pause, 1},
+    {"third person", &settings.third_person, 1},        {"camera mouse", &settings.camera_mouse, 400},
+    {"camera stick", &settings.camera_stick, 400},      {"camera upside down", &settings.camera_invert, 1},
+    {"camera distance", &settings.camera_back, 150},    {"crosshair", &settings.crosshair, 2},
+    {"crosshair size", &settings.crosshair_size, 300},  {"crosshair colour", &settings.crosshair_colour, 4},
     {"original game", &settings.original, 1},
 };
 #define LINES (sizeof g_lines / sizeof g_lines[0])
