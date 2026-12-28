@@ -13,6 +13,8 @@ void camera3_mouse(int dx, int dy);             /* the mouse moved */
 void camera3_stick(const unsigned char stick[2]);   /* the right stick, once a reading */
 int camera3_crosshair(void);                    /* aiming a gun: 1 */
 void camera3_toggle(void);
+int camera3_can_preview(void);                  /* a scenario is being played, with nothing in the way: the options window may show the camera's changes at once */
+void camera3_preview(int on, int aim);          /* on: the game stands still, only the camera goes on; aim: as when he aims */
 #ifdef __cplusplus
 }
 #endif

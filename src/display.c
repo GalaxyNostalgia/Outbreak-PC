@@ -418,16 +418,22 @@ static void pump(void) {
     if (show != shown) SDL_ShowCursor(shown = show);
 }
 
-/* The game stands still while the options window is open. */
+/* The game stands still while the options window is open; with its page "Camera" only the camera goes on, so that one sees what one changes. */
 static void wait_for_options(void) {
-    pc_pad_quiet();
-    pc_pad_wait_release();
-    audio_pause(1);
-    while (options_open()) {
-        present();
-        pump();
-        SDL_Delay(5);
+    static int waiting;
+    if (options_open()) {
+        if (!waiting) pc_pad_quiet(), audio_pause(1);
+        waiting = 1;
+        pc_pad_wait_release();
+        while (options_open() && !options_live()) {
+            present();
+            pump();
+            SDL_Delay(5);
+        }
+        if (options_open()) return;
     }
+    if (!waiting) return;
+    waiting = 0;
     audio_pause(0);
     pc_pad_wait_release();
     memset(&g_time, 0, sizeof g_time);
@@ -481,7 +487,7 @@ void display_vsync(void) {
         present();
         if (g_time.work_from) time_report(now, SDL_GetPerformanceCounter(), freq);
         pump();
-        if (options_open()) wait_for_options();
+        wait_for_options();
         now = SDL_GetPerformanceCounter();
         g_next_tick += (uint64_t)((double)freq * 1001.0 / 60000.0);    /* NTSC field rate */
         if (g_fast) g_next_tick = now;

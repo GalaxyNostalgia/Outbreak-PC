@@ -202,7 +202,17 @@ How it works:
 - **Launchers** (held as 0xC) have a stand of their own: further back and to the side.
 - **Controls.** The mouse is kept in the window while the camera turns by it, and free in menus. Controller: right stick; the four calls are on the d-pad meanwhile, with L2 as before. V changes it.
 
-Missing: a reload button of its own (hold L1 or R as before); Obsrv's answer. The camera page has speed, distance, up / down, the crosshair's kind, size and colour.
+Missing: a reload button of its own (hold L1 or R as before); Obsrv's answer. The original's cone (below) with a crosshair: his decision.
+
+**The page "Camera"** (the user asked for it on 2026-12-28): distance 60-150 %, height -60 to +60 (units, about centimetres), to the side 0-200 %, right or left shoulder, zoom while aiming 0-140 % (0: it stays as when
+walking), field of view (kept as the lens's angle up and down, 40-75 degrees; shown as the angle across on 16:9), turning speeds, up / down, six crosshairs, size, opacity, five colours or one of his own, "Back to
+normal" with an undo. Walls, floor and ceiling still come first. While aiming he is never right before the crosshair (at least 26 to the side).
+- **The live picture.** In play, in third person, the page stands beside the picture and the camera goes on: `options_live()` lets the main loop run, `pc_camera_preview()` makes playing.c leave out the game's step and call only
+  the cameras (func_0058E7B0). Checked: 300 v-blanks of it change nobody's place, health or action, nor the play time. Sound is paused, the pad's buttons are ignored.
+- They belong to the third-person camera, so for Obsrv they come under the same "ask first".
+
+**Found: the original's aiming help.** Each pistol shot is tested twice: a line (hits.c func_005AAE60; with the crosshair 16 thin and exactly along the middle of the picture) and then, when that hits nobody, a cone (func_005AB3C0,
+func_0054B5C0: 200 wide at 1000, about 11 degrees). So a shot still hits an enemy whom the crosshair is well beside: at 200 away up to 50-70 units, at 430 up to 100. The cone is the original's; left as it is.
 
 ## Order
 

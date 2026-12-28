@@ -26,7 +26,7 @@ extern uint8_t D_006E5940[][0x44];              /* the weapons: [5] how they are
 int32_t func_001AF4D0(void);                    /* offline */
 int32_t func_005494C0(const float *from, const float *to, float *hit, float *normal, int32_t mask, int32_t skip, int32_t *kind);   /* the nearest wall between two points (collision.c) */
 
-/* How it stands: to the side of the neck, above it, behind it, and the lens (degrees). */
+/* How it stands: to the side of the neck, above it, behind it, and the lens (degrees, up and down). */
 typedef struct { float side, up, back, fov; } Stand;
 static const Stand g_walking = {42, 14, 200, 52}, g_aiming = {44, 14, 105, 42},
                    g_launcher = {62, 30, 175, 44};     /* a tube on his shoulder would fill the picture */
@@ -43,6 +43,7 @@ struct Camera3 {
     float high;                 /* 0-1: his back is at a wall: over his head, looking down */
     int left;                   /* over the other shoulder: there is no room at this one */
     V3 at, ahead, neck;         /* this step's camera, and what it's turned about */
+    float lift;                 /* the player's own height for it, slowly */
 } camera3_state;
 #define g camera3_state
 
@@ -58,10 +59,21 @@ void camera3_toggle(void) {
     settings_save();
 }
 
+/* --- The options window's page shows what it changes: the game stands still then (playing.c), and only the camera goes on. */
+static uint32_t g_asked;                        /* the last v-blank at which the game could have done that */
+static int g_preview, g_preview_aim;
+int pc_camera_preview(void) {
+    g_asked = pc_vblank_count ? pc_vblank_count : 1;
+    return g_preview && camera3_active();
+}
+int camera3_can_preview(void) { return camera3_active() && camera3_can() && g_asked && pc_vblank_count - g_asked < 6 && !D_0048BF60[0xC4] && !game__D_00720BE0[4]; }
+void camera3_preview(int on, int aim) { g_preview = on, g_preview_aim = on && aim; }
+
 static const uint8_t *me(void) { return D_00476DD0 + (D_0048BF60[0x1D] & 3) * CHARACTER; }
 /* The weapon is up or coming up (action 2, its kinds that aim, fire or bring it up again). */
 static int aims(void) {
     const uint8_t *act = me() + 8;
+    if (g_preview) return g_preview_aim;
     return act[0] == 2 && act[1] < 0x14 && act[1] != 7;
 }
 int camera3_crosshair(void) { return camera3_active() && settings.crosshair && aims(); }
@@ -77,7 +89,7 @@ static void turn(float yaw, float pitch) {
 
 void camera3_mouse(int dx, int dy) {
     if (!camera3_turns()) return;
-    const float k = .0022f * (float)settings.camera_mouse / 100 * (g.now.fov / g_walking.fov);
+    const float k = .0022f * (float)settings.camera_mouse / 100 * (g.now.fov / (float)settings.camera_lens);
     turn(-(float)dx * k, -(float)dy * k);
 }
 void camera3_stick(const unsigned char stick[2]) {
@@ -90,7 +102,7 @@ void camera3_stick(const unsigned char stick[2]) {
     if (far < .3f || !camera3_turns()) return;
     const float k = (far < 1 ? (far - .3f) / .7f : 1) / far;     /* the first third is nothing; then slowly, and quicker toward the end */
     x *= k * k * far, y *= k * k * far;
-    const float speed = 3.1f * dt * (float)settings.camera_stick / 100 * (g.now.fov / g_walking.fov);
+    const float speed = 3.1f * dt * (float)settings.camera_stick / 100 * (g.now.fov / (float)settings.camera_lens);
     turn(-x * speed, -y * speed * .7f);
 }
 
@@ -167,11 +179,11 @@ static float seen_from(V3 body, V3 shoulder, V3 right, V3 back, float len) {
 
 /* How many of eight lines from the camera into the picture, four to each side (6 to 25 degrees), end at something nearer than he is:
  * a door's frame or a cupboard's side right beside the lens fills a third of the picture. */
-static int beside(V3 eye, V3 ahead, V3 right, float len) {
+static int beside(V3 eye, V3 ahead, V3 right, float len, float lens) {
     static const float slant[4] = {.12f, .22f, .32f, .43f};
     int n = 0;
     for (int i = 0; i < 8; i++) {
-        const float k = i & 1 ? slant[i / 2] : -slant[i / 2], one = 1 / sqrtf(1 + k * k), far = len * .8f;
+        const float k = (i & 1 ? slant[i / 2] : -slant[i / 2]) * lens / 52, one = 1 / sqrtf(1 + k * k), far = len * .8f;
         const V3 d = {(ahead.x + right.x * k) * one, ahead.y * one, (ahead.z + right.z * k) * one};
         n += reach(eye, d, far, 0) < far || clear_to(eye, along(eye, d, far)) < 1;
     }
@@ -179,6 +191,23 @@ static int beside(V3 eye, V3 ahead, V3 right, float len) {
 }
 
 static float slowly(float a, float b, float k) { return a + (b - a) * k; }
+
+/* How it is to stand now, by the player's own choices (options.cpp, page "Camera"). */
+static Stand wanted(const uint8_t *o) {
+    Stand s = g_walking;
+    const int aim = aims();
+    if (aim) {
+        const Stand *const a = D_006E5940[*(const uint16_t *)(o + 0xCA8)][5] == 0xC ? &g_launcher : &g_aiming;
+        const float zoom = (float)settings.camera_zoom / 100;
+        s = (Stand){a->side, a->up, slowly(g_walking.back, a->back, zoom), slowly(g_walking.fov, a->fov, zoom)};
+    }
+    const float side = s.side * (float)settings.camera_side / 100;
+    s.side = aim && side < 26 ? 26 : side;      /* (he mustn't stand before the crosshair) */
+    s.back *= (float)settings.camera_back / 100;
+    if (s.back < 55) s.back = 55;
+    s.fov *= (float)settings.camera_lens / g_walking.fov;
+    return s;
+}
 
 /* Once a step (30 a second), when the game would show one of the room's cameras. */
 int pc_camera_step(const float *feet, const float *eyes, float *pos, float *target, float *fov, int *roll) {
@@ -193,11 +222,12 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
     if (fresh) {                /* behind him, whichever way he looks */
         g.yaw = heading(*(const int16_t *)(o + 0x92));
         g.pitch = -.08f;
-        g.now = g_walking;
+        g.now = wanted(o);
+        g.lift = (float)settings.camera_height;
         g.steps = 0;
         g.eye = up_now;
         g.squeezed = 1;
-        g.left = 0;
+        g.left = settings.camera_left;
         g.high = 0;
     }
     g.room = room;
@@ -205,11 +235,12 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
     g.turned = fabsf(around(g.yaw - g.last_yaw)) + fabsf(g.pitch - g.last_pitch);
     g.last_yaw = g.yaw, g.last_pitch = g.pitch;
     g.last = pc_vblank_count ? pc_vblank_count : 1;
-    const Stand *want = !aims() ? &g_walking : D_006E5940[*(const uint16_t *)(o + 0xCA8)][5] == 0xC ? &g_launcher : &g_aiming;
-    g.now.side = slowly(g.now.side, want->side, .3f);
-    g.now.up = slowly(g.now.up, want->up, .3f);
-    g.now.back = slowly(g.now.back, want->back * (float)settings.camera_back / 100, .3f);
-    g.now.fov = slowly(g.now.fov, want->fov, .3f);
+    const Stand want = wanted(o);
+    g.now.side = slowly(g.now.side, want.side, .3f);
+    g.now.up = slowly(g.now.up, want.up, .3f);
+    g.now.back = slowly(g.now.back, want.back, .3f);
+    g.now.fov = slowly(g.now.fov, want.fov, .3f);
+    g.lift = slowly(g.lift, (float)settings.camera_height, .3f);
     g.eye = slowly(g.eye, up_now, .2f);
 
     const float dip = aims() ? 0 : .55f * g.high, pitch = g.pitch - dip > -1.1f ? g.pitch - dip : g.pitch < -1.1f ? g.pitch : -1.1f;
@@ -218,16 +249,23 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
     const V3 right = {-cy, 0, sy}, left = {cy, 0, -sy}, up = {-sy * sp, cp, -cy * sp};
     V3 neck = {feet[0], feet[1] + g.eye - 12 + g.now.up, feet[2]};
     static const V3 above = {0, 1, 0};
+    if (g.lift > 0) {
+        neck.y += reach(neck, above, g.lift, 14);
+    } else {                    /* (not into the floor when he crouches) */
+        const float least = feet[1] + (g.eye < 60 ? g.eye * .5f : 30);
+        neck.y = neck.y + g.lift > least ? neck.y + g.lift : neck.y < least ? neck.y : least;
+    }
     neck.y += reach(neck, above, 48 * g.high, 14);
-    /* the shoulder with more room behind it; the usual one unless it's much worse */
+    /* the shoulder with more room behind it; the usual one (which the player chose) unless it's much worse */
+    const int usual = settings.camera_left;
     float side[2], len[2];
     for (int i = 0; i < 2; i++) {
         const V3 out = i ? left : right;
         side[i] = reach(neck, out, g.now.side * (1 - .8f * g.high), 12);
         len[i] = reach_ball(along(neck, out, side[i]), back, right, up, g.now.back);
     }
-    if (len[!g.left] > len[g.left] + 60 && side[!g.left] > 20) g.left = !g.left;
-    else if (g.left && len[0] > g.now.back * .9f && side[0] > 30) g.left = 0;
+    if (len[!g.left] > len[g.left] + 60 && side[!g.left] > g.now.side * .5f) g.left = !g.left;
+    else if (g.left != usual && len[usual] > g.now.back * .9f && side[usual] >= g.now.side * .7f) g.left = usual;
     static float shift;         /* where it is between the shoulders now */
     float to = g.left ? -side[1] : side[0];
     g_solids = vu1_solids(&neck.x, g.now.back + 70, &g_solid_count);
@@ -245,7 +283,7 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
             at = at < -side[1] ? -side[1] : at > side[0] ? side[0] : at;
             const V3 from = along(neck, right, at);
             const float way = reach_ball(from, back, right, up, g.now.back);
-            n[i] = way < 45 ? 8 : beside(along(from, back, way), ahead, right, way);
+            n[i] = way < 45 ? 8 : beside(along(from, back, way), ahead, right, way, g.now.fov);
         }
         good = n[0] <= 1 ? good + 1 : 0;
         for (int i = 0; i < 5; i++) if (n[i] + (fresh ? 0 : 1) < n[best]) best = i;
@@ -260,7 +298,8 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
     free *= seen_from((V3){feet[0], feet[1] + g.eye, feet[2]}, shoulder, right, back, free * g.now.back);
     g.squeezed = free < g.squeezed ? free : slowly(g.squeezed, free, .2f);
     const float room_back = g.squeezed * g.now.back;     /* under 70: there is only a shoulder to see */
-    g.high = slowly(g.high, room_back < 40 ? 1 : room_back < 80 ? (80 - room_back) / 40 : 0, .15f);
+    const float little = g.now.back * .76f < 80 ? g.now.back * .76f : 80;       /* (a camera that is to be near isn't one without room) */
+    g.high = slowly(g.high, room_back < little / 2 ? 1 : room_back < little ? (little - room_back) / (little / 2) : 0, .15f);
     g.ahead = ahead;
     g.neck = neck;
     g.at = along(shoulder, back, g.now.back * g.squeezed);
@@ -372,7 +411,7 @@ int pc_third_shot(float *muzzle, float *m) {
     const float beside = (from.x - g.at.x) * g.ahead.x + (from.y - g.at.y) * g.ahead.y + (from.z - g.at.z) * g.ahead.z;
     V3 d = g.ahead, start = along(g.at, d, beside);
     const float off = dist(from, start);
-    if (beside < 0 || off > 150) return 0;
+    if (beside < 0 || off > 250) return 0;
     if (off > 1) {
         const V3 over = {(start.x - from.x) / off, (start.y - from.y) / off, (start.z - from.z) / off};
         if (reach(from, over, off, 2) < off) {

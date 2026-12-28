@@ -7,21 +7,28 @@
 #include <stdlib.h>
 #include <string.h>
 
-Settings settings = {.volume = 100, .vibration = 100, .dead_zone = 12, .text_size = 100, .camera_mouse = 100, .camera_stick = 100, .camera_back = 100,
-                     .crosshair = 1, .crosshair_size = 100, .improve = {[0 ... PC_IMPROVEMENTS - 1] = 1}};
+#define NORMAL {.volume = 100, .vibration = 100, .dead_zone = 12, .text_size = 100, .camera_mouse = 100, .camera_stick = 100, .camera_back = 100, \
+                .camera_side = 100, .camera_zoom = 100, .camera_lens = 52, .crosshair = 1, .crosshair_size = 100, .crosshair_own = 0xFF8C1A, \
+                .crosshair_see = 90, .improve = {[0 ... PC_IMPROVEMENTS - 1] = 1}}
+Settings settings = NORMAL;
+const Settings settings_normal = NORMAL;
 static char g_path[260];
-static const struct { const char *name; int *value; int most; } g_lines[] = {
-    {"software renderer", &settings.software, 1},       {"resolution", &settings.resolution, 16},
-    {"full screen", &settings.fullscreen, 1},           {"volume", &settings.volume, 100},
-    {"quiet in the background", &settings.quiet_behind, 1}, {"confirm with the lower button", &settings.confirm_a, 1},
-    {"vibration", &settings.vibration, 100},             {"stick dead zone", &settings.dead_zone, 60},
-    {"text size", &settings.text_size, 150},             {"quicksave keys", &settings.quick_keys, 1},
-    {"items and map pause", &settings.pages_pause, 1},
-    {"third person", &settings.third_person, 1},        {"camera mouse", &settings.camera_mouse, 400},
-    {"camera stick", &settings.camera_stick, 400},      {"camera upside down", &settings.camera_invert, 1},
-    {"camera distance", &settings.camera_back, 150},    {"crosshair", &settings.crosshair, 2},
-    {"crosshair size", &settings.crosshair_size, 300},  {"crosshair colour", &settings.crosshair_colour, 4},
-    {"original game", &settings.original, 1},
+static const struct { const char *name; int *value; int most, least; } g_lines[] = {
+    {"software renderer", &settings.software, 1, 0},       {"resolution", &settings.resolution, 16, 0},
+    {"full screen", &settings.fullscreen, 1, 0},           {"volume", &settings.volume, 100, 0},
+    {"quiet in the background", &settings.quiet_behind, 1, 0}, {"confirm with the lower button", &settings.confirm_a, 1, 0},
+    {"vibration", &settings.vibration, 100, 0},             {"stick dead zone", &settings.dead_zone, 60, 0},
+    {"text size", &settings.text_size, 150, 0},             {"quicksave keys", &settings.quick_keys, 1, 0},
+    {"items and map pause", &settings.pages_pause, 1, 0},
+    {"third person", &settings.third_person, 1, 0},        {"camera mouse", &settings.camera_mouse, 400, 10},
+    {"camera stick", &settings.camera_stick, 400, 10},      {"camera upside down", &settings.camera_invert, 1, 0},
+    {"camera distance", &settings.camera_back, 150, 60}, {"crosshair", &settings.crosshair, 5, 0},
+    {"crosshair size", &settings.crosshair_size, 300, 50}, {"crosshair colour", &settings.crosshair_colour, 5, 0},
+    {"crosshair own colour", &settings.crosshair_own, 0xFFFFFF, 0}, {"crosshair opacity", &settings.crosshair_see, 100, 20},
+    {"camera height", &settings.camera_height, 60, -60}, {"camera side", &settings.camera_side, 200, 0},
+    {"camera left shoulder", &settings.camera_left, 1, 0}, {"camera zoom", &settings.camera_zoom, 140, 0},
+    {"camera lens", &settings.camera_lens, 75, 40},
+    {"original game", &settings.original, 1, 0},
 };
 #define LINES (sizeof g_lines / sizeof g_lines[0])
 
@@ -38,7 +45,7 @@ void settings_load(const char *path) {
         if (pad_map_line(line, n, eq + 1)) continue;
         int v = atoi(eq + 1);
         for (size_t i = 0; i < LINES; i++)
-            if (strlen(g_lines[i].name) == n && !strncmp(line, g_lines[i].name, n) && v >= 0 && v <= g_lines[i].most) *g_lines[i].value = v;
+            if (strlen(g_lines[i].name) == n && !strncmp(line, g_lines[i].name, n) && v >= g_lines[i].least && v <= g_lines[i].most) *g_lines[i].value = v;
         for (int i = 0; i < PC_IMPROVEMENTS; i++)
             if (strlen(improvements[i].key) == n && !strncmp(line, improvements[i].key, n)) settings.improve[i] = v != 0;
     }

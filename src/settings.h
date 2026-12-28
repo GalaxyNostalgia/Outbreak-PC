@@ -21,13 +21,21 @@ typedef struct {
     int camera_mouse, camera_stick;     /* percent: how fast they turn it */
     int camera_invert;  /* 1: up looks down */
     int camera_back;    /* percent: how far behind */
-    int crosshair;      /* 0: none, 1: a dot, 2: a cross */
+    int crosshair;      /* 0: none, 1: a dot, 2: a cross, 3: a circle, 4: a cross with a dot, 5: a circle with a dot */
     int crosshair_size; /* percent */
     int crosshair_colour;       /* options.cpp's list */
+    int camera_height;  /* units (about centimetres) higher or lower than usual */
+    int camera_side;    /* percent: how far beside him; 0: right behind him */
+    int camera_left;    /* 1: over the left shoulder */
+    int camera_zoom;    /* percent: how much nearer it comes when he aims; 0: not at all */
+    int camera_lens;    /* degrees from the picture's bottom to its top */
+    int crosshair_own;  /* colour 5: 0xRRGGBB */
+    int crosshair_see;  /* percent: 100: nothing shows through it */
     int original;       /* 1: the original game: none of the improvements */
     int improve[PC_IMPROVEMENTS];   /* 1: on (improve.c) */
 } Settings;
 extern Settings settings;
+extern const Settings settings_normal;         /* as they are at the start */
 void settings_load(const char *path);
 void settings_save(void);
 #ifdef __cplusplus

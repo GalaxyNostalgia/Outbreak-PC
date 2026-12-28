@@ -92,6 +92,12 @@ What was tested, all by the player tool in the Linux test build:
 - Under Wine: five scenarios headless with random input to v-blank 8000, and in a window the opening film of 1 and the first steps of 4: every run ended normally. Not tested: real Windows, a card, mouse and controller by hand.
 - Seen, not looked into: feet still slide (about half of the way); the camera's largest sideways step is 29 units, at walls, as before.
 
+**The page "Camera" (2026-12-28, night; build `2026-12-28-camera-page`).** The user asked whether he can change the camera and the crosshair, and then for all of what was offered: OPTIONS.md, 'The page "Camera"'. Tested: each setting at both
+ends, walking and aiming, looked at (`run/camset.py`); shots with the camera at its ends hit what the crosshair is on at three distances, and the hit zone is as wide as with the usual camera (`run/camhit.py`); hidden in 2 of 470 random
+places of scenario 4 with four extreme settings (`session/visx.sh`). The Windows build under Wine: the page by hand with the mouse (every button of the new ones, live picture, undo, left shoulder, on and off), five scenarios headless with
+extreme settings to v-blank 8000. Not tested: a controller on that page, real Windows. **To ask him: keep the original's aiming help (a cone of 11 degrees) with the crosshair, or make it a switch?** (He was told of it.)
+`session/cammenu.sh STOP` starts the Windows build in a window in scenario 4 (Xvfb :7) to be driven with xdotool; `xdotool windowsize` first when the screen is smaller than 1280x960.
+
 ## The order the user chose (2026-12-24)
 
 The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (done), 4. the graphics card renderer (in, and works on the user's card).** Then the
@@ -250,7 +256,7 @@ and that everything is remembered. Not tried: the sound by ear.
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
    The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), 3. waiting times (done: doors, offline; the rest has none), 4. smarter partners (following and calls done, offline only), 5. the map shows partners and key items, text size (done; brightness and six subtitle settings are in the game's own options), 6. quicksave and pause (done, offline only),
    7. third-person camera with a crosshair (done, second round done). 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
-   His newest build: `2026-12-28-third-person-2` (before it `2026-12-28-third-person`), in outbreak-pc-test on his PC (it has everything of the `doors-and-partners` zip from the chat too), with his save after scenario 1 (md5 0b801f31...). On
+   His newest build: `2026-12-28-camera-page` (before it `2026-12-28-third-person-2`, `2026-12-28-third-person`), in outbreak-pc-test on his PC (it has everything of the `doors-and-partners` zip from the chat too), with his save after scenario 1 (md5 0b801f31...). On
    2026-12-28 in the morning he had played none of the builds since `keyboard-and-mouse`. What he reports comes first: the camera's speed and distance, partners in the way, 16:9, 60 fps.
    All seven of the list are done. **Next: 7 below, online play. Ask him before anything connects to Obsrv, and Obsrv's staff before that.** Until then only against a server of our own.
    The Windows build of `third-person` under Wine: all five scenarios with random input to v-blank 9000, headless, each ended normally without a warning; the pages, V, mouse, F5, F8 in a window.
