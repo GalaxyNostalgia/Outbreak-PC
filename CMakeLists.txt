@@ -46,7 +46,7 @@ else()
 endif()
 
 set(PLATFORM_SOURCES src/iso9660.c src/sce_io.c src/libc_extra.c src/log.c src/gs.c src/display.c src/sce_graph.c src/cri_adx.c src/adx.c src/audio.cpp src/synth.c src/sce_cdvd.c src/overlay.c src/disctext.c src/tsnddrv.c
-    src/ps2ram.c src/hw.c src/kernel.c src/sce_sif.c src/asm.c src/dma.c src/vif1.c src/pad.c src/padmap.c src/quicksave.c src/thirdperson.c src/keys.c src/settings.c src/improve.c src/options.cpp src/mc2.c src/usbkb.c src/remote.c src/dnas.c src/sofdec.c src/texcache.cpp src/gsraster.cpp src/gpu.cpp src/glcontext.c src/vu1.cpp)
+    src/ps2ram.c src/hw.c src/kernel.c src/sce_sif.c src/asm.c src/dma.c src/vif1.c src/pad.c src/padmap.c src/quicksave.c src/thirdperson.c src/keys.c src/settings.c src/improve.c src/options.cpp src/mc2.c src/usbkb.c src/remote.c src/dnas.c src/sofdec.c src/texcache.cpp src/gsraster.cpp src/gpu.cpp src/glcontext.c src/vu1.cpp src/net.cpp)
 # floats in SSE registers: single precision like the PS2's, the same on Windows and Linux
 add_compile_options(-msse2 -mfpmath=sse)
 
@@ -164,6 +164,9 @@ set(GAME_DATA)
 foreach(t ${TARGETS})
   list(APPEND GAME_DATA ${GEN}/data_${t}.s)
 endforeach()
+if(WIN32)
+  target_link_libraries(platform PUBLIC ws2_32)
+endif()
 add_executable(outbreak-${OUTBREAK_GAME} src/main.c ${GEN}/stubs.c ${GEN}/overlays.c ${GAME_DATA} $<TARGET_OBJECTS:game>)
 target_include_directories(outbreak-${OUTBREAK_GAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # names the decompiled C uses for overlay functions (tools/gen_data.py)

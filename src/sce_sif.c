@@ -8,6 +8,7 @@
  */
 #include "kernel.h"
 #include "log.h"
+#include "net.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -55,7 +56,7 @@ s32 sceDevctl(const char *name, s32 cmd, void *arg, u32 argLen, void *buf, u32 b
 }
 
 /* SIF RPC: the EE side binds to an IOP server and calls it. The PC has no IOP; each driver the
-   game talks to is answered here. So far: the Tamsoft sound driver (channels 0 and 1; tsnddrv.c). */
+   game talks to is answered here: the Tamsoft sound driver (channels 0 and 1; tsnddrv.c) and the network (net.cpp). */
 typedef struct {
     u32 pkt_addr;
     u32 rpc_id;
@@ -77,8 +78,16 @@ s32 sceSifBindRpc(sceSifClientData *cd, u32 rpc_number, u32 mode) {
     return 0;
 }
 
+/* sceSifCheckStatRpc: no call is ever on its way. */
+s32 func_00117920(void *cd) { return 0; }
+
 s32 sceSifCallRpc(sceSifClientData *cd, u32 fno, u32 mode, void *send, s32 ssize, void *recv, s32 rsize,
                   void (*end_func)(void *), void *end_param) {
+    extern u8 D_00309050[];                /* the network's client (decomp main/avetcp.c) */
+    if ((u8 *)cd == D_00309050) {
+        net_call(fno, send, recv);
+        return 0;
+    }
     extern int pc_tsnd_rpc(u32 rpc_id, u32 fno, const void *send, s32 ssize, void *recv, s32 rsize);
     if (!pc_tsnd_rpc(cd->rpc_id, fno, send, ssize, recv, rsize)) {
         if (recv && rsize > 0 && recv != send) memset(recv, 0, (size_t)rsize);

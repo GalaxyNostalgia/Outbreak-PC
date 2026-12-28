@@ -121,3 +121,4 @@ void iFlushCache(s32 op) {}
    an alarm wakes it just carries on. */
 s32 SetAlarm(u16 time, void (*handler)(s32, u16, void *), void *arg) { return 1; }
 s32 SleepThread(void) { return 0; }
+s32 func_00115210(s32 id) { return id; }        /* iWakeupThread */
