@@ -8,6 +8,7 @@
 #include "thirdperson.h"
 #include "pcport.h"
 #include "settings.h"
+#include "vif1.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -39,7 +40,7 @@ struct Camera3 {
     float squeezed;             /* 0-1: how much of the way back is free, at once shorter, slowly longer */
     float high;                 /* 0-1: his back is at a wall: over his head, looking down */
     int left;                   /* over the other shoulder: there is no room at this one */
-    V3 at, ahead;               /* this step's camera */
+    V3 at, ahead, neck;         /* this step's camera, and what it's turned about */
 } camera3_state;
 #define g camera3_state
 
@@ -115,6 +116,53 @@ static float reach_ball(V3 a, V3 d, V3 right, V3 up, float len) {
     return best;
 }
 
+/* --- What was drawn (vu1.cpp) ------------------------------------------------------------------------
+ *
+ * The walls above leave out much that hides him: crates, shelves, lamps. From nine places on his body to where the camera would be: when
+ * half of them are hidden by something that is drawn, the camera comes nearer, to before it. One of them hidden is a pole or a cable. */
+static const float *g_solids;
+static uint32_t g_solid_count;
+
+/* The part of the way (0-1) from a to b at which the first triangle is; 1: free. */
+static float clear_to(V3 a, V3 b) {
+    const V3 d = {b.x - a.x, b.y - a.y, b.z - a.z};
+    float best = 1;
+    const float *t = g_solids;
+    for (uint32_t i = 0; i < g_solid_count; i++, t += 9) {
+        const V3 e = {t[3] - t[0], t[4] - t[1], t[5] - t[2]}, f = {t[6] - t[0], t[7] - t[1], t[8] - t[2]};
+        const V3 p = {d.y * f.z - d.z * f.y, d.z * f.x - d.x * f.z, d.x * f.y - d.y * f.x};
+        const float det = e.x * p.x + e.y * p.y + e.z * p.z;
+        if (fabsf(det) < 1e-3f) continue;
+        const float k = 1 / det;
+        const V3 s = {a.x - t[0], a.y - t[1], a.z - t[2]};
+        const float u = (s.x * p.x + s.y * p.y + s.z * p.z) * k;
+        if (u < 0 || u > 1) continue;
+        const V3 q = {s.y * e.z - s.z * e.y, s.z * e.x - s.x * e.z, s.x * e.y - s.y * e.x};
+        const float v = (d.x * q.x + d.y * q.y + d.z * q.z) * k;
+        if (v < 0 || u + v > 1) continue;
+        const float at = (f.x * q.x + f.y * q.y + f.z * q.z) * k;
+        if (at > .02f && at < best) best = at;
+    }
+    return best;
+}
+/* How much of the way back (0-1) from the shoulder he is still seen from. */
+static float seen_from(V3 body, V3 shoulder, V3 right, V3 back, float len) {
+    static const float spots[9][2] = {{0, 6}, {-12, -18}, {12, -18}, {0, -34}, {-13, -50}, {13, -50}, {0, -66}, {-8, -88}, {8, -88}};
+    if (!g_solid_count || len < 10) return 1;
+    const V3 eye = along(shoulder, back, len);
+    float t[9];
+    for (int i = 0; i < 9; i++) {
+        const V3 from = {body.x + right.x * spots[i][0], body.y + spots[i][1], body.z + right.z * spots[i][0]};
+        float v = clear_to(from, eye);
+        int k = i;
+        for (; k && t[k - 1] > v; k--) t[k] = t[k - 1];
+        t[k] = v;
+    }
+    if (t[4] >= 1) return 1;                    /* (most of him) */
+    const float at = t[4] * len - 12;
+    return at < 0 ? 0 : at / len;
+}
+
 static float slowly(float a, float b, float k) { return a + (b - a) * k; }
 
 /* Once a step (30 a second), when the game would show one of the room's cameras. */
@@ -169,11 +217,14 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
     const float to = g.left ? -side[1] : side[0];
     shift = fresh ? to : fabsf(to) < fabsf(shift) && to * shift > 0 ? to : slowly(shift, to, .35f);
     const V3 shoulder = along(neck, right, shift);
-    const float free = reach_ball(shoulder, back, right, up, g.now.back) / g.now.back;
+    float free = reach_ball(shoulder, back, right, up, g.now.back) / g.now.back;
+    g_solids = vu1_solids(&neck.x, g.now.back + 70, &g_solid_count);
+    free *= seen_from((V3){feet[0], feet[1] + g.eye, feet[2]}, shoulder, right, back, free * g.now.back);
     g.squeezed = free < g.squeezed ? free : slowly(g.squeezed, free, .2f);
     const float room_back = g.squeezed * g.now.back;     /* under 70: there is only a shoulder to see */
     g.high = slowly(g.high, room_back < 40 ? 1 : room_back < 80 ? (80 - room_back) / 40 : 0, .15f);
     g.ahead = ahead;
+    g.neck = neck;
     g.at = along(shoulder, back, g.now.back * g.squeezed);
     pos[0] = g.at.x, pos[1] = g.at.y, pos[2] = g.at.z;
     const V3 to3 = along(g.at, ahead, 500);
@@ -184,6 +235,52 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
 }
 
 int pc_third_person(void) { return camera3_active(); }
+
+/* --- Seen through ----------------------------------------------------------------------------------------
+ *
+ * Whoever stands right before the camera, or between it and our player, is drawn see-through; enemies less than friends, since one
+ * has to see them. Our player too, when there is so little room that the camera is at his neck. Slowly in and out. */
+#define BODY 165                /* how high they are */
+static float blocks(const float *feet) {        /* 0-1: how much someone who stands there is in the way */
+    const V3 neck = g.neck, d = {neck.x - g.at.x, neck.y - g.at.y, neck.z - g.at.z};
+    float most = 0;
+    for (int i = 0; i <= 8; i++) {              /* along the first four fifths of the way to him */
+        const V3 p = along(g.at, d, .1f * (float)i);
+        if (p.y < feet[1] - 20 || p.y > feet[1] + BODY + 20) continue;
+        const float x = feet[0] - p.x, z = feet[2] - p.z, off = sqrtf(x * x + z * z);
+        const float in = (i ? 70 : 105) - off;  /* a body is about 30 thick; at the camera more, as the picture opens there */
+        if (i == 0 && off > 40 && x * g.ahead.x + z * g.ahead.z < 0) continue;  /* (behind it) */
+        if (in > most * 30) most = in > 30 ? 1 : in / 30;
+    }
+    return most;
+}
+unsigned int pc_seen_color(const float *feet, int type, const void *who, unsigned int color) {
+    static struct { const void *who; uint32_t last; float seen; } known[24];
+    if (!camera3_active()) return color;
+    int k = 0;
+    for (int i = 0; i < 24; i++) {
+        if (known[i].who == who) { k = i; break; }
+        if (known[i].last < known[k].last) k = i;
+    }
+    const uint32_t since = pc_vblank_count - known[k].last;
+    if (known[k].who != who || since) {         /* (asked several times a step) */
+        float want;
+        if (who == (const void *)me()) {
+            const float x = g.at.x - feet[0], z = g.at.z - feet[2], off = sqrtf(x * x + z * z);
+            want = off > 60 ? 1 : off < 35 ? .3f : .3f + .7f * (off - 35) / 25;
+        } else {
+            want = 1 - blocks(feet) * (type == 2 ? .6f : .85f);
+        }
+        if (known[k].who != who || since > 20) known[k].seen = want;
+        known[k].who = who;
+        known[k].last = pc_vblank_count;
+        const float step = .09f * (float)(since > 4 ? 4 : since);
+        const float to = want - known[k].seen;
+        known[k].seen += to > step ? step : to < -step ? -step : to;
+    }
+    if (known[k].seen > .99f) return color;
+    return (color & 0xFFFFFF) | (unsigned int)((float)(color >> 24) * known[k].seen) << 24;
+}
 
 /* Aiming: our character looks where the camera does, and his weapon points as high. */
 void pc_third_aim(short *head, short *pitch) {
@@ -197,15 +294,20 @@ void pc_third_aim(short *head, short *pitch) {
 }
 
 /* Walking while the weapon is up: slower than without, slowest to the side and back. */
-int pc_third_walk(int push, short way, int hurt, float *frame, float *share, float *side, float *ahead) {
-    static float at, much, speed, dx, dz;
+int pc_third_walk(int push, short way, int hurt, float *frame, float *share, float *side, float *ahead, float *legs) {
+    static float at, much, speed, dx, dz, hips;
+    static int back;
     static uint32_t last;
-    if (pc_vblank_count - last > 6) much = at = speed = 0;
+    if (pc_vblank_count - last > 6) much = at = speed = hips = 0;
     last = pc_vblank_count;
     const int walks = push >= 0x10;
-    if (walks) {
-        dx = sinf(heading(way)), dz = cosf(heading(way));
-        speed = slowly(speed, (dz > 0 ? 1.7f + .6f * dz : 1.7f) * (hurt ? .6f : 1), .3f);
+    if (walks) {                /* his legs turn to where he goes, up to 70 degrees; to the back they walk backwards */
+        const float to = heading(way), most = 1.22f;
+        dx = sinf(to), dz = cosf(to);
+        back = dz < (back ? .1f : -.25f);
+        const float turned = around(back ? to + TURN / 2 : to), want = turned > most ? most : turned < -most ? -most : turned;
+        hips = slowly(hips, want, .3f);
+        speed = slowly(speed, (dz > 0 ? 1.8f + .5f * dz : 1.8f) * (hurt ? .6f : 1), .3f);
     } else {
         speed = slowly(speed, 0, .4f);
     }
@@ -214,12 +316,13 @@ int pc_third_walk(int push, short way, int hurt, float *frame, float *share, flo
         much = at = speed = 0;
         return 0;
     }
-    at += (dz < -.3f ? -1 : 1) * speed / 2.8f;  /* the walk's own speed */
+    at += (back ? -1 : 1) * speed / 1.58f;      /* what the walk does in a frame of its motion */
     if (at < 0) at += 1000;                     /* (any number of rounds) */
     *frame = at;
     *share = much;
     *side = dx * speed;
     *ahead = dz * speed;
+    *legs = hips;
     return 1;
 }
 

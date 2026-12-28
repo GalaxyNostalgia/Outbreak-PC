@@ -26,6 +26,7 @@ extern "C" {
 #include <vector>
 
 extern "C" uint32_t vu1_constants_version;
+extern "C" uint8_t pc_spr[], D_00277160[];      // the game's: its scratchpad (0x3F40: the view), the lens to clip space
 
 namespace {
 
@@ -312,6 +313,78 @@ inline void finish_room(Vertex &v, uint32_t adc, const Vec4 &clip, const Vec4 &u
     v.w = adc;
 }
 
+// --- What stands in a camera's way ----------------------------------------------------------------
+// The game's walls (collision.c) leave out much that hides somebody: crates, shelves, what hangs from a ceiling. So the third-person
+// camera also asks for the triangles that were drawn. A batch comes with one matrix from its part's own space to clip space; taking the
+// view and the lens out of it again (the game still has them) leaves the part's place in the room.
+
+struct Solids {
+    std::vector<float> t[2];            // the last step's and this one's
+    int now;
+    float at[3], far;                   // 0: nobody asks
+    Mat4 back;                          // from clip space to the room
+    bool good;
+} solids;
+Vec4 solid_last[2];
+
+bool invert(const Mat4 &m, Mat4 &out) {
+    double a[4][8] = {};
+    for (int i = 0; i < 4; i++) {
+        for (int j = 0; j < 4; j++) a[i][j] = (&m.c[i].x)[j];
+        a[i][4 + i] = 1;
+    }
+    for (int i = 0; i < 4; i++) {
+        int p = i;
+        for (int k = i + 1; k < 4; k++)
+            if (std::fabs(a[k][i]) > std::fabs(a[p][i])) p = k;
+        if (std::fabs(a[p][i]) < 1e-12) return false;
+        for (int j = 0; j < 8; j++) std::swap(a[i][j], a[p][j]);
+        const double d = 1 / a[i][i];
+        for (int j = 0; j < 8; j++) a[i][j] *= d;
+        for (int k = 0; k < 4; k++) {
+            if (k == i) continue;
+            const double f = a[k][i];
+            for (int j = 0; j < 8; j++) a[k][j] -= f * a[i][j];
+        }
+    }
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j < 4; j++) (&out.c[i].x)[j] = static_cast<float>(a[i][4 + j]);
+    return true;
+}
+inline Mat4 times(const Mat4 &a, const Mat4 &b) { return {{full(b, a.c[0]), full(b, a.c[1]), full(b, a.c[2]), full(b, a.c[3])}}; }
+
+// The batch's triangles that are near; alpha: where in a vertex its colour is.
+void keep_solids(const Batch &b, const Mat4 &clip, uint32_t stride, uint32_t colour) {
+    if (solids.far <= 0 || replaying) return;
+    if (!solids.good) {
+        Mat4 view, lens;
+        memcpy(&view, pc_spr + 0x3F40, sizeof view);
+        memcpy(&lens, D_00277160, sizeof lens);
+        solids.good = invert(times(view, lens), solids.back);
+        if (!solids.good) return;
+    }
+    const Mat4 place = times(clip, solids.back);
+    if (std::fabs(place.c[3].w - 1) > .02f || std::fabs(place.c[0].w) + std::fabs(place.c[1].w) + std::fabs(place.c[2].w) > .02f) return;    // drawn with another camera
+    std::vector<float> &out = solids.t[solids.now];
+    const uint32_t n = b.count < 256 ? b.count : 256;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t a = b.at + i * stride;
+        Vec4 p = point(place, vec(a));
+        p.w = vec(a + colour).w;
+        const Vec4 &q = solid_last[0], &r = solid_last[1];
+        if ((mem(a).u[3] & 0xFFFF) == 0 && p.w + q.w + r.w > 300) {     // drawn, and not see-through
+            bool near = true;
+            for (int k = 0; k < 3 && near; k++) {
+                const float x = (&p.x)[k], y = (&q.x)[k], z = (&r.x)[k];
+                near = std::min(std::min(x, y), z) < solids.at[k] + solids.far && std::max(std::max(x, y), z) > solids.at[k] - solids.far;
+            }
+            if (near) out.insert(out.end(), {q.x, q.y, q.z, r.x, r.y, r.z, p.x, p.y, p.z});
+        }
+        solid_last[0] = solid_last[1];
+        solid_last[1] = p;
+    }
+}
+
 // --- The programs --------------------------------------------------------------------------------
 // Each has a start (reads the constants the game put at address 0 on) and a batch part.
 
@@ -340,6 +413,7 @@ template <bool FOG> struct LitRoom {
     void run(const Batch &b) {
         if (b.kind != 1) return pass(b);
         Vec4 base = vec(0), scale = vec(1);
+        keep_solids(b, clip, 4, 2);
         strip(b, 4, [&](uint32_t a, Vertex &v) {
             Vec4 pos = vec(a), normal = vec(a + 1), colour = vec(a + 2), t = uv(vec(a + 3));
             Vec4 p = point(view, pos);
@@ -377,6 +451,7 @@ template <bool FOG> struct PlainRoom {
     }
     void run(const Batch &b) {
         if (b.kind != 1) return pass(b);
+        keep_solids(b, clip, 3, 1);
         strip(b, 3, [&](uint32_t a, Vertex &v) {
             Vec4 pos = vec(a), t = uv(vec(a + 2));
             Vec4 p = point(view, pos);
@@ -849,6 +924,16 @@ extern "C" void vu1_run(int entry, uint32_t top, uint32_t) {
         current->runs++;
         if (current->run && !pc_skip_draw) current->run(top);
     }
+}
+
+extern "C" const float *vu1_solids(const float *centre, float far, uint32_t *count) {
+    solids.now ^= 1;
+    solids.t[solids.now].clear();
+    solids.good = false;
+    memcpy(solids.at, centre, sizeof solids.at);
+    solids.far = far;
+    *count = static_cast<uint32_t>(solids.t[solids.now ^ 1].size() / 9);
+    return solids.t[solids.now ^ 1].data();
 }
 
 extern "C" void vu1_report(void) {

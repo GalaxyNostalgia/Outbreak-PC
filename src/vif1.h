@@ -29,6 +29,9 @@ void vu1_between(int on);
 int vu1_cut(void);                  /* the picture that was drawn last has nothing to do with the one before */
 void vu1_constants_below(uint32_t base);        /* what the programs' constants take of the memory */
 extern uint32_t vu1_constants_version;          /* counts the changes to them */
+/* What stands in the way of a camera: the room's triangles as they were drawn in the last step, within far of centre (once a step; 0: none
+ * wanted). Nine numbers each, in the room's own places. */
+const float *vu1_solids(const float *centre, float far, uint32_t *count);
 void vu1_report(void);              /* OUTBREAK_TRACE_VU: what ran */
 
 #ifdef __cplusplus
