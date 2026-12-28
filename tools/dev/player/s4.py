@@ -214,3 +214,11 @@ def boss4(z=9000, n=400):                   # the big one over the front door (k
 def exit4(): P.go(10450, 7860, near=30, fear=0); P.turn(0x8000, 0x200); until(lambda: P.press() or P.state()[0] != 2, 20, 10, 'UP')
 # after the crate: safe((3, 2, 7)) [the code this game had], search(11, 'e280'), take(10209); ask(10208) from Yoko, unlock 33, board(); unlock 29 from 31,
 # ladder29(), d51(), take(10211); down29(), d31(), d32(), crate3(), door(43), shelf(), useat(10211), hidden(); hand(54): the ladder; boss4(), exit4()
+# (or, when nobody has 10208 yet: flip(64) in 36 and flip(67) in 44, the two pictures whose lamps in room 45 are dark, then search(0, 'e275') in 45)
+def flip(n):                                # the switch at the picture's plate (spot n), whichever way it stands
+    touch(hand(n)); g.run(60); g.tap('CIRCLE', 4, 40); g.tap('LEFT', 4, 14); g.tap('CIRCLE', 4, 60); P.wait(900, False); g.run(60)
+def keypad(n=(0, 7, 2, 1)):                 # the office door on the second floor (D_006D5CC0 by the scene's bits; dial() is s2.py's)
+    touch(hand(53)); g.run(60); g.tap('LEFT', 4, 14); g.tap('CIRCLE', 4, 60); dial(n); g.run(200); P.wait(900, False)
+    if 'e283' not in P.flags(): raise Stuck('not this number')
+# The way in between (2026-12-28): ext(); door(27) up the ladder is a dead end: by(8) from 29 to 34, down34(), under(51 or 52), 31's west end is cut off;
+# keypad(), doors 43, 41, 32, crate(), 30: safe, 10209; back up over the crate, 45: 10208; down again, unlock 33, board(); unlock 29 with 10209.

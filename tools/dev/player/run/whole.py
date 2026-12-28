@@ -10,6 +10,7 @@ def helped(low=1200):       # his health never runs out: these runs are about th
     def run(n=1,*b,stick=None):
         o(n,*b,stick=stick)
         if 0<=g.rd(P.me+0x544,'h')<low: g.w(P.me+0x544,'h',2300)
+        g.w(P.me+0xBAC,'I',0)                                               # (nor does the virus win)
     g.run=run
 JUNK={2:(301,300,302,309,250,254,200,1,13507),3:(300,301,302,309,250,200,112,12805,0),4:(300,301,302,309,250,254,455,0),5:(300,301,302,309,250,257,262,207,0)}[K]
 def pocket(keep=()):        # a free pocket for what he is about to take

@@ -165,6 +165,19 @@ static float seen_from(V3 body, V3 shoulder, V3 right, V3 back, float len) {
     return at < 0 ? 0 : at / len;
 }
 
+/* How many of eight lines from the camera into the picture, four to each side (6 to 25 degrees), end at something nearer than he is:
+ * a door's frame or a cupboard's side right beside the lens fills a third of the picture. */
+static int beside(V3 eye, V3 ahead, V3 right, float len) {
+    static const float slant[4] = {.12f, .22f, .32f, .43f};
+    int n = 0;
+    for (int i = 0; i < 8; i++) {
+        const float k = i & 1 ? slant[i / 2] : -slant[i / 2], one = 1 / sqrtf(1 + k * k), far = len * .8f;
+        const V3 d = {(ahead.x + right.x * k) * one, ahead.y * one, (ahead.z + right.z * k) * one};
+        n += reach(eye, d, far, 0) < far || clear_to(eye, along(eye, d, far)) < 1;
+    }
+    return n;
+}
+
 static float slowly(float a, float b, float k) { return a + (b - a) * k; }
 
 /* Once a step (30 a second), when the game would show one of the room's cameras. */
@@ -216,11 +229,34 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
     if (len[!g.left] > len[g.left] + 60 && side[!g.left] > 20) g.left = !g.left;
     else if (g.left && len[0] > g.now.back * .9f && side[0] > 30) g.left = 0;
     static float shift;         /* where it is between the shoulders now */
-    const float to = g.left ? -side[1] : side[0];
+    float to = g.left ? -side[1] : side[0];
+    g_solids = vu1_solids(&neck.x, g.now.back + 70, &g_solid_count);
+    /* Nearer to the middle, or past it, when something beside the lens would fill the picture: softly, and back when the usual place has been
+       good for a while. Not while he aims: the picture stays quiet then. */
+    static const float tries[5] = {1, .6f, .25f, -.3f, -.9f};
+    static int pick, good;
+    static float share = 1;
+    if (fresh) pick = good = 0;
+    if (!aims() || fresh) {
+        int n[5], best = pick;
+        for (int i = 0; i < 5; i++) {
+            if (i && i != pick && n[0] <= 1) { n[i] = 9; continue; }
+            float at = to * tries[i];
+            at = at < -side[1] ? -side[1] : at > side[0] ? side[0] : at;
+            const V3 from = along(neck, right, at);
+            const float way = reach_ball(from, back, right, up, g.now.back);
+            n[i] = way < 45 ? 8 : beside(along(from, back, way), ahead, right, way);
+        }
+        good = n[0] <= 1 ? good + 1 : 0;
+        for (int i = 0; i < 5; i++) if (n[i] + (fresh ? 0 : 1) < n[best]) best = i;
+        pick = good > 8 ? 0 : best;
+    }
+    share = fresh ? tries[pick] : slowly(share, tries[pick], .15f);
+    to *= share;
+    to = to < -side[1] ? -side[1] : to > side[0] ? side[0] : to;
     shift = fresh ? to : fabsf(to) < fabsf(shift) && to * shift > 0 ? to : slowly(shift, to, .35f);
     const V3 shoulder = along(neck, right, shift);
     float free = reach_ball(shoulder, back, right, up, g.now.back) / g.now.back;
-    g_solids = vu1_solids(&neck.x, g.now.back + 70, &g_solid_count);
     free *= seen_from((V3){feet[0], feet[1] + g.eye, feet[2]}, shoulder, right, back, free * g.now.back);
     g.squeezed = free < g.squeezed ? free : slowly(g.squeezed, free, .2f);
     const float room_back = g.squeezed * g.now.back;     /* under 70: there is only a shoulder to see */
