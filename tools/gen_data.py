@@ -224,9 +224,13 @@ def main():
         """True when a word that equals a symbol's address is really two small shorts (a 24x16
         sprite size reads 0x00180010, scePad2Init's address): its low half is small and no word
         near it points close to the same place, as a table of pointers would. Overlays not in the
-        config's "pairs" keep their pointers into themselves (listed in the report)."""
-        if (w & 0xFFFF) >= 0x400 or (tt is t and t.name not in cfg.get("pairs", [])):
+        config's "pairs" keep their pointers into themselves (listed in the report), but for what no
+        pointer can be: an odd address, or one behind the data in the file (reviewed for netwk and demo:
+        all of those are places and sizes on the screen)."""
+        if (w & 0xFFFF) >= 0x400:
             return False
+        if tt is t and t.name not in cfg.get("pairs", []):
+            return bool(w % 4) or w >= base + len(img)
         for q in range(max(pos - 32, base), min(pos + 36, base + len(img) - 3), 4):
             v, = struct.unpack_from("<I", img, q - base)
             if q != pos and (v & 0xFFFF) >= 0x400 and abs((v >> 16) - (w >> 16)) <= 2 and resolve(v, t):
