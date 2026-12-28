@@ -69,7 +69,7 @@ gpu.cpp triangle() left out triangles that touch no pixel of the original's size
 `gsreplay --gpu --scale 4 --big --frames --out x_ FILE.gsc` too**, zoomed in on faces. Not looked into: dark dots along the top edge of a plank (report-040751, the window
 upstairs) and dark lines in Kevin's fringe at 4x.
 
-**Quicksave and pause (2026-12-28), what was tested:** in the Linux test build, a save and a load at once in 127 rooms (every room of scenarios 2 to 5 that a door leads to, and
+**Quicksave and pause (2026-12-28), what was tested:** in the Linux test build, a save and a load at once in 124 rooms (scenarios 2 to 5, every one that a door leads to but two where a scene ran and one the tour couldn't enter; and
 scenario 1 played from its start to the main street with a save and a load at every stage, going on only from the loaded one): room, place, health, items, doors, event flags, partners and enemies the
 same but for steps taken meanwhile. The bar's break-in and scenario 2's first movie come after a load as without one (in scenario 2 five seconds later: that script's wait begins again). From the logos,
 the title, its menus and after "YOU DIED" (from the title); a damaged file and an empty slot are refused. Pause: no step while the item page or the map is up, asking a partner for an item. Windows build
@@ -239,8 +239,11 @@ and that everything is remembered. Not tried: the sound by ear.
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
    The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), 3. waiting times (done: doors, offline; the rest has none), 4. smarter partners (following and calls done, offline only), 5. the map shows partners and key items, text size (done; brightness and six subtitle settings are in the game's own options), 6. quicksave and pause (done, offline only),
    7. third-person camera with a crosshair (done). 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
-   His newest build: `2026-12-28-doors-and-partners`, given to him as a .zip in the chat because his PC wasn't connected (a .bat in it copies his saves from `2026-12-27-wide-and-60fps`; look whether it is in outbreak-pc-test, and which of the two has the newest save). On 2026-12-27 at 23:05 he had started neither that one nor `-improvements`. What he reports about it comes first.
-6. Community fixes and the third-person camera (`OPTIONS.md`).
+   His newest build: `2026-12-28-third-person`, in outbreak-pc-test on his PC (it has everything of the `doors-and-partners` zip from the chat too), with his save after scenario 1 (md5 0b801f31...). On
+   2026-12-28 in the morning he had played none of the builds since `keyboard-and-mouse`. What he reports comes first: the camera's speed and distance, partners in the way, 16:9, 60 fps.
+   All seven of the list are done. **Next: 7 below, online play. Ask him before anything connects to Obsrv, and Obsrv's staff before that.** Until then only against a server of our own.
+   The Windows build of `third-person` under Wine: all five scenarios with random input to v-blank 9000, headless, each ended normally without a warning; the pages, V, mouse, F5, F8 in a window.
+6. Community fixes (`OPTIONS.md`); in the third-person camera, partners in front of it could fade.
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
 8. File 2. Also: the English intro movie in NETBIO01, and the Japanese button hints still in some pictures.
 
