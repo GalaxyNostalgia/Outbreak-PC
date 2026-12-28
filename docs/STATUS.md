@@ -81,6 +81,17 @@ with it on by the player tool; walls while walking and aiming. Under Wine: V, mo
 and search place, other weapons than Kevin's pistol. With the graphics card's renderer the pictures between two steps are whole at 5 and 7 degrees a step; above 7 there are none (they tore at 12):
 `OUTBREAK_SPIN=7` turns the camera by itself for such tests.
 
+**Third person, second round (2026-12-28, evening; build `2026-12-28-third-person-2`).** The user had given no feedback and played nothing since `keyboard-and-mouse`. New: see OPTIONS.md, "Third-person camera".
+What was tested, all by the player tool in the Linux test build:
+- Hidden (less than a third of him seen): 5 of 838 random places in all rooms of the five scenarios (26 before); after the last change (the door frames) only scenarios 1 and 4 again: 1 of 317.
+- After each of scenario 4's doors (24): no frame fills the picture any more (`run/doors.py`). `run/smooth.py`: the camera's sideways steps over 12 units: 31 of 1666, 61 before.
+- All eight characters: camera, aiming, a shot, walking while aiming, running. 110 close-ups and questions: the camera came back from every one.
+- Weapons that hit on the crosshair and not beside it: 0, 4, 11; that hit at close range: 28, 103, 110, 111. **Fired and looked at, hits not checked: 8, 10, 14, 20, 23. Not tried: 25, 31, 101, 104, 407.**
+- **Scenario 2 and scenario 4 played to "SCENARIO CLEAR"** with help (`helped()`: health kept up, in 4 the virus at 0 and the .45 refilled; in 2 pockets emptied). Scenario 3 as far as the last boss in room 33, which
+  the tool didn't beat. **Scenario 5 not played in third person**, only its rooms and close-ups.
+- Under Wine: five scenarios headless with random input to v-blank 8000, and in a window the opening film of 1 and the first steps of 4: every run ended normally. Not tested: real Windows, a card, mouse and controller by hand.
+- Seen, not looked into: feet still slide (about half of the way); the camera's largest sideways step is 29 units, at walls, as before.
+
 ## The order the user chose (2026-12-24)
 
 The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (done), 4. the graphics card renderer (in, and works on the user's card).** Then the
@@ -238,13 +249,17 @@ and that everything is remembered. Not tried: the sound by ear.
 5. (Done 2026-12-25: the graphics card renderer, see above.) It works on the user's RTX 4060. **Next: the user's choice from the list of improvements given to him on 2026-12-27, one after the other**
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
    The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), 3. waiting times (done: doors, offline; the rest has none), 4. smarter partners (following and calls done, offline only), 5. the map shows partners and key items, text size (done; brightness and six subtitle settings are in the game's own options), 6. quicksave and pause (done, offline only),
-   7. third-person camera with a crosshair (done). 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
-   His newest build: `2026-12-28-third-person`, in outbreak-pc-test on his PC (it has everything of the `doors-and-partners` zip from the chat too), with his save after scenario 1 (md5 0b801f31...). On
+   7. third-person camera with a crosshair (done, second round done). 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
+   His newest build: `2026-12-28-third-person-2` (before it `2026-12-28-third-person`), in outbreak-pc-test on his PC (it has everything of the `doors-and-partners` zip from the chat too), with his save after scenario 1 (md5 0b801f31...). On
    2026-12-28 in the morning he had played none of the builds since `keyboard-and-mouse`. What he reports comes first: the camera's speed and distance, partners in the way, 16:9, 60 fps.
    All seven of the list are done. **Next: 7 below, online play. Ask him before anything connects to Obsrv, and Obsrv's staff before that.** Until then only against a server of our own.
    The Windows build of `third-person` under Wine: all five scenarios with random input to v-blank 9000, headless, each ended normally without a warning; the pages, V, mouse, F5, F8 in a window.
-6. Community fixes (`OPTIONS.md`); in the third-person camera, partners in front of it could fade.
-7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
+6. Community fixes (`OPTIONS.md`). Third person: scenario 3's last boss and scenario 5 played with it, the weapons above.
+7. Online. Done: netwk's and demo's "pairs" reviewed; the two lowest layers of main's network library in C (main/avetcp.c, main/netsock.c) and `src/net.cpp`, which answers them with real sockets.
+   `run/nettest.py`: 60 of 60 messages whole through a server on this computer, a closed and a refused connection reported; the same calls from a small Windows program under Wine. **`net_may_reach()` lets it
+   connect to 127.x.x.x only: leave that until the user (and Obsrv's staff) said yes.** Nothing of the game uses it yet: online play does not work.
+   Next, in this order (sizes and why: the decomp's docs/NETWORK.md, "What runs when"): the connection manager (0x1C5430-0x1C6940), the session layer (0x1C7A10-0x1CEE40), overlay netaq, the game's online
+   states (005CE820-005D2390), a small relay of our own to test with; then the lobby.
 8. File 2. Also: the English intro movie in NETBIO01, and the Japanese button hints still in some pictures.
 
 ## The user's machine
@@ -268,6 +283,8 @@ Plays the test build with the pad, about 700 v-blanks a second without drawing. 
 - `s1.py` to `s5.py`: each scenario's way, step by step, as functions (`go_all`, `go2`, `go3`; s4.py and s5.py: call them in the order of the file).
 - `run/`: put these in `/tmp/w`. `sh srv.sh NAME save_c4` starts a server from a save of `~/outbreak-work` (its name, not a path), `./pl NAME < x.py` runs code in it;
   x.py begins with `exec(open('/tmp/w/h.py').read(),globals())`. `sheet.py` puts p0.png to p5.png on one picture. Pipe what a loop prints through `tail`.
+- `run/boots.py`: `boots(k, ch)` starts scenario k as character ch. `run/whole.py` (set `K`): a scenario in third person, `helped()`, `partners(0)` (the original's partners: the scripts were written for them).
+- Third person: `P.on3()`, `P.look3()`, `P.aim(n, 'CIRCLE', at=enemy)`; `run/tpvis.py` (`NAME='x'; vis(k, n)`: how much of him is seen), `doors.py`, `smooth.py`, `weapons.py`, `closeup.py`, `tp.py`.
 - `scout.py` looks at every room by jumping to it: a room that doesn't exist crashes it (room 0, 26), which says nothing about the game.
 - `run/captour.py`, `captour2.py`: captures for gsreplay (title, menus, screens, rooms). `build/gsreplay --cmp FILES` compares both renderers, `--cmp --each` frame by frame,
   `--gpu --big --frames --scale 3 --out DIR/` writes the game's two frames at a higher resolution.
@@ -286,7 +303,8 @@ Plays the test build with the pad, about 700 v-blanks a second without drawing. 
   `INC="--include npc.h" bash dr.sh name "void @(Npc *n)" 68b630-68c2a0`: drafts them into name2.c (bash, not sh).
 - `python3 simf.py 0068B800 ...`: groups functions of the same shape. `python3 ung.py f.c X...`: takes the guard off matched ones.
 - `python3 bin.py n D_X`, `python3 ovd.py 6FB800 15 f`: data as numbers.
-- `SESSION_URL=... sh ci.sh "message"`: build all, commit and push the decomp, move the submodule (commit this repo after).
+- `SESSION_URL=... sh ci.sh "message"`: build all, commit and push the decomp, move the submodule; then `sh cpc.sh "message"` commits and pushes this repo.
+- `sh wrun.sh NAME SCENARIO STOP SEED [--headless]`: the Windows build (`/tmp/w/win`) under Wine from `save_c5`; `winall.sh`: all five. Start Wine once alone first (two at once spoil a new prefix).
 - `sh sc2.sh ",UP@5750+600" 8400`: scenario 2 from the save; `MODE=clear|dead AT=3400 sh end.sh "" 9000`: scenario 1's
   end; `sh many.sh 9000 1 2 3 4`: random runs; `python3 rin.py seed from to`: random input; `sh sheet.sh 5900 6400 ...`: a contact sheet.
 - `sh wine.sh outbreak-f1.exe ...`: the Windows build.

@@ -193,10 +193,16 @@ How it works:
 - **Aiming.** Our character turns to where the camera looks and points as high (45 degrees at most); nothing is picked for him. A shot flies along the middle of the picture, beginning beside the muzzle, so
   it hits what the crosshair is on; with a wall between muzzle and that line, from the muzzle toward what is there. The original's shots are 48 units wide for its rough aiming; with the crosshair 16 (flames and
   jets keep theirs). Within 3 degrees of level counts as level, or he could never steady himself for the better shot.
-- **Walking while aiming and shooting:** the walk's pose laid over the aim's legs (their motion layer), at two thirds of the walk's speed. To the side and back the legs do the same walk, so they slide a little.
+- **Walking while aiming and shooting:** the walk's pose laid over the aim's legs (their motion layer), at two thirds of the walk's speed. The hips turn up to 70 degrees the way he goes, backwards he
+  walks in reverse. The feet still slide by about half of the way.
+- **Seen through.** A partner between the camera and our character is drawn at 15%, an enemy at 40%, our own character at 30% when the camera is at his neck. Such bodies are drawn last and in two passes (depth, then picture), so
+  that one doesn't see their insides (decomp submain/ingame.c `pc_draw_late`, `pc_seen_color`).
+- **What is drawn counts too.** The collision leaves out shelves, crates and lamps. `vu1_solids` keeps the room's triangles of the last picture: when half of nine points on his body are hidden, the camera comes
+  before what hides them; when something close beside the lens fills the picture (a door's frame), it moves to the middle or the other shoulder, softly, and not while he aims.
+- **Launchers** (held as 0xC) have a stand of their own: further back and to the side.
 - **Controls.** The mouse is kept in the window while the camera turns by it, and free in menus. Controller: right stick; the four calls are on the d-pad meanwhile, with L2 as before. V changes it.
 
-Missing: partners between camera and character aren't faded; a reload button of its own (hold L1 or R as before); Obsrv's answer. The camera page has speed, distance, up / down, the crosshair's kind, size and colour.
+Missing: a reload button of its own (hold L1 or R as before); Obsrv's answer. The camera page has speed, distance, up / down, the crosshair's kind, size and colour.
 
 ## Order
 
