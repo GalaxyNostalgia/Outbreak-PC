@@ -227,7 +227,7 @@ and that everything is remembered. Not tried: the sound by ear.
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
    The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), 3. waiting times (done: doors, offline; the rest has none), 4. smarter partners (following and calls done, offline only), **5. (next)** the map shows who has key items, subtitles, text size, brightness, 6. quicksave and pause (offline only),
    7. third-person camera with a crosshair. 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
-   His newest build: `2026-12-27-wide-and-60fps` (he hadn't started the one before it, `-improvements`). What he reports about it comes first.
+   His newest build: `2026-12-28-doors-and-partners`, given to him as a .zip in the chat because his PC wasn't connected (a .bat in it copies his saves from `2026-12-27-wide-and-60fps`; look whether it is in outbreak-pc-test, and which of the two has the newest save). On 2026-12-27 at 23:05 he had started neither that one nor `-improvements`. What he reports about it comes first.
 6. Community fixes and the third-person camera (`OPTIONS.md`).
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
 8. File 2. Also: the English intro movie in NETBIO01, and the Japanese button hints still in some pictures.

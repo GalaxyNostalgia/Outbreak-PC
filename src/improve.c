@@ -27,9 +27,9 @@ const Improvement improvements[PC_IMPROVEMENTS] = {
     [PC_BELL] = {"hellfire's bell counts", IMPROVE_OURS, "The bell in \"hellfire\" counts",
                  "In the original it never counts as an event, so INFINITY can't be opened. Ring it once with this on."},
     [PC_DOORS] = {"faster doors", IMPROVE_OFFLINE, "Faster doors while running",
-                  "Hold run, or press confirm again, and a door takes a good second instead of four. Otherwise it's as in the original. Not online."},
+                  "Hold run, or press confirm again, and a door takes a good second instead of four. Otherwise it's as in the original."},
     [PC_PARTNERS] = {"partners listen", IMPROVE_OFFLINE, "Partners stay with you and listen",
-                     "They come along when you change rooms. \"Come on!\" and \"Help!\" bring both, \"Wait!\" makes them stay, \"Go!\" lets them go their own way."},
+                     "They come along when you change rooms. \"Come on!\" and \"Help!\" bring both, \"Wait!\" makes them stay. After \"Go!\" they go their own way."},
 };
 
 int func_001AF4D0(void);        /* the game's: 1 offline */
