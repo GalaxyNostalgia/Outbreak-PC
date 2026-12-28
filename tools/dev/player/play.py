@@ -95,6 +95,7 @@ class Player:
             q = self.me + i * 0x10E0
             if g.rd(q, 'b') and g.rd(q + 0x1e2, 'H') == self.room(): r.append(g.rd(q + 0x38, '3f'))
         return r
+    pushes = False                          # go(): no way round the partners: against them (they step aside, or he gets by)
     class Fine(dict):                       # rooms with passages too narrow for the usual grid: how fine it has to be
         def add(self, r): self[r] = 15 if self.get(r) == 30 else self.get(r, 30)
         def full(self, r): return self.get(r) == 15
@@ -120,7 +121,7 @@ class Player:
         return self.nodes
     def path(self, x, z, near=0, fear=250, y=None):
         """(how near it gets, the way there), round enemies"""
-        N = self.flood(); foes = self.avoid() if fear else []; pals = self.others(); c = self.cell; n = len(N)
+        N = self.flood(); foes = self.avoid() if fear else []; pals = () if self.pushes else self.others(); c = self.cell; n = len(N)
         D = (c, c, c, c, c * 1.414, c * 1.414, c * 1.414, c * 1.414); extra = {}
         for e, r, k in [(e, 105, 0) for e in pals] + [(e, fear, 3) for e in foes]:
             for i, q in enumerate(N):
@@ -166,6 +167,19 @@ class Player:
                 g.tap('CROSS', 4, 24)
             self.wait()
         return False
+    third = False                           # the third-person camera is on: he aims where it looks
+    def on3(self, on=True): self.third = on; self.g.w(self.g.addr('settings') + 44, 'i', int(on))
+    def look3(self, yaw, pitch=0.): self.g.w(self.g.addr('camera3_state') + 24, '2f', yaw, pitch)
+    def aim(self, n, *b, at=None, h=None):  # n v-blanks with R1 (and b) held; in third person the crosshair on the thing at, or his heading h (or as it is)
+        g = self.g
+        while n > 0:
+            if self.third:
+                if at is not None:
+                    c = g.rd(g.addr('camera3_state') + 64, '3f'); m = g.rd(at + 0x34, 'I')       # (the bone that the game aims at too)
+                    q = g.rd(g.rd(m + 0x820 + 4 * g.rd(at + 0x551, 'B'), 'I') + 0x30, '3f'); d = (q[0] - c[0], q[1] - c[1], q[2] - c[2])
+                    self.look3(math.atan2(d[0], d[2]), math.atan2(d[1], math.hypot(d[0], d[2])))
+                else: self.look3((self.head() if h is None else h) * math.pi / 32768)
+            g.run(min(2, n), 'R1', *b); n -= 2
     def foes(self, r=700):                  # those who can hurt us, the nearest first
         p = self.pos(); o = []
         for t in self.things():
@@ -181,9 +195,9 @@ class Player:
             if math.hypot(q[0] - p[0], q[2] - p[2]) > r: break
             if abs(s16(int(math.atan2(q[0] - p[0], q[2] - p[2]) * 32768 / math.pi) - self.head())) > 0x800: g.run(4); self.face(q[0], q[2], 0x400)
             for i in range(20):             # (the weapon has to be up)
-                g.run(4, 'R1')
-                if self.act()[:2] == (2, 1): break
-            g.run(3, 'R1'); g.run(4, 'R1', 'CIRCLE'); g.run(26, 'R1')
+                self.aim(4, at=a)
+                if self.act()[:2] == (2, 1) and (i > 3 or not self.third): break
+            self.aim(3, at=a); self.aim(4, 'CIRCLE', at=a); self.aim(26, at=a)
         g.run(10); return hp()
     def unequip(self):                      # the hands free
         for k in range(4):
@@ -203,12 +217,12 @@ class Player:
         g = self.g
         for k in range(n):
             if self.held(): self.shake()
-            g.run(16, 'R1')
-            for i in range(60):
+            self.aim(16, h=h)
+            for i in range(0 if self.third else 60):
                 d = s16(h - self.head())
                 if abs(d) < 0x500: break
                 g.run(2, 'R1', 'LEFT' if d > 0 else 'RIGHT')
-            g.run(4, 'R1', 'CIRCLE'); g.run(50, 'R1')
+            self.aim(4, 'CIRCLE', h=h); self.aim(50, h=h)
         g.run(20)
     def club(self, r=450, most=6):          # strikes what is near, with what is in hand
         g = self.g
@@ -218,7 +232,7 @@ class Player:
             if not f: return True
             q = f[0]['pos']; p = self.pos(); d = math.hypot(q[0] - p[0], q[2] - p[2]); self.face(q[0], q[2], 0x500, 60)
             if d > 130: g.run(int(min(30, (d - 110) / 5)) + 1, 'UP'); continue
-            g.run(8, 'R1'); g.run(4, 'R1', 'CIRCLE'); g.run(44, 'R1'); g.run(4)
+            self.aim(8); self.aim(4, 'CIRCLE'); self.aim(44); g.run(4)
         return not self.foes(r)
     def fight(self, r=450, most=6):
         for k in range(most):
@@ -241,7 +255,7 @@ class Player:
             else: self.g.run(10)
         return False
     def line(self, a, b, y):                    # can we walk straight there?
-        d = math.hypot(b[0] - a[0], b[1] - a[1]); n = int(d / 18) + 1; pf = y; pals = self.others() if d > 60 else ()
+        d = math.hypot(b[0] - a[0], b[1] - a[1]); n = int(d / 18) + 1; pf = y; pals = self.others() if d > 60 and not self.pushes else ()
         prev = (a[0], y, a[1])
         for i in range(1, n + 1):
             x, z = a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n; f, _ = self.floor(x, pf + 20, z)
@@ -261,7 +275,7 @@ class Player:
         if y is None: y = self.heights.get((round(x), round(z)))
         room = self.room(); t0 = self.g.vb; there = lambda p: y is None or abs(p[1] - y) < 150
         for k in range(tries * 6):
-            p = self.pos()
+            p = self.pos(); self.pushes = k % 3 == 2 or self.g.vb - t0 > limit / 3
             if math.hypot(p[0] - x, p[2] - z) <= near and there(p): return True
             left, w = self.path(x, z, max(0, near - 10), fear, y)
             if left > max(near, self.cell * 1.5) and not self.fine.full(room): self.fine.add(room); continue
@@ -274,6 +288,7 @@ class Player:
                 p = self.pos()
                 if math.hypot(p[0] - x, p[2] - z) <= near and there(p): return True
                 if self.g.vb - t0 > limit: raise Stuck('took too long to %d,%d at %s' % (x, z, p))
+                if self.g.vb - t0 > limit / 3 and not self.pushes: break
                 if self.held(): self.shake()
                 if self.busy():
                     self.scene()

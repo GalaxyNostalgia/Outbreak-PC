@@ -11,7 +11,7 @@ def monica():                               # onto the crates (the scene with Mo
     P.go(4400, 8780, near=60); g.run(60); P.wait(); mark('r2c')
     hop(4020, 7260, 0x8000)
     P.go(3900, 7125, near=16); P.turn(-0x4000, 0x60); until(lambda: P.pos()[0] <= 3857, 60, 3, 'UP'); P.turn(-0x8000, 0x60); until(lambda: P.room() == 17, 200, 10, 'UP'); g.run(60); P.wait(); mark('r17')
-    P.go(3850, 5100, near=30); until(lambda: P.pos()[2] < 4990, 60, 5, 'UP'); P.turn(-0x4000, 0x60); g.run(20, 'UP'); P.press(); until(lambda: P.room() != 17, 200, 10, 'UP'); g.run(120); P.wait(); mark('vent')
+    P.turn(-0x8000, 0x60); until(lambda: P.pos()[2] < 4990, 200, 20, 'UP'); P.turn(-0x4000, 0x60); g.run(20, 'UP'); P.press(); until(lambda: P.room() != 17, 200, 10, 'UP'); g.run(120); P.wait(); mark('vent')
 def shaft(way, x=2640, z=2050, h=0x4000, to=300):  # through the door of the ladders' shaft (the grid sees no way there) to the ladder, then UP or DOWN
     r = P.room(); P.go(x, z, near=14); P.turn(h, 0x100); a = P.pos()
     until(lambda: math.hypot(P.pos()[0] - a[0], P.pos()[2] - a[2]) > to, 45, 10, 'UP')

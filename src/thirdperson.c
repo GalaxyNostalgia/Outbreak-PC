@@ -21,13 +21,15 @@ extern uint8_t D_00306590[];                    /* Options: [0x1C] the room */
 extern int8_t D_0048BF60[];                     /* GameState */
 extern uint8_t game__D_00720BE0[];              /* the item page and the map: [4] which is up */
 extern uint8_t D_00476DD0[];                    /* the characters */
+extern uint8_t D_006E5940[][0x44];              /* the weapons: [5] how they are held, 0xC on the shoulder */
 #define CHARACTER 0x10E0
 int32_t func_001AF4D0(void);                    /* offline */
 int32_t func_005494C0(const float *from, const float *to, float *hit, float *normal, int32_t mask, int32_t skip, int32_t *kind);   /* the nearest wall between two points (collision.c) */
 
 /* How it stands: to the side of the neck, above it, behind it, and the lens (degrees). */
 typedef struct { float side, up, back, fov; } Stand;
-static const Stand g_walking = {42, 14, 200, 52}, g_aiming = {44, 14, 105, 42};
+static const Stand g_walking = {42, 14, 200, 52}, g_aiming = {44, 14, 105, 42},
+                   g_launcher = {62, 30, 175, 44};     /* a tube on his shoulder would fill the picture */
 
 struct Camera3 {
     uint32_t last;              /* v-blank of the last step that was ours */
@@ -190,7 +192,7 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
     g.turned = fabsf(around(g.yaw - g.last_yaw)) + fabsf(g.pitch - g.last_pitch);
     g.last_yaw = g.yaw, g.last_pitch = g.pitch;
     g.last = pc_vblank_count ? pc_vblank_count : 1;
-    const Stand *want = aims() ? &g_aiming : &g_walking;
+    const Stand *want = !aims() ? &g_walking : D_006E5940[*(const uint16_t *)(o + 0xCA8)][5] == 0xC ? &g_launcher : &g_aiming;
     g.now.side = slowly(g.now.side, want->side, .3f);
     g.now.up = slowly(g.now.up, want->up, .3f);
     g.now.back = slowly(g.now.back, want->back * (float)settings.camera_back / 100, .3f);
@@ -248,13 +250,13 @@ static float blocks(const float *feet) {        /* 0-1: how much someone who sta
         const V3 p = along(g.at, d, .1f * (float)i);
         if (p.y < feet[1] - 20 || p.y > feet[1] + BODY + 20) continue;
         const float x = feet[0] - p.x, z = feet[2] - p.z, off = sqrtf(x * x + z * z);
-        const float in = (i ? 70 : 105) - off;  /* a body is about 30 thick; at the camera more, as the picture opens there */
+        const float in = (i ? 70 : 130) - off;  /* a body is about 30 thick; at the camera more, as the picture opens there */
         if (i == 0 && off > 40 && x * g.ahead.x + z * g.ahead.z < 0) continue;  /* (behind it) */
         if (in > most * 30) most = in > 30 ? 1 : in / 30;
     }
     return most;
 }
-unsigned int pc_seen_color(const float *feet, int type, const void *who, unsigned int color) {
+unsigned int pc_seen_color(const float *feet, int type, const void *who, unsigned int color, int layers) {
     static struct { const void *who; uint32_t last; float seen; } known[24];
     if (!camera3_active()) return color;
     int k = 0;
@@ -279,7 +281,8 @@ unsigned int pc_seen_color(const float *feet, int type, const void *who, unsigne
         known[k].seen += to > step ? step : to < -step ? -step : to;
     }
     if (known[k].seen > .99f) return color;
-    return (color & 0xFFFFFF) | (unsigned int)((float)(color >> 24) * known[k].seen) << 24;
+    const float seen = known[k].seen;
+    return (color & 0xFFFFFF) | (unsigned int)((float)(color >> 24) * (layers ? seen * seen : seen)) << 24;
 }
 
 /* Aiming: our character looks where the camera does, and his weapon points as high. */
