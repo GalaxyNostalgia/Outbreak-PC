@@ -27,6 +27,7 @@ a page "Improvements" with the "Original game" switch at its top comes with the 
 | partners stay with you and listen (**not online**) | without a call a partner goes where our player goes ("be in his room" beats "roam anywhere"), thought over at once when he changes rooms; one with less than half of his health looks after himself, as in the original. "Come on!" and "Help!" are heard from anywhere and taken on by both; "Wait!" too, unless they see enemies; "Go!" lets them roam. The game's own behaviours, only its points for them are changed; fighting and what a scenario wants of a partner stay as they are | partner.c `pc_wishes`, `pc_called` |
 | the map shows your partners (**not online**) | in the rooms that the map has, with their state; an O (the map's own mark for "other") beside one who carries one of the scenario's own items (ids from 10000 up). The original shows a partner only for a moment after he called, or in trouble in the room under the cross | mapdata.c `pc_carries_key`, func_006A7360 |
 | text size (page "Picture", starts at the original's 100%) | message lines, subtitles and yes/no questions up to 150%, or as big as the longest one has room for; about the middle, the lowest line's bottom stays | font.c `pc_text`, askjobs.c |
+| third person (page "Camera", V; starts off; **not online** until Obsrv says yes) | a camera behind our character's shoulder, turned with the mouse or the right stick, and a crosshair; walking goes by it. See "Third-person camera" | thirdperson.c, roomcams.c show_camera, charmove.c func_00646570, objmot.c `pc_walk_aiming`, gunfire.c, hits.c shot_width |
 | quicksave (page "Saving and pause"; **not online**) | five slots in `<saves>/quicksave-1.sav` to `-5.sav`, apart from the game's memory card and typewriters. It is the game's own mid-scenario save (submain/midsave.c) at any moment in which our player stands or walks free, no scene or menu is up and he lives. Loading leaves the scenario as after a typewriter and the title hands over at once (44 v-blanks; 28 from the title). Files are written beside the old one first and have a checksum. F5 / F8 are off at the start. **Not in it, as at a typewriter:** what an enemy or partner was in the middle of (they stand a few steps from where they were), shots in the air, the wait of a room's running script (it begins again) | quicksave.c, playing.c, title.c |
 | the item page and the map stop the game (same page, starts off; **not online**) | as the game's own options page does. What our player then does with an item takes its time: the game goes on until he stands free again | playing.c func_005CDB90, improve.c `pc_pages_pause` |
 | controllers (page "Controller") | **Vibration**: the game's own patterns on the controller's motors, its strength to choose. **Own buttons** for everything, and two that the PS2 pad has none for: the quick turn and the special move. **Dead zone**: a round one of 12% (0 to 60) instead of the game's third of the way on each axis, which also bends a slight angle to straight ahead (up to 32 degrees at a push of 60%; now 0.7); "Original game" has the PS2's. The controller used last counts; both sticks pressed open the options; `gamecontrollerdb.txt` beside the program is read | pad.c, padmap.c, `tools/dev/padtest.sh` |
@@ -103,7 +104,7 @@ three classes when it is written, and the program applies it by itself when a ma
 | class | what it is | options |
 |---|---|---|
 | ours alone | picture, sound, input: what is sent to the others is the same as without it | renderer, resolution, 16:9, 60 fps (pictures between the steps), text size, brightness, controllers, CT3, CAM2, O2, U2's bell (only our own save) |
-| ask first | sends nothing new, but changes when we do something or what we can see or do | faster doors (L1), L2, L3, the third-person camera with its crosshair (CAM1, CT2), no fog |
+| ask first | sends nothing new, but changes when we do something or what we can see or do | faster doors (L1), L2, L3, the third-person camera with its crosshair (CAM1, CT2; done, offline only until then), no fog |
 | offline only | changes the game's own course | the partners (AI1-AI6), pause (M1), item pickup while crawling (D3), quicksave (S1), quick reload |
 
 "Ask first" stays off online until Obsrv's staff has said yes. Test for the first class: the same input with the option on and off must send byte for byte the same
@@ -180,50 +181,22 @@ they ban for it, even for loading.
 
 ## Third-person camera
 
-An over-the-shoulder camera as an option next to the original fixed ones, in the style of HeySnippy's
-[Outbreak ModernCam](https://heysnippy.com/mods/outbreak-modern-camera) for PCSX2: behind the player,
-turned with the right stick or the mouse, free aim, moving while aiming, kept out of walls by the
-rooms' own collision, with separate settings for walking, aiming and an alternative view that can be
-changed while playing. The mod drives the emulator from outside through PINE and names no licence or source,
-so nothing of it is used. It needs what the port already has in C: the camera (`D_00306338`, the view
-matrix `D_003062E0`), the player's heading and aim (`game/charmove.c`), and the rooms drawn from any
-side: rooms are built for their fixed cameras, so missing walls and hidden objects have to be dealt with
-(the mod shows the geometry of the nearest original camera). It must stay off online unless Obsrv's rules allow it.
+In since 2026-12-28 (item 7 of the list; CAM1, CT2). What the user wants of it (2026-12-24): camera and movement as in the RE 4 remake, switched on and off while playing. The idea is that of
+HeySnippy's [Outbreak ModernCam](https://heysnippy.com/mods/outbreak-modern-camera) for PCSX2, which names no licence or source: nothing of it is used.
 
-What the user wants of it (2026-12-24): camera and movement as in the RE 4 remake, switched on and off while playing. So in this mode
-(and only in it) movement goes by the camera; with it off everything is the original's.
+How it works:
+- **The camera.** The game goes on picking its fixed camera (roomcams.c func_0058E7B0): it brings the lights and the room's switches. Then `pc_camera_step` puts its own place and direction in, so
+  walking, sounds and shadows go by it. It stands behind the right shoulder; over the left one when there is much more room; over the head, looking down, when his back is at a wall. Triangles that
+  block the view or are shut doors (flags 0x4 and 0x20 of the collision) stop it. All room parts that any camera of the room shows are drawn, and the four bits with which a fixed camera leaves out our
+  character don't count.
+- **What stays the game's:** films, scenes, close-ups, messages with their own camera, and cameras a script holds: they don't come through that function.
+- **Aiming.** Our character turns to where the camera looks and points as high (45 degrees at most); nothing is picked for him. A shot flies along the middle of the picture, beginning beside the muzzle, so
+  it hits what the crosshair is on; with a wall between muzzle and that line, from the muzzle toward what is there. The original's shots are 48 units wide for its rough aiming; with the crosshair 16 (flames and
+  jets keep theirs). Within 3 degrees of level counts as level, or he could never steady himself for the better shot.
+- **Walking while aiming and shooting:** the walk's pose laid over the aim's legs (their motion layer), at two thirds of the walk's speed. To the side and back the legs do the same walk, so they slide a little.
+- **Controls.** The mouse is kept in the window while the camera turns by it, and free in menus. Controller: right stick; the four calls are on the d-pad meanwhile, with L2 as before. V changes it.
 
-Seen in the mod's release video and in a player's 14-minute one (watched as stills; nothing of the mod is used):
-- walking: we stand left of the middle, seen from the waist or knees up; the camera turns round us freely, also to our face;
-- aiming: the camera comes closer behind the shoulder, a small dot in the middle; the gun follows it up and down, also at a zombie on the
-  ground; walking goes on while aiming and shooting. The mod has a reload button too, wanted here as well: in this mode only, the vanilla game keeps its item page;
-- its author says that the framing needs other settings for characters of other heights: take it from the character's own bones here;
-- weak spots: partners walk between the camera and us (fade them), we are often nearly black (the lights are the fixed camera's), windows
-  show an empty black background, the camera is pressed to the wall in narrow places.
-
-Mouse and crosshair: the mouse turns the camera (captured while playing, free in menus; its own sensitivity, for aiming too, and inverted
-axes), left button fires, right aims, all of it can be remapped, and it works beside a controller without a setting. The crosshair is a simple
-one in the middle while aiming, with size, colour and an off switch. Shots are things that fly in this game (`game/shots.c`,
-`game/gunfire.c`), so the mode only has to send them toward what the crosshair is on.
-
-**Our character must never vanish.** In the mod it does, for instance when searching under a desk in decisions, decisions. The reason is in the game:
-each fixed camera has four bits (roomcams.c unk190, copied to D_0048AEA0-A3 when it is picked) that leave out our character, the others and
-their shadows, because it looks from inside or right behind us; `submain/ingame.c` func_00345210 obeys them. A free camera on top of
-such a fixed one shows nobody. `PY=camh.py CNT=1 CAMS=0x34 sh r5.sh ...` lists them: 20 of 156 cameras in 25 of scenario 5's rooms. So in this mode:
-- the bits don't count while the free camera is on;
-- searching and picking up keep the free camera, moved so that desk and character are both seen;
-- close-ups that are a puzzle or something to read (func_0058EB70: the clock, the lamps, the code) keep the game's own camera, bits and all, and come back after;
-- the same check for everything else a fixed camera switches: room parts, lights, D_0048AE9C.
-Test: every search place and close-up of every room, with a picture before, during and after.
-
-What the game's code already has for it:
-- `game/roomcams.c` func_0058E7B0: each fixed camera names the room parts it shows (unk154, a bit each), its lights and its switches. A free
-  camera can show every part that any camera of the room shows, and take the lights of the fixed camera whose zone we are in.
-- `game/charmove.c` func_00556800: the aim has a pitch of its own (unkBC8, up to 45 degrees either way), and `game/charmot.c` func_005A69B0
-  mixes the level and up / down motions by it: free aim up and down needs only the stick or mouse to set it.
-- func_00549860 (what lies between two points) for keeping the camera out of walls.
-- Missing: motions for walking while aiming (the legs' layers from the walk, the upper body's from the aim), and where a shot goes by the dot
-  instead of by the picked target.
+Missing: partners between camera and character aren't faded; a reload button of its own (hold L1 or R as before); Obsrv's answer. The camera page has speed, distance, up / down, the crosshair's kind, size and colour.
 
 ## Order
 

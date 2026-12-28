@@ -825,7 +825,7 @@ extern "C" void vu1_between(int on) {
     kept_version = ~0u;
 }
 // More than a quarter of what is there moved far: another camera, or another place. Nothing lies between those.
-extern "C" int vu1_cut(void) { return vertices_seen == 0 || vertices_far * 4 > vertices_seen; }
+extern "C" int vu1_cut(void) { return camera3_quick() || vertices_seen == 0 || vertices_far * 4 > vertices_seen; }
 extern "C" void vu1_constants_below(uint32_t base) { limit = base; }
 
 extern "C" void vu1_program(uint64_t hash, uint32_t len) {

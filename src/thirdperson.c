@@ -11,6 +11,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 #define TURN 6.28318531f
 typedef struct { float x, y, z; } V3;
@@ -30,6 +31,7 @@ static const Stand g_walking = {42, 14, 200, 52}, g_aiming = {44, 14, 105, 42};
 struct Camera3 {
     uint32_t last;              /* v-blank of the last step that was ours */
     int room;
+    float turned, last_yaw, last_pitch; /* in this step */
     int steps;                  /* since it began or came into this room */
     float yaw, pitch;           /* radians; yaw 0 looks along +z, as the game's headings do; pitch up */
     Stand now;
@@ -44,6 +46,7 @@ struct Camera3 {
 int camera3_can(void) { return !settings.original && func_001AF4D0(); }
 int camera3_active(void) { return settings.third_person && g.last && pc_vblank_count - g.last < 6; }
 int camera3_steady(void) { return camera3_active() && g.steps > 2; }
+int camera3_quick(void) { return camera3_active() && g.turned > .125f; }
 /* No menu is up that wants the stick or the mouse for itself. */
 int camera3_turns(void) { return camera3_active() && !D_0048BF60[0xC4] && !game__D_00720BE0[4]; }
 void camera3_toggle(void) {
@@ -116,6 +119,9 @@ static float slowly(float a, float b, float k) { return a + (b - a) * k; }
 
 /* Once a step (30 a second), when the game would show one of the room's cameras. */
 int pc_camera_step(const float *feet, const float *eyes, float *pos, float *target, float *fov, int *roll) {
+    static int spin = -1;                       /* tests: OUTBREAK_SPIN=n: third person, turning n degrees a step */
+    if (spin < 0) spin = getenv("OUTBREAK_SPIN") ? atoi(getenv("OUTBREAK_SPIN")) : 0;
+    if (spin) settings.third_person = 1, turn((float)spin * TURN / 360, 0);
     if (!settings.third_person || !camera3_can()) return 0;
     const uint8_t *o = me();
     const int room = D_00306590[0x1C] | D_00306590[0x1D] << 8;
@@ -133,6 +139,8 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
     }
     g.room = room;
     g.steps++;
+    g.turned = fabsf(around(g.yaw - g.last_yaw)) + fabsf(g.pitch - g.last_pitch);
+    g.last_yaw = g.yaw, g.last_pitch = g.pitch;
     g.last = pc_vblank_count ? pc_vblank_count : 1;
     const Stand *want = aims() ? &g_aiming : &g_walking;
     g.now.side = slowly(g.now.side, want->side, .3f);
@@ -186,6 +194,33 @@ void pc_third_aim(short *head, short *pitch) {
     if (p > 0x1FFF) p = 0x1FFF;
     if (p < -0x1FFF) p = -0x1FFF;
     *pitch = (short)p;
+}
+
+/* Walking while the weapon is up: slower than without, slowest to the side and back. */
+int pc_third_walk(int push, short way, int hurt, float *frame, float *share, float *side, float *ahead) {
+    static float at, much, speed, dx, dz;
+    static uint32_t last;
+    if (pc_vblank_count - last > 6) much = at = speed = 0;
+    last = pc_vblank_count;
+    const int walks = push >= 0x10;
+    if (walks) {
+        dx = sinf(heading(way)), dz = cosf(heading(way));
+        speed = slowly(speed, (dz > 0 ? 1.7f + .6f * dz : 1.7f) * (hurt ? .6f : 1), .3f);
+    } else {
+        speed = slowly(speed, 0, .4f);
+    }
+    much = slowly(much, walks ? 1 : 0, .25f);
+    if (!walks && much < .05f) {
+        much = at = speed = 0;
+        return 0;
+    }
+    at += (dz < -.3f ? -1 : 1) * speed / 2.8f;  /* the walk's own speed */
+    if (at < 0) at += 1000;                     /* (any number of rounds) */
+    *frame = at;
+    *share = much;
+    *side = dx * speed;
+    *ahead = dz * speed;
+    return 1;
 }
 
 /* A shot from his muzzle: its axes (rows of m: right, up, ahead) and its place. It flies along the middle of the picture, beginning

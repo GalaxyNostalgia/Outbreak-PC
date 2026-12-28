@@ -75,6 +75,12 @@ same but for steps taken meanwhile. The bar's break-in and scenario 2's first mo
 the title, its menus and after "YOU DIED" (from the title); a damaged file and an empty slot are refused. Pause: no step while the item page or the map is up, asking a partner for an item. Windows build
 under Wine: the page, F5, F8, "Replace it?". To repeat it: `quick_can_save`, `quick_save`, `quick_load` called through tools/dev/player.
 
+**Third-person camera (2026-12-28), what was tested** (Linux test build, original resolution): four directions in scenario 1's rooms and about 170 random places in the rooms of all five scenarios looked at in sheets (Kevin hidden in
+two or three of them, behind shelves); the way walked in five directions against the camera; 18 shots at a standing zombie, on and beside him: hits and misses as his hit spheres say; scenario 1 played to "SCENARIO CLEAR"
+with it on by the player tool; walls while walking and aiming. Under Wine: V, mouse, aiming, the crosshair, the camera page. Not tested: a real mouse or controller (feel, speed), the other seven characters, every close-up
+and search place, other weapons than Kevin's pistol. With the graphics card's renderer the pictures between two steps are whole at 5 and 7 degrees a step; above 7 there are none (they tore at 12):
+`OUTBREAK_SPIN=7` turns the camera by itself for such tests.
+
 ## The order the user chose (2026-12-24)
 
 The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (done), 4. the graphics card renderer (in, and works on the user's card).** Then the
@@ -232,7 +238,7 @@ and that everything is remembered. Not tried: the sound by ear.
 5. (Done 2026-12-25: the graphics card renderer, see above.) It works on the user's RTX 4060. **Next: the user's choice from the list of improvements given to him on 2026-12-27, one after the other**
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
    The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), 3. waiting times (done: doors, offline; the rest has none), 4. smarter partners (following and calls done, offline only), 5. the map shows partners and key items, text size (done; brightness and six subtitle settings are in the game's own options), 6. quicksave and pause (done, offline only),
-   7. third-person camera with a crosshair. 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
+   7. third-person camera with a crosshair (done). 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
    His newest build: `2026-12-28-doors-and-partners`, given to him as a .zip in the chat because his PC wasn't connected (a .bat in it copies his saves from `2026-12-27-wide-and-60fps`; look whether it is in outbreak-pc-test, and which of the two has the newest save). On 2026-12-27 at 23:05 he had started neither that one nor `-improvements`. What he reports about it comes first.
 6. Community fixes and the third-person camera (`OPTIONS.md`).
 7. Online: states 005CE900, 005CF250, 005D2390; review netwk's and demo's "pairs" in `config/f1.json` first.
