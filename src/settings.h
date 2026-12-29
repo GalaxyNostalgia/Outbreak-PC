@@ -31,6 +31,7 @@ typedef struct {
     int camera_lens;    /* degrees from the picture's bottom to its top */
     int crosshair_own;  /* colour 5: 0xRRGGBB */
     int crosshair_see;  /* percent: 100: nothing shows through it */
+    int voice, voice_volume, voice_radio;       /* online: 1: voice chat; percent; 1: everybody is heard alike, wherever he is */
     int original;       /* 1: the original game: none of the improvements */
     int improve[PC_IMPROVEMENTS];   /* 1: on (improve.c) */
 } Settings;

@@ -15,6 +15,7 @@ void keys_event(int key, int down, uint32_t vblank);
 void keys_release_all(void);                            /* the window lost the keyboard */
 int keys_read(uint32_t vblank, uint16_t *buttons, uint8_t stick[4]);    /* adds what is held; 0 when nothing is */
 /* for the options window: the actions, and which keys do them */
+int keys_talk(void);                                    /* the voice chat's key is held */
 int keys_actions(void);
 const char *keys_action(int a, const char **what, const char **group);
 const char *keys_key_name(int key);

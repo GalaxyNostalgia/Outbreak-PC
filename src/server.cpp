@@ -8,6 +8,8 @@
 // Its lines. From a player: HELLO 1 id name; MAKE scenario difficulty; JOIN room; LEAVE; SET scenario difficulty; ME character ready; START; READY (he has
 // left the title: from now on the connection carries packets). To him: HELLO 1; ROOMS n and n times ROOM room scenario difficulty players name;
 // SEAT seat players scenario difficulty room and for each PLAYER seat character ready id name; GO players seat scenario difficulty; SORRY why.
+// Voices: before GO each player gets VOICE word; he may open a second connection and say VOICE word there: from then on it carries packets (voice.cpp),
+// handed to the room's other connections of this kind with the speaker's seat written in.
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -17,6 +19,7 @@
 #include <ctime>
 #include <deque>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 #ifdef _WIN32
@@ -53,6 +56,7 @@ static void unblock(Sock s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOC
 namespace {
 
 constexpr size_t kMost = 1 << 18, kPlayers = 200;       // bytes a player may leave waiting; players at once
+constexpr size_t kVoiceMost = 12000;                    // more than a second and a half of voices waiting: the newest are dropped
 constexpr int kSeats = 4, kLobbyHead = 0x28;
 
 struct Room;
@@ -64,6 +68,8 @@ struct Player {
     bool hello = false, ready = false, away = false;    // away: he has left the title, his bytes are packets
     int character = 0;
     Room *room = nullptr;
+    std::string word;                                   // his for the voices
+    Player *voice = nullptr, *owner = nullptr;          // the connection with his voice; whose voice this one carries
     bool gone = false;
 };
 struct Room {
@@ -142,6 +148,7 @@ void out_of_room(Player &p) {
     if (!r) return;
     p.room = nullptr;
     p.ready = false;
+    if (p.voice) p.voice->gone = true, p.voice->owner = nullptr, p.voice = nullptr;
     if (r->match) {                                     // (the others notice by themselves, as the game does)
         int left = 0;
         for (Player *&q : r->seat) {
@@ -179,6 +186,17 @@ bool in(int v, int lo, int hi) { return v >= lo && v <= hi; }
 void hears(Player &p, const std::string &s) {
     int a = 0, b = 0;
     Room *r = p.room;
+    if (!p.hello && s.compare(0, 6, "VOICE ") == 0) {
+        const std::string w = s.substr(6);
+        for (const auto &q : players)
+            if (!w.empty() && q->word == w && q->room && q->room->match) {
+                if (q->voice) q->voice->gone = true, q->voice->owner = nullptr;         // (he has just switched it off and on)
+                q->voice = &p, p.owner = q.get();
+                return;
+            }
+        p.gone = true;
+        return;
+    }
     if (!p.hello) {
         int skip = 0;
         char id[8] = "";
@@ -232,6 +250,13 @@ void hears(Player &p, const std::string &s) {
             if (q != &p && !q->ready) return give(p, "SORRY Not everyone is ready.");
         r->match = true;
         const int n = static_cast<int>(r->seat.size());
+        for (Player *q : r->seat) {
+            std::random_device dice;
+            char w[40];
+            snprintf(w, sizeof w, "%08x%08x%08x", dice(), dice(), dice());
+            q->word = w;
+            give(*q, "VOICE %s", w);
+        }
         for (int i = 0; i < n; i++) give(*r->seat[i], "GO %d %d %d %d", n, i, r->scenario, r->difficulty);
         note("room %d: a match of %d begins", r->id, n);
         tell_rooms();
@@ -241,7 +266,18 @@ void hears(Player &p, const std::string &s) {
 // What a player has sent: lines, or packets (the first byte is the length; 0x28 begins one of the original lobby's, with its length in bytes 4 and 5).
 void read_from(Player &p) {
     for (;;) {
-        if (p.away) {
+        if (p.owner) {                                  // a voice: 2 bytes of length, then whose it is
+            if (p.in.size() < 3) return;
+            const size_t n = static_cast<uint8_t>(p.in[0]) | static_cast<size_t>(static_cast<uint8_t>(p.in[1])) << 8;
+            if (n < 3 || n > 1000) return void(p.gone = true);
+            if (p.in.size() < n) return;
+            const Room *r = p.owner->room;
+            for (size_t i = 0; r && i < r->seat.size(); i++)
+                if (r->seat[i] == p.owner) p.in[2] = static_cast<char>(i);
+            for (const Player *q : r ? r->seat : std::vector<Player *>())
+                if (q && q != p.owner && q->voice && q->voice->out.size() + q->voice->late.size() * n < kVoiceMost) hand_on(*q->voice, p.in, n);
+            p.in.erase(0, n);
+        } else if (p.away) {
             if (!p.room) return p.in.clear();
             for (const Player *q : p.room->seat)        // until all are there the packets wait
                 if (q && !q->away) return;
@@ -366,6 +402,7 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < players.size(); i++) {
             if (!players[i]->gone) continue;
+            if (players[i]->owner) players[i]->owner->voice = nullptr;
             out_of_room(*players[i]);
             if (players[i]->hello) note("%s has gone", players[i]->name.c_str());
             CLOSE(players[i]->s);

@@ -22,7 +22,7 @@ class Game:
         self.text = sorted((v, k) for k, v in self.sym.items())
         s = socket.socket(socket.AF_UNIX); s.bind(self.dir + '/sock'); s.listen(1); s.settimeout(120)
         self.log = open(self.dir + '/log', 'ab')
-        self.proc = subprocess.Popen([self.exe, '--headless', '--keep-going', '--remote', self.dir + '/sock', '--saves', self.dir + '/saves',
+        self.proc = subprocess.Popen([self.exe, '--headless', '--keep-going', '--remote', self.dir + '/sock', '--saves', self.dir + '/saves', *os.environ.get('GAME_ARGS', '').replace('NAME', name).split(),
                                       disc or WORK + '/f1disc'], stdout=self.log, stderr=self.log,
                                      env=dict(os.environ, OUTBREAK_GS_THREADS='1', **env))
         self.c = s.accept()[0]; self.c.settimeout(300); self.buf = b''

@@ -14,6 +14,7 @@ extern "C" {
 #include "net.h"
 #include "pcport.h"
 #include "settings.h"
+#include "voice.h"
 extern uint32_t pc_vblank_count;
 extern uint8_t D_00306590[];            // Options (options.h): 0: at the title; 0x32: online
 extern uint8_t D_002F88B0[0x30];        // how the game is started (decomp game/setup.c)
@@ -32,6 +33,7 @@ static char line[512];                  // the server's, as far as it has come
 static int have;
 static char my_name[LOBBY_NAME], my_id[LOBBY_ID];
 static uint32_t title_at;                // the v-blank in which the title asked last
+static char my_server[64], voice_word[40];
 static bool begins;                     // the server has said "go": the title is to hand over
 
 static void __attribute__((format(printf, 1, 2))) tell(const char *f, ...) {
@@ -77,6 +79,8 @@ void lobby_connect(const char *address, const char *name) {
     if (!my_name[0]) snprintf(my_name, sizeof my_name, "Player");
     char host[64];
     snprintf(host, sizeof host, "%s", address);
+    snprintf(my_server, sizeof my_server, "%s", address);
+    voice_word[0] = 0;
     int port = LOBBY_PORT;
     if (char *c = strchr(host, ':')) {
         *c = 0;
@@ -151,6 +155,8 @@ static void hears(const char *s) {
         size_t n = strcspn(r, " ");
         snprintf(p.id, sizeof p.id, "%.*s", static_cast<int>(std::min(n, sizeof p.id - 1)), r);
         plain(p.name, sizeof p.name, r[n] ? r + n + 1 : "");
+    } else if (!strncmp(s, "VOICE ", 6)) {      // our word for the voices' own connection
+        snprintf(voice_word, sizeof voice_word, "%.32s", s + 6);
     } else if (is("GO", 4)) {           // how many, which we are, the scenario, its difficulty
         lobby.seats = v[0], lobby.me = v[1], lobby.scenario = v[2], lobby.difficulty = v[3];
         if (v[0] < 1 || v[0] > LOBBY_SEATS || v[1] < 0 || v[1] >= v[0] || v[2] < 0 || v[2] > 4 || v[3] < 0 || v[3] > 3) return off("The server said something that makes no sense.");
@@ -203,6 +209,7 @@ int pc_online_start(void) {
     D_0031E814 = conn;
     tell("READY");
     lobby.stage = LOBBY_MATCH;
+    voice_begin(my_server, voice_word, lobby.me);
     log_info("lobby: a match of %d, we are number %d", lobby.seats, lobby.me);
     return 1;
 }
@@ -218,5 +225,6 @@ void pc_online_names(void) {
 }
 
 void pc_online_end(void) {
+    voice_end();
     if (lobby.stage == LOBBY_MATCH) off("");
 }

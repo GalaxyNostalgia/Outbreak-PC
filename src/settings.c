@@ -9,7 +9,7 @@
 
 #define NORMAL {.volume = 100, .vibration = 100, .dead_zone = 12, .text_size = 100, .camera_mouse = 100, .camera_stick = 100, .camera_back = 100, \
                 .camera_side = 100, .camera_zoom = 100, .camera_lens = 52, .crosshair = 1, .crosshair_size = 100, .crosshair_own = 0xFF8C1A, \
-                .crosshair_see = 90, .improve = {[0 ... PC_IMPROVEMENTS - 1] = 1}}
+                .crosshair_see = 90, .voice_volume = 100, .improve = {[0 ... PC_IMPROVEMENTS - 1] = 1}}
 Settings settings = NORMAL;
 const Settings settings_normal = NORMAL;
 OnlineSettings online_settings = {.name = "Player", .server = "127.0.0.1"};
@@ -29,6 +29,7 @@ static const struct { const char *name; int *value; int most, least; } g_lines[]
     {"camera height", &settings.camera_height, 60, -60}, {"camera side", &settings.camera_side, 200, 0},
     {"camera left shoulder", &settings.camera_left, 1, 0}, {"camera zoom", &settings.camera_zoom, 140, 0},
     {"camera lens", &settings.camera_lens, 75, 40},
+    {"voice chat", &settings.voice, 1, 0}, {"voice volume", &settings.voice_volume, 200, 0}, {"voices everywhere", &settings.voice_radio, 1, 0},
     {"original game", &settings.original, 1, 0},
 };
 #define LINES (sizeof g_lines / sizeof g_lines[0])

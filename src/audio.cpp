@@ -1,5 +1,6 @@
 /* Sound output: see audio.h. */
 #include "audio.h"
+#include "voice.h"
 #include "settings.h"
 extern "C" {
 #include "log.h"
@@ -70,6 +71,7 @@ void mix(float *out, int frames) {
     memset(out, 0, (size_t)frames * 2 * sizeof(float));
     adx_mix(out, frames);
     tsnd_mix(out, frames);
+    voice_mix(out, frames);
     for (int i = 0; i < frames * 2; i++) out[i] = out[i] > 1.0f ? 1.0f : out[i] < -1.0f ? -1.0f : out[i];
     wav_write(out, frames);
     g_frames += (uint64_t)frames;

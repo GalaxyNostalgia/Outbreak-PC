@@ -18,7 +18,7 @@
 #include <string.h>
 
 enum { UP, DOWN, LEFT, RIGHT, ACTION, RUN, AIM, AIM_FREE, SPECIAL, TURN, RELOAD, ITEMS, MAP, SPEAK, COME, GO, HELP, THANKS, WAIT, CALL,
-       PAUSE, OK, PAGE_BACK, PAGE_NEXT, ZOOM_IN, ZOOM_OUT, PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, CAMERA, ACTIONS };
+       PAUSE, OK, PAGE_BACK, PAGE_NEXT, ZOOM_IN, ZOOM_OUT, PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, CAMERA, TALK, ACTIONS };
 static const struct { const char *name, *keys, *what, *group; } g_actions[ACTIONS] = {
     {"forward", "W", "by what the camera shows", "Walking"},
     {"backward", "S", "", NULL},
@@ -51,6 +51,7 @@ static const struct { const char *name, *keys, *what, *group; } g_actions[ACTION
     {"original left", "Left", "turns the character", NULL},
     {"original right", "Right", "", NULL},
     {"camera", "V", "third person or the original cameras (only offline)", "The camera"},
+    {"talk", "B", "hold: the others of an online match hear your microphone (F1, page Online: voice chat)", "Talking"},
 };
 
 /* Key names by their USB numbers: letters and digits are written out in keys_number. */
@@ -258,6 +259,12 @@ void keys_event(int key, int down, uint32_t vblank) {
 
 void keys_release_all(void) {
     memset(g_key, 0, sizeof g_key);
+}
+
+int keys_talk(void) {
+    for (int i = 0; i < KEY_COUNT; i++)
+        if (g_key[i].down && g_does[i] >> TALK & 1) return 1;
+    return 0;
 }
 
 #define DOES(a) (does >> (a) & 1)

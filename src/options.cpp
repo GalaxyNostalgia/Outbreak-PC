@@ -16,6 +16,7 @@
 #include "quicksave.h"
 #include "settings.h"
 #include "thirdperson.h"
+#include "voice.h"
 
 #include <SDL.h>
 #include <algorithm>
@@ -597,6 +598,46 @@ void controller() {
     note("With the game's controller type A. Its options (Esc) have five others.");
 }
 
+/* Voice chat (voice.cpp). */
+void voices() {
+    const float em = ImGui::GetFontSize();
+    heading("Voice chat");
+    bool on = settings.voice != 0, alike = settings.voice_radio != 0;
+    if (ImGui::Checkbox("Hear the others and talk to them", &on)) {
+        settings.voice = on;
+        settings_save();
+    }
+    char keys[64] = "";
+    int list[8], what = 0;
+    const char *a, *b;
+    while (what < keys_actions() && strcmp(keys_action(what, &a, &b), "talk")) what++;
+    for (int i = 0, n = keys_of(what, list, 8); i < n; i++) snprintf(keys + strlen(keys), sizeof keys - strlen(keys), "%s%s", i ? " or " : "", keys_key_name(list[i]));
+    char s[300];
+    snprintf(s, sizeof s, "Hold %s to talk. What the microphone hears is sent only while you hold it. The key can be changed on the page \"Keyboard and mouse\".", keys[0] ? keys : "the key \"talk\" (it has none now)");
+    note(s);
+    ImGui::BeginDisabled(!on);
+    ImGui::SetNextItemWidth(em * 14);
+    if (ImGui::SliderInt("How loud they are", &settings.voice_volume, 0, 200, "%d %%")) settings_save();
+    if (ImGui::Checkbox("As over a radio", &alike)) {
+        settings.voice_radio = alike;
+        settings_save();
+    }
+    note("On, you hear everybody equally loud wherever they are. Off, it goes by where they stand: quieter far away, muffled behind the next door, nothing from further.");
+    static bool trying;
+    if (lobby.stage != LOBBY_MATCH) {
+        ImGui::Checkbox("Try the microphone", &trying);
+        if (trying && on) {
+            const float loud = voice_try();
+            if (loud < 0) note("No microphone was found.");
+            else ImGui::ProgressBar(std::min(1.0f, std::sqrt(loud)), ImVec2(em * 14, 0), "");
+        }
+    } else {
+        trying = false;
+        if (on) note(voice_state());
+    }
+    ImGui::EndDisabled();
+}
+
 /* Playing online, on the port's own small server (lobby.cpp, server.cpp). */
 void online() {
     const float em = ImGui::GetFontSize();
@@ -604,7 +645,16 @@ void online() {
     if (s == LOBBY_MATCH || s == LOBBY_LEAVING_TITLE) {
         heading("In a match");
         note("The match goes on behind this window: online nobody can stop the time. Your character stands still while it is open.");
-        for (int i = 0; i < lobby.seats; i++) ImGui::BulletText("%s: %s", lobby_people[lobby.seat[i].character & 7], lobby.seat[i].name);
+        for (int i = 0; i < lobby.seats; i++) {
+            ImGui::BulletText("%s: %s", lobby_people[lobby.seat[i].character & 7], lobby.seat[i].name);
+            if (i == lobby.me || !settings.voice) continue;
+            bool silent = voice_mute[i] != 0;
+            ImGui::PushID(i);
+            ImGui::SameLine(ImGui::GetFontSize() * 16);
+            if (ImGui::Checkbox("Don't hear him", &silent)) voice_mute[i] = silent;
+            ImGui::PopID();
+        }
+        voices();
         return;
     }
     heading("Online: a first version");
@@ -621,6 +671,7 @@ void online() {
         if (ImGui::Button("Connect")) lobby_connect(online_settings.server, online_settings.name);
         ImGui::EndDisabled();
         if (!here) note("First go to the title, where the menu is.");
+        voices();
         return;
     }
     if (s == LOBBY_CONNECTING) {
@@ -688,6 +739,7 @@ void online() {
         note("The one who made the room begins the match. This window closes then.");
     }
     if (ImGui::Button("Leave the room")) lobby_leave();
+    voices();
 }
 
 /* "Press a key": options_event takes the next one. */
@@ -831,13 +883,29 @@ extern "C" void options_draw(void) {
     camera3_preview(live, as_aiming);
     if (was_live && !live) choose_camera = is_open;
     const bool cross = (!is_open || live) && camera3_crosshair();
-    if (!ready || (!is_open && !hint && !cross)) return;
+    int talking = 0;
+    for (int i = 0; i < 4; i++) talking |= (lobby.stage == LOBBY_MATCH && voice_speaks(i)) << i;
+    if (!ready || (!is_open && !hint && !cross && !talking)) return;
     fit(renderer == nullptr);
     if (renderer) ImGui_ImplSDLRenderer2_NewFrame();
     else ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
     const ImVec2 all = ImGui::GetIO().DisplaySize, mid(all.x / 2, all.y / 2);
+    if (talking) {                              // who speaks, in the corner
+        const float em = ImGui::GetFontSize();
+        ImDrawList *l = ImGui::GetBackgroundDrawList();
+        ImVec2 at(all.x - em * 11, all.y - em * 7);
+        for (int i = 0; i < 4; i++) {
+            if (!(talking >> i & 1)) continue;
+            char s[40];
+            snprintf(s, sizeof s, "%s", i == lobby.me ? "You" : lobby.seat[i].name);
+            l->AddRectFilled(at, ImVec2(at.x + em * 10, at.y + em * 1.4f), IM_COL32(0, 0, 0, 150), em * .3f);
+            l->AddCircleFilled(ImVec2(at.x + em * .8f, at.y + em * .7f), em * .3f, IM_COL32(110, 230, 110, 255));
+            l->AddText(ImVec2(at.x + em * 1.6f, at.y + em * .2f), IM_COL32(235, 235, 235, 255), s);
+            at.y += em * 1.6f;
+        }
+    }
     if (cross) draw_crosshair(ImGui::GetBackgroundDrawList(), mid, all.y);
     if (!is_open && hint) {
         ImGui::SetNextWindowPos(ImVec2(all.x / 2, all.y * .03f), ImGuiCond_Always, ImVec2(.5f, 0));
