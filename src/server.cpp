@@ -3,9 +3,9 @@
 //
 //   outbreak-server [--port 8653] [--listen 127.0.0.1]
 //
-// Its lines. From a player: HELLO 1 name; MAKE scenario difficulty; JOIN room; LEAVE; SET scenario difficulty; ME character ready; START; READY (he has
+// Its lines. From a player: HELLO 1 id name; MAKE scenario difficulty; JOIN room; LEAVE; SET scenario difficulty; ME character ready; START; READY (he has
 // left the title: from now on the connection carries packets). To him: HELLO 1; ROOMS n and n times ROOM room scenario difficulty players name;
-// SEAT seat players scenario difficulty room and for each PLAYER seat character ready name; GO players seat scenario difficulty; SORRY why.
+// SEAT seat players scenario difficulty room and for each PLAYER seat character ready id name; GO players seat scenario difficulty; SORRY why.
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -54,7 +54,7 @@ constexpr int kSeats = 4, kLobbyHead = 0x28;
 struct Room;
 struct Player {
     Sock s;
-    std::string in, out, name, from;
+    std::string in, out, name, id, from;
     bool hello = false, ready = false, away = false;    // away: he has left the title, his bytes are packets
     int character = 0;
     Room *room = nullptr;
@@ -108,7 +108,7 @@ void tell_seats(const Room &r) {
     const int n = static_cast<int>(r.seat.size());
     for (int i = 0; i < n; i++) {
         give(*r.seat[i], "SEAT %d %d %d %d %d", i, n, r.scenario, r.difficulty, r.id);
-        for (int k = 0; k < n; k++) give(*r.seat[i], "PLAYER %d %d %d %s", k, r.seat[k]->character, r.seat[k]->ready, r.seat[k]->name.c_str());
+        for (int k = 0; k < n; k++) give(*r.seat[i], "PLAYER %d %d %d %s %s", k, r.seat[k]->character, r.seat[k]->ready, r.seat[k]->id.c_str(), r.seat[k]->name.c_str());
     }
 }
 
@@ -164,15 +164,17 @@ void hears(Player &p, const std::string &s) {
     Room *r = p.room;
     if (!p.hello) {
         int skip = 0;
-        if (sscanf(s.c_str(), "HELLO %d %n", &a, &skip) < 1 || a != 1 || !skip) {
+        char id[8] = "";
+        if (sscanf(s.c_str(), "HELLO %d %7[A-Z0-9] %n", &a, id, &skip) < 2 || a != 1 || !skip) {
             give(p, "SORRY This server is of another version.");
             p.gone = true;
             return;
         }
         p.name.clear();
         for (const char c : s.substr(static_cast<size_t>(skip)))
-            if (static_cast<unsigned char>(c) >= 0x20 && c != 0x7f && p.name.size() < 64) p.name += c;
+            if (static_cast<unsigned char>(c) >= 0x20 && c != 0x7f && p.name.size() < 15) p.name += c;
         if (p.name.empty()) p.name = "Player";
+        p.id = id;
         p.hello = true;
         note("%s is %s", p.from.c_str(), p.name.c_str());
         give(p, "HELLO 1");

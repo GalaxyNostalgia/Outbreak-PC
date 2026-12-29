@@ -34,6 +34,12 @@ typedef struct {
     int original;       /* 1: the original game: none of the improvements */
     int improve[PC_IMPROVEMENTS];   /* 1: on (improve.c) */
 } Settings;
+/* Playing online (lobby.cpp). */
+typedef struct {
+    char name[16], server[64];
+    int id;             /* made up once: tells players of the same name apart */
+} OnlineSettings;
+extern OnlineSettings online_settings;
 extern Settings settings;
 extern const Settings settings_normal;         /* as they are at the start */
 void settings_load(const char *path);

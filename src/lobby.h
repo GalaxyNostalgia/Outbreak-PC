@@ -6,15 +6,16 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-enum { LOBBY_PORT = 8653, LOBBY_NAME = 16, LOBBY_ROOMS = 64, LOBBY_SEATS = 4 };
+enum { LOBBY_PORT = 8653, LOBBY_NAME = 16, LOBBY_ID = 8, LOBBY_ROOMS = 64, LOBBY_SEATS = 4 };
 enum { LOBBY_OFF, LOBBY_CONNECTING, LOBBY_LIST, LOBBY_SEATED, LOBBY_LEAVING_TITLE, LOBBY_MATCH };
 typedef struct {
     int id, scenario, difficulty, players;
-    char name[LOBBY_NAME * 4 + 1];      /* of who made it */
+    char name[LOBBY_NAME];      /* of who made it */
 } LobbyRoom;
 typedef struct {
+    char id[LOBBY_ID];                  /* six letters or digits */
     int character, ready;
-    char name[LOBBY_NAME * 4 + 1];
+    char name[LOBBY_NAME];
 } LobbySeat;
 typedef struct {
     int stage;
@@ -25,7 +26,7 @@ typedef struct {
     char said[200];                     /* why something didn't work */
 } Lobby;
 extern Lobby lobby;
-void lobby_connect(const char *host, int port, const char *name);
+void lobby_connect(const char *address, const char *name);      /* address: "1.2.3.4" or "1.2.3.4:port" */
 void lobby_leave(void);                 /* out of the room, or off the server */
 void lobby_make(int scenario, int difficulty);
 void lobby_join(int id);

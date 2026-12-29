@@ -12,6 +12,7 @@
                 .crosshair_see = 90, .improve = {[0 ... PC_IMPROVEMENTS - 1] = 1}}
 Settings settings = NORMAL;
 const Settings settings_normal = NORMAL;
+OnlineSettings online_settings = {.name = "Player", .server = "127.0.0.1"};
 static char g_path[260];
 static const struct { const char *name; int *value; int most, least; } g_lines[] = {
     {"software renderer", &settings.software, 1, 0},       {"resolution", &settings.resolution, 16, 0},
@@ -32,6 +33,17 @@ static const struct { const char *name; int *value; int most, least; } g_lines[]
 };
 #define LINES (sizeof g_lines / sizeof g_lines[0])
 
+/* The value of the line "name = value" if it has this name. */
+static int text_line(const char *line, size_t n, const char *name, const char *value, char *out, size_t size) {
+    if (strlen(name) != n || strncmp(line, name, n)) return 0;
+    while (*value == ' ') value++;
+    size_t k = strcspn(value, "\r\n");
+    if (k >= size) k = size - 1;
+    memcpy(out, value, k);
+    out[k] = 0;
+    return 1;
+}
+
 void settings_load(const char *path) {
     char line[200];
     snprintf(g_path, sizeof g_path, "%s", path);
@@ -43,6 +55,9 @@ void settings_load(const char *path) {
         size_t n = (size_t)(eq - line);
         while (n && line[n - 1] == ' ') n--;
         if (pad_map_line(line, n, eq + 1)) continue;
+        if (text_line(line, n, "online name", eq + 1, online_settings.name, sizeof online_settings.name)) continue;
+        if (text_line(line, n, "online server", eq + 1, online_settings.server, sizeof online_settings.server)) continue;
+        if (n == 9 && !strncmp(line, "online id", 9)) online_settings.id = atoi(eq + 1) & 0x3FFFFFFF;
         int v = atoi(eq + 1);
         for (size_t i = 0; i < LINES; i++)
             if (strlen(g_lines[i].name) == n && !strncmp(line, g_lines[i].name, n) && v >= g_lines[i].least && v <= g_lines[i].most) *g_lines[i].value = v;
@@ -61,6 +76,7 @@ void settings_save(void) {
     }
     fputs("# Written by the game's options window (F1). 1: yes, 0: no. Resolution 0: the window's, 1: the original's, 2 and up: times that.\n", f);
     for (size_t i = 0; i < LINES; i++) fprintf(f, "%s = %d\n", g_lines[i].name, *g_lines[i].value);
+    fprintf(f, "online name = %s\nonline server = %s\nonline id = %d\n", online_settings.name, online_settings.server, online_settings.id);
     pad_map_save(f);
     fputs("# Improvements (all off while \"original game\" is 1):\n", f);
     for (int i = 0; i < PC_IMPROVEMENTS; i++) fprintf(f, "%s = %d\n", improvements[i].key, settings.improve[i]);

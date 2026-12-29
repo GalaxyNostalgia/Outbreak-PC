@@ -7,16 +7,20 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
 extern "C" {
 #include "log.h"
 #include "net.h"
 #include "pcport.h"
+#include "settings.h"
 extern uint8_t D_00306590[];            // Options (options.h): 0: at the title; 0x32: online
 extern uint8_t D_002F88B0[0x30];        // how the game is started (decomp game/setup.c)
 extern uint8_t D_002F88D1[];
 extern int8_t D_0031F840[2];            // how many consoles, which we are (decomp main/netmatch.c)
 extern int32_t D_0031E814;              // the connection
+void netaq__func_00823FD0();               // forgets the players' names, and one more (decomp netaq/nethist.c)
+void netaq__func_00823FF0(int8_t slot, int8_t character, int8_t other, char *id, char *name);
 int32_t func_0034B0C0(int32_t scenario);        // a scenario's file number
 void func_001C78B0();                           // sets the game's sockets up (decomp main/netsock.c)
 Lobby lobby;
@@ -25,7 +29,7 @@ Lobby lobby;
 static int conn = -1;
 static char line[512];                  // the server's, as far as it has come
 static int have;
-static char my_name[LOBBY_NAME * 4 + 1];
+static char my_name[LOBBY_NAME], my_id[LOBBY_ID];
 static bool begins;                     // the server has said "go": the title is to hand over
 
 static void __attribute__((format(printf, 1, 2))) tell(const char *f, ...) {
@@ -49,11 +53,34 @@ static void off(const char *why) {
     if (*why) log_info("lobby: %s", why);
 }
 
-void lobby_connect(const char *host, int port, const char *name) {
+// A name for the game's font: plain letters, digits and signs.
+static void plain(char *d, size_t size, const char *s) {
+    size_t n = 0;
+    for (; *s && n + 1 < size; s++)
+        if (*s >= ' ' && *s < 0x7f) d[n++] = *s;
+    while (n && d[n - 1] == ' ') n--;
+    d[n] = 0;
+}
+
+void lobby_connect(const char *address, const char *name) {
     if (lobby.stage != LOBBY_OFF) return;
     lobby = Lobby{};
-    snprintf(my_name, sizeof my_name, "%s", *name ? name : "Player");
-    conn = net_open(host, static_cast<uint16_t>(port));
+    if (!online_settings.id) {
+        online_settings.id = static_cast<int>((static_cast<unsigned>(time(nullptr)) * 2654435761u ^ static_cast<unsigned>(clock()) * 40503u) & 0x3FFFFFFF) | 1;
+        settings_save();
+    }
+    unsigned v = static_cast<unsigned>(online_settings.id);
+    for (int i = 0; i < 6; i++, v /= 32) my_id[i] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[v % 32];
+    plain(my_name, sizeof my_name, name);
+    if (!my_name[0]) snprintf(my_name, sizeof my_name, "Player");
+    char host[64];
+    snprintf(host, sizeof host, "%s", address);
+    int port = LOBBY_PORT;
+    if (char *c = strchr(host, ':')) {
+        *c = 0;
+        port = atoi(c + 1);
+    }
+    conn = port > 0 && port < 65536 ? net_open(host, static_cast<uint16_t>(port)) : -1;
     if (conn < 0) return off("This address can't be reached. For now the port only talks to a server on this computer (127.0.0.1).");
     lobby.stage = LOBBY_CONNECTING;
 }
@@ -99,7 +126,7 @@ static void hears(const char *s) {
         if (lobby.rooms >= LOBBY_ROOMS) return;
         LobbyRoom &o = lobby.room[lobby.rooms++];
         o.id = v[0], o.scenario = v[1], o.difficulty = v[2], o.players = v[3];
-        snprintf(o.name, sizeof o.name, "%s", r);
+        plain(o.name, sizeof o.name, r);
     } else if (is("SEAT", 5)) {
         lobby.stage = LOBBY_SEATED;
         lobby.me = v[0], lobby.seats = std::clamp(v[1], 0, static_cast<int>(LOBBY_SEATS)), lobby.scenario = v[2], lobby.difficulty = v[3], lobby.id = v[4];
@@ -108,7 +135,9 @@ static void hears(const char *s) {
         if (v[0] < 0 || v[0] >= LOBBY_SEATS) return;
         LobbySeat &p = lobby.seat[v[0]];
         p.character = v[1], p.ready = v[2];
-        snprintf(p.name, sizeof p.name, "%s", r);
+        size_t n = strcspn(r, " ");
+        snprintf(p.id, sizeof p.id, "%.*s", static_cast<int>(std::min(n, sizeof p.id - 1)), r);
+        plain(p.name, sizeof p.name, r[n] ? r + n + 1 : "");
     } else if (is("GO", 4)) {           // how many, which we are, the scenario, its difficulty
         lobby.seats = v[0], lobby.me = v[1], lobby.scenario = v[2], lobby.difficulty = v[3];
         if (v[0] < 1 || v[0] > LOBBY_SEATS || v[1] < 0 || v[1] >= v[0] || v[2] < 0 || v[2] > 4 || v[3] < 0 || v[3] > 3) return off("The server said something that makes no sense.");
@@ -128,7 +157,7 @@ void lobby_step(void) {
     if (s == NET_GONE) return off(lobby.stage == LOBBY_CONNECTING ? "Nobody answers there: is the server running?" : "The connection to the server is lost.");
     if (lobby.stage == LOBBY_CONNECTING && !have) {
         lobby.stage = LOBBY_LIST;
-        tell("HELLO 1 %s", my_name);
+        tell("HELLO 1 %s %s", my_id, my_name);
     }
     char c;
     while (!begins && conn >= 0 && net_take(conn, &c, 1) == 1) {        // (one by one: after "GO" the bytes belong to the match)
@@ -162,6 +191,16 @@ int pc_online_start(void) {
     lobby.stage = LOBBY_MATCH;
     log_info("lobby: a match of %d, we are number %d", lobby.seats, lobby.me);
     return 1;
+}
+
+void pc_online_names(void) {
+    netaq__func_00823FD0();
+    for (int i = 0; i < lobby.seats; i++) {
+        char id[8] = "", name[0x14] = "";
+        snprintf(id, sizeof id, "%s", lobby.seat[i].id);
+        snprintf(name, 0x10, "%s", lobby.seat[i].name);
+        netaq__func_00823FF0(static_cast<int8_t>(i), static_cast<int8_t>(lobby.seat[i].character), 0, id, name);
+    }
 }
 
 void pc_online_end(void) {

@@ -65,6 +65,7 @@ target_compile_definitions(platform PRIVATE _FILE_OFFSET_BITS=64 PLATFORM_PC)
 
 if(OUTBREAK_REMOTE)
   add_compile_definitions(OUTBREAK_REMOTE)
+  add_compile_options(-fstack-protector-all)    # a test build stops where a local buffer is overrun
 endif()
 
 # SDL2 for the window (optional: without it the program runs headless and can dump frames)

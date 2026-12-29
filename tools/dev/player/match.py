@@ -13,7 +13,7 @@ class Match:
         self.server = subprocess.Popen([PC + '/build/trace32/outbreak-server', '--port', str(self.port)], stdout=self.slog, stderr=self.slog)
         self.G = [Game('%s%d' % (name, i), save) for i in range(n)]; self.P = [play.Player(g) for g in self.G]
         for g in self.G: g.draw(0)
-        self.pads = [()] * n
+        for i, g in enumerate(self.G): g.run = self.runner(i)       # what one player does (go(), take()...) lets the others go on too
         self.step = 2
     def both(self, n=1, *pads):                 # pads: one tuple of buttons for each copy, or (buttons, stick)
         pads = list(pads) + [()] * (len(self.G) - len(pads))
@@ -22,12 +22,17 @@ class Match:
             for g, p in zip(self.G, pads):
                 if g.dead or getattr(g, 'gone', 0): continue
                 stick = (128, 128)
-                if p and isinstance(p[0], tuple): p, stick = p
+                if len(p) == 2 and isinstance(p[0], tuple): p, stick = p
                 m = 0
                 for b in p: m |= B[b]
                 g.c.sendall(('run %d %x %d %d\n' % (k, m, *stick)).encode()); on.append(g)
             for g in on: g.vb = int(g.line().split()[1])
             time.sleep(.0004)                   # the server's turn
+    def runner(self, i):
+        def run(n=1, *btn, stick=None):
+            if self.G[i].limit and time.time() > self.G[i].limit: raise TimeoutError('this took too long')
+            p = [()] * len(self.G); b = tuple(x for x in btn if x); p[i] = (b, stick) if stick else b; self.both(n, *p)
+        return run
     def tap(self, i, b, n=4, wait=8):
         p = [()] * len(self.G); p[i] = (b,); self.both(n, *p); self.both(wait)
     def text(self, g, s, at=0x800):             # a string for a call
@@ -39,7 +44,7 @@ class Match:
         self.both(6, *[('START',)] * len(self.G)); self.both(200)
     def start(self, scenario=0, difficulty=1, characters=(0, 1, 2, 3)):
         G = self.G
-        for i, g in enumerate(G): g.call('lobby_connect', self.text(g, '127.0.0.1'), self.port, self.text(g, 'Player %d' % (i + 1), 0x900))
+        for i, g in enumerate(G): g.w(g.addr('online_settings') + 80, 'i', 1000 + i * 777); g.call('lobby_connect', self.text(g, '127.0.0.1:%d' % self.port), self.text(g, 'Player %d' % (i + 1), 0x900))
         self.both(40); print([self.lobby(i) for i in range(len(G))])
         G[0].call('lobby_make', scenario, difficulty); self.both(20)
         for i, g in enumerate(G):
