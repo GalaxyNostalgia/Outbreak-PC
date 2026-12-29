@@ -22,9 +22,10 @@ players, unread. From "GO" on the game's own code runs the match: decomp main/ne
 player; one owns an enemy; the others follow by pushes, half a second behind, as in the original. In a match nobody can stop the time: the options window leaves the game running and takes the pad away.
 Quicksave, faster doors, smart partners, the partners on the map, third person and the pausing pages are off by themselves (`func_001AF4D0`).
 *Played:* `match.py` (copies of the test build and the server) and `wander.py` (players that walk about, take things, shoot, go through doors; every so often all copies must agree on players, items, flags, enemies):
-scenarios 1 to 5, two to four players, some ten minutes each, 0 differences while playing; to death, the zombie's two minutes, the results' three pages, the save, the title and a second match. A copy killed in play:
+scenarios 1 to 5, two to four players, some ten minutes each (scenario 4: 26), 0 differences while playing, but for one in scenario 4: two players on a step 50 high in room 28 stood 17 beside and below it in the copy that was in another room, and at the next comparison no more; to death, the zombie's two minutes, the results' three pages, the save, the title and a second match. A copy killed in play:
 his character falls, the others go on; the same when it is the first player, who runs the enemies: the next one takes them over. A copy frozen (a silent line): out after 19 s. The server holding every packet back 100-160 ms: 0 differences.
-The Windows build under Wine: two copies and the server, by mouse and keyboard, into play side by side.
+The Windows build under Wine: two copies and the server, by mouse and keyboard, into play side by side, started with the package's `try-online-on-this-pc.bat` (the second copy has a folder of its own, `second-player`: name and settings lie beside the program).
+(Under Wine without a window manager a window takes keys only after a click in it: xdotool has to click first. `wander.py` reports seldom where the ways are long: look at `live_NAME`'s v-blanks before calling it stuck.)
 `left.py` lists what the build refers to and isn't in C: debug text, a debug camera, names of places (netwk), one enemy that no scenario has.
 
 **Voice chat** (`src/voice.cpp`, voice.h; the page Online; off at the start): a second connection to our server, 16 kHz, 4 bits a sample, 20 ms a packet, 64 kbit/s. Held key B. Loudness by the places the game knows: full to 3 m, muffled behind the

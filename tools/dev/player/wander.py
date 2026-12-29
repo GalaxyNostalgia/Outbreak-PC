@@ -2,8 +2,20 @@
 # copies are compared (what they know of the players, items, scene flags and enemies must agree). exec(open(...).read()) there, then wander(minutes).
 import random
 HEALTHY = globals().get('HEALTHY', True)
-def quiet(f, *a, **k):
+import signal
+class TooLong(Exception): pass
+def _ring(sig, f):                           # not while a game is being talked to: its answer would be taken for the next one's
+    while f:
+        if f.f_code.co_name == 'flood' or f.f_code.co_filename.endswith(('game.py', 'match.py')) and f.f_code.co_name != 'serve': return signal.setitimer(signal.ITIMER_REAL, .05)
+        f = f.f_back
+    raise TooLong()
+signal.signal(signal.SIGALRM, _ring)
+def quiet1(f, *a, **k):                      # (planning a way can take minutes where there is none)
+    signal.alarm(15)
     try: return f(*a, **k)
+    finally: signal.alarm(0)
+def quiet(f, *a, **k):
+    try: return quiet1(f, *a, **k)
     except BaseException as e:
         if 'Crash' in type(e).__name__ or 'Timeout' in type(e).__name__: raise
         return None
