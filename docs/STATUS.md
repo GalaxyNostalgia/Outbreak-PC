@@ -2,6 +2,16 @@
 
 For the next session: read `CLAUDE.md` first, then this. Keep this file current: it replaces a chat's memory.
 
+## Where to go on (2026-12-29, evening)
+
+Everything is pushed, the user's newest build is `2026-12-29-tested-more`; he hasn't played it (nor the ones since `keyboard-and-mouse`) and wants the work to go on without waiting for him. What he reports comes first when he does.
+
+1. Third person, what is left: scenario 5 played from start to end (`s5.py` has the steps, no `go5()` that runs them in order yet), scenario 2's pistols 1 and 3 on an enemy. `run/go4.py` plays scenario 4 by itself only as far as room 45 (the pictures); its boss was tested by
+   going straight to room 35. `run/play2.py`, `run/play3.py`: scenarios 2 and 3 whole (`sh keep.sh NAME play3.py`; some four to ten minutes each, output in `live_NAME`).
+2. Then online play: "Missing", 7, in the order given there. Only against a server of our own.
+3. Then voice chat, then File 2.
+After every round of tests: `grep -h "left out\|x87" /tmp/w/g_*/log`. A test that finds nothing hit: first make sure that the shot went off and the target is there (a picture), three wrong conclusions of 2026-12-29 came from that.
+
 ## Works
 
 **All five scenarios have been played from their start to their end, in order, with the pad only** (2026-12-25; Kevin, normal, offline, the test build
@@ -44,7 +54,7 @@ from that save with random input to v-blank 9500, headless, and scenario 5 with 
 Windows, by ear, and this build with the English disc (it wasn't in the workspace). The run that was killed while closing on 2026-12-24 didn't happen again; that workspace may simply
 have been out of memory, as happened here once with many snapshots open. The resume pack was refreshed (20 parts; the old 16 are in `_old_2026-12-24`).
 
-**The newest build** (`outbreak-pc-test\2026-12-27-improvements`): the first five improvements with their page in the options window (OPTIONS.md, "The improvements that
+**The build of 2026-12-27** (`outbreak-pc-test\2026-12-27-improvements`): the first five improvements with their page in the options window (OPTIONS.md, "The improvements that
 are in"). Its `saves-all-scenarios` holds the user's own save after his playthrough of scenario 1.
 
 **The user's feedback on scenario 1 (2026-12-27) and what came of it:**
@@ -288,7 +298,7 @@ and that everything is remembered. Not tried: the sound by ear.
    2026-12-28 in the morning he had played none of the builds since `keyboard-and-mouse`. What he reports comes first: the camera's speed and distance, partners in the way, 16:9, 60 fps.
    All seven of the list are done. **Next: 7 below, online play. Ask him before anything connects to Obsrv, and Obsrv's staff before that.** Until then only against a server of our own.
    The Windows build of `third-person` under Wine: all five scenarios with random input to v-blank 9000, headless, each ended normally without a warning; the pages, V, mouse, F5, F8 in a window.
-6. Community fixes (`OPTIONS.md`). Third person: scenario 3's last boss and scenario 5 played with it, the weapons above.
+6. Community fixes (`OPTIONS.md`). Third person: scenario 5 played with it, pistols 1 and 3 (the top of this file).
 7. Online. Done: netwk's and demo's "pairs" reviewed; the two lowest layers of main's network library in C (main/avetcp.c, main/netsock.c) and `src/net.cpp`, which answers them with real sockets.
    `run/nettest.py`: 60 of 60 messages whole through a server on this computer, a closed and a refused connection reported; the same calls from a small Windows program under Wine. **`net_may_reach()` lets it
    connect to 127.x.x.x only: leave that until the user (and Obsrv's staff) said yes.** Nothing of the game uses it yet: online play does not work.
