@@ -44,6 +44,10 @@ static bool in_progress(int e) { return e == EWOULDBLOCK || e == EAGAIN || e == 
 
 extern "C" {
 #include "log.h"
+#ifdef OUTBREAK_REMOTE
+extern uint32_t pc_vblank_count;
+int remote_on(void);
+#endif
 }
 
 namespace {
@@ -60,7 +64,7 @@ inline void put16(uint8_t *p, int v) { const int16_t s = static_cast<int16_t>(v)
 inline void put32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
 
 // A connection's states, as the game tests them: 2 and 3 are on the way, 4 is there, 5: the other side has closed, -1: gone.
-enum { CONNECTING = 2, UP = 4, OTHER_CLOSED = 5, GONE = -1 };
+enum { CONNECTING = NET_CONNECTING, UP = NET_UP, OTHER_CLOSED = NET_OTHER_CLOSED, GONE = NET_GONE };
 
 struct Conn {
     bool used;
@@ -274,8 +278,50 @@ extern "C" void pc_rest(int lines) {
 #endif
 }
 
-// The match's clock (decomp main/netsess.c): on a PS2 a count of the screen's lines.
+extern "C" int net_open(const char *host, uint16_t port) {
+    in_addr a;
+    if (!strcmp(host, "localhost")) host = "127.0.0.1";
+    if (inet_pton(AF_INET, host, &a) != 1) {
+        log_warn("net: \"%s\" isn't an address (four numbers with dots)", host);
+        return -1;
+    }
+    uint32_t addr;
+    memcpy(&addr, &a, 4);
+    return open_to(addr, htons(port));
+}
+extern "C" int net_state(int i) {
+    Conn *c = conn(i);
+    if (!c) return GONE;
+    look(*c);
+    return c->state;
+}
+extern "C" int net_put(int i, const void *p, int n) {
+    Conn *c = conn(i);
+    if (!c || c->state != UP || n < 0 || c->nout + static_cast<uint32_t>(n) > sizeof c->out) return 0;
+    memcpy(c->out + c->nout, p, static_cast<size_t>(n));
+    c->nout += static_cast<uint32_t>(n);
+    flush(*c);
+    return c->state == UP;
+}
+extern "C" int net_take(int i, void *p, int most) {
+    Conn *c = conn(i);
+    if (!c || c->state == CONNECTING || c->state == GONE) return 0;
+    const int n = static_cast<int>(recv(c->s, static_cast<char *>(p), most, 0));
+    return n > 0 ? n : 0;
+}
+extern "C" void net_close(int i) {
+    if (Conn *c = conn(i)) {
+        flush(*c);
+        drop(*c);
+    }
+}
+
+// The match's clock (decomp main/netsess.c): on a PS2 a count of the screen's lines. In the player's test build (remote.c) it goes by the
+// v-blanks, so that several copies of the game in step with each other can run as fast as they like.
 extern "C" float pc_seconds() {
+#ifdef OUTBREAK_REMOTE
+    if (remote_on()) return static_cast<float>(pc_vblank_count) / 59.94f;
+#endif
     using namespace std::chrono;
     static const steady_clock::time_point start = steady_clock::now();
     return duration_cast<duration<float>>(steady_clock::now() - start).count();

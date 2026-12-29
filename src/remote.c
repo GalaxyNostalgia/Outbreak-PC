@@ -40,6 +40,7 @@ void iso_reopen(void);
 uint16_t pc_remote_buttons;
 uint8_t pc_remote_stick[4] = {0x80, 0x80, 0x80, 0x80};
 static int g_fd = -1;
+int remote_on(void) { return g_fd >= 0; }
 static uint32_t g_left;                 /* v-blanks until the next command */
 static uint32_t g_scratch[4096];        /* room for the arguments of `call` */
 
