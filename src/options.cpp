@@ -11,6 +11,7 @@
 #include "display.h"
 #include "improve.h"
 #include "keys.h"
+#include "lobby.h"
 #include "pad_bits.h"
 #include "quicksave.h"
 #include "settings.h"
@@ -596,6 +597,99 @@ void controller() {
     note("With the game's controller type A. Its options (Esc) have five others.");
 }
 
+/* Playing online, on the port's own small server (lobby.cpp, server.cpp). */
+void online() {
+    const float em = ImGui::GetFontSize();
+    const int s = lobby.stage;
+    if (s == LOBBY_MATCH || s == LOBBY_LEAVING_TITLE) {
+        heading("In a match");
+        note("The match goes on behind this window: online nobody can stop the time. Your character stands still while it is open.");
+        for (int i = 0; i < lobby.seats; i++) ImGui::BulletText("%s: %s", lobby_people[lobby.seat[i].character & 7], lobby.seat[i].name);
+        return;
+    }
+    heading("Online: a first version");
+    note("For up to four players, each with his own copy of this port. It uses a small server of its own (outbreak-server, it comes with the port), "
+         "not Obsrv. For now it only connects to a server on this computer.");
+    if (lobby.said[0]) ImGui::TextColored(ImVec4(1, .75f, .35f, 1), "%s", lobby.said);
+    if (s == LOBBY_OFF) {
+        ImGui::SetNextItemWidth(em * 14);
+        if (ImGui::InputText("Your name", online_settings.name, sizeof online_settings.name)) settings_save();
+        ImGui::SetNextItemWidth(em * 14);
+        if (ImGui::InputText("Server", online_settings.server, sizeof online_settings.server)) settings_save();
+        const bool here = lobby_at_title() != 0;
+        ImGui::BeginDisabled(!here || !online_settings.name[0]);
+        if (ImGui::Button("Connect")) lobby_connect(online_settings.server, online_settings.name);
+        ImGui::EndDisabled();
+        if (!here) note("First go to the title, where the menu is.");
+        return;
+    }
+    if (s == LOBBY_CONNECTING) {
+        ImGui::TextUnformatted("Connecting...");
+        if (ImGui::Button("Stop")) lobby_leave();
+        return;
+    }
+    static int scenario, difficulty = 1;
+    if (s == LOBBY_LIST) {
+        heading("Rooms");
+        if (!lobby.rooms) note("There is no room yet. Make one, and the others can join it.");
+        for (int i = 0; i < lobby.rooms; i++) {
+            const LobbyRoom &r = lobby.room[i];
+            ImGui::PushID(r.id);
+            ImGui::BeginDisabled(r.players >= LOBBY_SEATS);
+            if (ImGui::Button("Join")) lobby_join(r.id);
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%s's room: %s, %s, %d of 4", r.name, lobby_scenarios[std::clamp(r.scenario, 0, 4)], lobby_difficulties[r.difficulty & 3], r.players);
+            ImGui::PopID();
+        }
+        heading("A room of your own");
+        ImGui::SetNextItemWidth(em * 14);
+        ImGui::Combo("Scenario", &scenario, lobby_scenarios, 5);
+        ImGui::SetNextItemWidth(em * 14);
+        ImGui::Combo("Difficulty", &difficulty, lobby_difficulties, 4);
+        if (ImGui::Button("Make it")) lobby_make(scenario, difficulty);
+        ImGui::Dummy(ImVec2(0, em * .5f));
+        if (ImGui::Button("Leave the server")) lobby_leave();
+        return;
+    }
+    const bool host = lobby.me == 0;
+    heading("The room");
+    if (host) {
+        int a = lobby.scenario, b = lobby.difficulty;
+        ImGui::SetNextItemWidth(em * 14);
+        if (ImGui::Combo("Scenario", &a, lobby_scenarios, 5)) lobby_set(a, b);
+        ImGui::SetNextItemWidth(em * 14);
+        if (ImGui::Combo("Difficulty", &b, lobby_difficulties, 4)) lobby_set(a, b);
+    } else {
+        ImGui::Text("%s, %s", lobby_scenarios[std::clamp(lobby.scenario, 0, 4)], lobby_difficulties[lobby.difficulty & 3]);
+    }
+    LobbySeat &mine = lobby.seat[lobby.me & 3];
+    int who = mine.character;
+    ImGui::SetNextItemWidth(em * 14);
+    if (ImGui::Combo("Your character", &who, lobby_people, 8)) lobby_me(who, mine.ready);
+    ImGui::Dummy(ImVec2(0, em * .3f));
+    bool all = true;
+    for (int i = 0; i < lobby.seats; i++) {
+        const LobbySeat &p = lobby.seat[i];
+        const char *state = i == 0 ? "begins the match" : p.ready ? "ready" : "not ready yet";
+        ImGui::TextColored(i == 0 || p.ready ? kGreen : kText, "%s%s: %s, %s", p.name, i == lobby.me ? " (you)" : "", lobby_people[p.character & 7], state);
+        if (i && !p.ready) all = false;
+    }
+    ImGui::Dummy(ImVec2(0, em * .3f));
+    if (host) {
+        ImGui::BeginDisabled(!all);
+        if (ImGui::Button("Begin")) lobby_start();
+        ImGui::EndDisabled();
+        if (!all) note("Everybody has to be ready first.");
+    } else {
+        bool ready_now = mine.ready != 0;
+        if (ImGui::Checkbox("I am ready", &ready_now)) lobby_me(mine.character, ready_now);
+        note("The one who made the room begins the match. This window closes then.");
+    }
+    if (ImGui::Button("Leave the room")) lobby_leave();
+}
+
 /* "Press a key": options_event takes the next one. */
 void ask() {
     if (ask_soon) {
@@ -655,6 +749,7 @@ extern "C" void options_init(void *win, void *gl, void *ren) {
 }
 
 extern "C" int options_open(void) { return is_open; }
+extern "C" void options_close(void) { if (is_open) set_open(false); }
 extern "C" int options_live(void) { return is_open && (live || SDL_GetTicks() < live_until); }
 
 extern "C" int options_event(const void *ev) {
@@ -747,7 +842,7 @@ extern "C" void options_draw(void) {
         } else {
             ImGui::TextColored(kGreen, "F1");
             ImGui::SameLine();
-            ImGui::TextUnformatted("options: picture, improvements, quicksave, sound, keys, controller");
+            ImGui::TextUnformatted("options: picture, improvements, quicksave, sound, keys, controller, online");
         }
         ImGui::End();
     } else if (is_open) {
@@ -759,7 +854,7 @@ extern "C" void options_draw(void) {
         bool keep = true;
         if (ImGui::Begin("OPTIONS", &keep, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse)) {
             static const struct { const char *name; void (*show)(); } tabs[] = {
-                {"Picture", picture}, {"Improvements", improved}, {"Camera", camera}, {"Saving and pause", saves}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller}};
+                {"Picture", picture}, {"Improvements", improved}, {"Camera", camera}, {"Saving and pause", saves}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller}, {"Online", online}};
             const float foot = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
             if (live) {
                 note("Drag beside this window, or use the right stick, to look round.");
@@ -789,7 +884,7 @@ extern "C" void options_draw(void) {
             if (live) {
                 if (ImGui::Button("All pages")) live_wanted = false;
             } else {
-                ImGui::TextDisabled("F1 or Esc closes this window. The game waits meanwhile.");
+                ImGui::TextDisabled(lobby_in_match() ? "F1 or Esc closes this window. The match goes on meanwhile." : "F1 or Esc closes this window. The game waits meanwhile.");
             }
             ask();
         }

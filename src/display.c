@@ -11,6 +11,7 @@
 #include "audio.h"
 #include "log.h"
 #include "options.h"
+#include "lobby.h"
 #include "thirdperson.h"
 #include "settings.h"
 #include "vif1.h"
@@ -421,6 +422,10 @@ static void pump(void) {
 /* The game stands still while the options window is open; with its page "Camera" only the camera goes on, so that one sees what one changes. */
 static void wait_for_options(void) {
     static int waiting;
+    if (options_open() && lobby_in_match()) {   /* online nobody can stop the time: the match goes on behind it */
+        pc_pad_wait_release();
+        return;
+    }
     if (options_open()) {
         if (!waiting) pc_pad_quiet(), audio_pause(1);
         waiting = 1;
@@ -428,6 +433,8 @@ static void wait_for_options(void) {
         while (options_open() && !options_live()) {
             present();
             pump();
+            lobby_step();
+            if (lobby_begins()) options_close();
             SDL_Delay(5);
         }
         if (options_open()) return;

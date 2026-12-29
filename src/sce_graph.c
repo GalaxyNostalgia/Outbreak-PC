@@ -10,6 +10,7 @@
 #include "display.h"
 #include "gs.h"
 #include "improve.h"
+#include "lobby.h"
 #include "log.h"
 
 #include <stdint.h>
@@ -168,6 +169,7 @@ s32 sceGsSyncV(s32 mode) {
     pc_vblank_count++;
     audio_vblank();
     improve_vblank();
+    lobby_vblank();
     check_x87();
     g_field ^= 1;
     {   /* CSR: VSINT (bit 3) and FIELD (bit 13) */

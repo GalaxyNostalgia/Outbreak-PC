@@ -17,6 +17,7 @@
 #endif
 #include "libpad2.h"
 #include "log.h"
+#include "options.h"
 #include "remote.h"
 #include "controller.h"
 #include "keys.h"
@@ -219,6 +220,13 @@ static void pad_poll(uint16_t *buttons, uint8_t stick[4]) {
     uint16_t b = 0;
     int by_pad = 0;             /* the controller holds an aim button */
     stick[0] = stick[1] = stick[2] = stick[3] = 0x80;
+#ifdef HAVE_SDL2
+    if (options_open()) {       /* (online the match goes on behind the window: nobody is to run into a wall meanwhile) */
+        g_ignore = 0xFFFF;
+        *buttons = 0;
+        return;
+    }
+#endif
     for (int i = 0; i < g_nscript; i++)
         if (pc_vblank_count >= g_script[i].from && pc_vblank_count < g_script[i].to) b |= g_script[i].bit;
 #ifdef HAVE_SDL2

@@ -129,7 +129,11 @@ def bugs(kinds=(7,), r=330, most=4):        # insect spray at the spiders or was
         if P.held(): P.shake()
         f = [t for t in P.things() if t['vis'] and t['kind'] in kinds and t['hp'] > 0 and math.dist(t['pos'][::2], P.pos()[::2]) < r and P.clear(P.pos(), t['pos'])]
         if not f or not has(28): break
-        P.equip(28); t = min(f, key=lambda t: math.dist(t['pos'], P.pos())); h = t['hp']; P.face(t['pos'][0], t['pos'][2], 0x400); until(lambda: P.act()[:2] == (2, 1), 15, 4, 'R1'); g.run(4, 'R1', 'CIRCLE'); g.run(90, 'R1'); g.run(6); n += 1
+        P.equip(28); t = min(f, key=lambda t: math.dist(t['pos'], P.pos())); h = t['hp']; P.face(t['pos'][0], t['pos'][2], 0x400);
+        for k in range(15):
+            if P.act()[:2] == (2, 1): break
+            P.aim(4, at=t['a'])
+        P.aim(4, 'CIRCLE', at=t['a']); P.aim(90, at=t['a']); g.run(6); n += 1
         print('   spray', h, '->', g.rd(t['a'] + 0x544, 'h'))
     return n
 def tunnel():                               # B4F's spiders: down, round the corner, up and along to room 38

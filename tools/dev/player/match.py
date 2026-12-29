@@ -12,6 +12,7 @@ class Match:
         self.slog = open('/tmp/w/server_%s.log' % name, 'wb')
         self.server = subprocess.Popen([PC + '/build/trace32/outbreak-server', '--port', str(self.port)], stdout=self.slog, stderr=self.slog)
         self.G = [Game('%s%d' % (name, i), save) for i in range(n)]; self.P = [play.Player(g) for g in self.G]
+        for i, p in enumerate(self.P): p.me += i * 0x10E0               # (in his own copy too he is player i)
         for g in self.G: g.draw(0)
         for i, g in enumerate(self.G): g.run = self.runner(i)       # what one player does (go(), take()...) lets the others go on too
         self.step = 2
@@ -73,7 +74,7 @@ def serve(name, n='2', save='save_c5'):
             if not x: break
             d += x
         o = play.Live('/tmp/w/live_%s' % name)
-        for g in m.G: g.limit = time.time() + 200
+        for g in m.G: g.limit = time.time() + 900
         with contextlib.redirect_stdout(o):
             try: exec(compile(d[:-1].decode(), '<do>', 'exec'), ns)
             except BaseException: print(traceback.format_exc()[-1800:])

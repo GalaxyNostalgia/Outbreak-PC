@@ -14,6 +14,7 @@ extern "C" {
 #include "net.h"
 #include "pcport.h"
 #include "settings.h"
+extern uint32_t pc_vblank_count;
 extern uint8_t D_00306590[];            // Options (options.h): 0: at the title; 0x32: online
 extern uint8_t D_002F88B0[0x30];        // how the game is started (decomp game/setup.c)
 extern uint8_t D_002F88D1[];
@@ -30,6 +31,7 @@ static int conn = -1;
 static char line[512];                  // the server's, as far as it has come
 static int have;
 static char my_name[LOBBY_NAME], my_id[LOBBY_ID];
+static uint32_t title_at;                // the v-blank in which the title asked last
 static bool begins;                     // the server has said "go": the title is to hand over
 
 static void __attribute__((format(printf, 1, 2))) tell(const char *f, ...) {
@@ -94,7 +96,17 @@ void lobby_join(int id) { if (lobby.stage == LOBBY_LIST) tell("JOIN %d", id); }
 void lobby_set(int scenario, int difficulty) { if (lobby.stage == LOBBY_SEATED) tell("SET %d %d", scenario, difficulty); }
 void lobby_me(int character, int ready) { if (lobby.stage == LOBBY_SEATED) tell("ME %d %d", character, ready); }
 void lobby_start(void) { if (lobby.stage == LOBBY_SEATED) tell("START"); }
-int lobby_at_title(void) { return D_00306590[0] == 0; }
+int lobby_at_title(void) { return D_00306590[0] == 0 && title_at && pc_vblank_count - title_at < 60; }
+int lobby_begins(void) { return begins; }
+extern "C" {
+const char *const lobby_scenarios[5] = {"Outbreak", "Below freezing point", "The hive", "Hellfire", "Decisions, decisions"};
+const char *const lobby_difficulties[4] = {"Easy", "Normal", "Hard", "Very hard"};
+const char *const lobby_people[8] = {"Kevin", "Mark", "Jim", "George", "David", "Alyssa", "Yoko", "Cindy"};
+}
+// Whoever begins a scenario by himself leaves the lobby.
+void lobby_vblank(void) {
+    if (lobby.stage != LOBBY_OFF && lobby.stage != LOBBY_MATCH && D_00306590[0] == 1) off("You began a scenario by yourself, so you left the lobby.");
+}
 int lobby_in_match(void) { return lobby.stage == LOBBY_MATCH; }
 
 // "WORD number number ... rest": the numbers, and where the rest begins.
@@ -174,6 +186,7 @@ void lobby_step(void) {
 
 // The title asks (decomp demo/title.c). What the original's lobby sets when it hands over (NETWK.BIN func_00599AE0).
 int pc_online_start(void) {
+    title_at = pc_vblank_count;
     lobby_step();
     if (!begins) return 0;
     begins = false;
