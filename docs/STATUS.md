@@ -1,16 +1,38 @@
-# Where the work stands (2026-12-28)
+# Where the work stands (2026-12-30)
 
 For the next session: read `CLAUDE.md` first, then this. Keep this file current: it replaces a chat's memory.
 
-## Where to go on (2026-12-29, evening)
+## Where to go on (2026-12-30)
 
-Everything is pushed, the user's newest build is `2026-12-29-tested-more`; he hasn't played it (nor the ones since `keyboard-and-mouse`) and wants the work to go on without waiting for him. What he reports comes first when he does.
+Everything is pushed; the user's newest build is `2026-12-30-online` (with `outbreak-server.exe`). He hasn't played the ones since `keyboard-and-mouse` and wants the work to go on
+without waiting for him. What he reports comes first when he does.
 
-1. Third person, what is left: scenario 5 played from start to end (`s5.py` has the steps, no `go5()` that runs them in order yet), scenario 2's pistols 1 and 3 on an enemy. `run/go4.py` plays scenario 4 by itself only as far as room 45 (the pictures); its boss was tested by
-   going straight to room 35. `run/play2.py`, `run/play3.py`: scenarios 2 and 3 whole (`sh keep.sh NAME play3.py`; some four to ten minutes each, output in `live_NAME`).
-2. Then online play: "Missing", 7, in the order given there. Only against a server of our own.
-3. Then voice chat, then File 2.
-After every round of tests: `grep -h "left out\|x87" /tmp/w/g_*/log`. A test that finds nothing hit: first make sure that the shot went off and the target is there (a picture), three wrong conclusions of 2026-12-29 came from that.
+Done on 2026-12-29/30: third person is tested to the end; online play works against our own server; voice chat. What is left, in this order:
+
+1. **Online, still to test or decide.** A match won (only deaths and leaving were tried); four Windows copies; a real line between two computers: `net_may_reach()` lets it connect to
+   127.x.x.x only, so **ask the user before that changes**, and before anything touches Obsrv. Third person and faster doors stay off in a match ("ask first" in OPTIONS.md). NETWORK PLAY opens our own page;
+   the original's lobby (overlay netwk) isn't in C, and Obsrv needs it. The proof that the options "ours alone" change no byte of the messages (OPTIONS.md) was not made.
+2. Voice chat: heard by nobody yet (a test tone was measured). Opus instead of the small coder, UDP instead of TCP, a choice of microphone: when he finds it lacking.
+3. File 2.
+After every round of tests: `grep -h "left out\|x87" /tmp/w/g_*/log`. A test that finds nothing hit: first make sure that the shot went off and the target is there (a picture).
+"isn't a movie we can play" in a log here means that the sparse disc lacks it (partition 2: files 5-10, 23-39 and more), not a fault.
+
+**Online play, how it is built.** `src/lobby.cpp` (F1, page Online; NETWORK PLAY in the title opens it) speaks lines of text with `outbreak-server` (`src/server.cpp`), which hands each packet of a match to the other
+players, unread. From "GO" on the game's own code runs the match: decomp main/netmatch.c, netsess.c, game/netstart.c, playernet.c, othermove.c, enemyother.c, otherroom.c, onlineend.c, overlay netaq. Each console owns its
+player; one owns an enemy; the others follow by pushes, half a second behind, as in the original. In a match nobody can stop the time: the options window leaves the game running and takes the pad away.
+Quicksave, faster doors, smart partners, the partners on the map, third person and the pausing pages are off by themselves (`func_001AF4D0`).
+*Played:* `match.py` (copies of the test build and the server) and `wander.py` (players that walk about, take things, shoot, go through doors; every so often all copies must agree on players, items, flags, enemies):
+scenarios 1 to 5, two to four players, some ten minutes each, 0 differences while playing; to death, the zombie's two minutes, the results' three pages, the save, the title and a second match. A copy killed in play:
+his character falls, the others go on; the same when it is the first player, who runs the enemies: the next one takes them over. A copy frozen (a silent line): out after 19 s. The server holding every packet back 100-160 ms: 0 differences.
+The Windows build under Wine: two copies and the server, by mouse and keyboard, into play side by side.
+`left.py` lists what the build refers to and isn't in C: debug text, a debug camera, names of places (netwk), one enemy that no scenario has.
+
+**Voice chat** (`src/voice.cpp`, voice.h; the page Online; off at the start): a second connection to our server, 16 kHz, 4 bits a sample, 20 ms a packet, 64 kbit/s. Held key B. Loudness by the places the game knows: full to 3 m, muffled behind the
+next door, nothing further, or everybody alike ("As over a radio"). Mute per player, names of who speaks in the corner. *Tested* with a tone in place of the microphone (`voice_tone(440)` in the test build): level by distance, next room, far, radio, mute, off and
+on, both at once, one gone; a recording of 20 s without a gap. The page and opening the microphone under Wine (a silent device). *Not tested:* a real microphone and real speech.
+
+**Third person, finished:** scenario 5 from start to end (Kevin; health kept up by hand; one event set by hand where the tool took another way; both fights with Thanatos: the first won, the second lost once and won with his health lowered by hand to see the ending
+and the staff roll), dying in it; scenario 2's pistols 1 and 3 (`run/hitnear.py`, room 8: hit on the crosshair, nothing beside it).
 
 ## Works
 
@@ -298,12 +320,8 @@ and that everything is remembered. Not tried: the sound by ear.
    2026-12-28 in the morning he had played none of the builds since `keyboard-and-mouse`. What he reports comes first: the camera's speed and distance, partners in the way, 16:9, 60 fps.
    All seven of the list are done. **Next: 7 below, online play. Ask him before anything connects to Obsrv, and Obsrv's staff before that.** Until then only against a server of our own.
    The Windows build of `third-person` under Wine: all five scenarios with random input to v-blank 9000, headless, each ended normally without a warning; the pages, V, mouse, F5, F8 in a window.
-6. Community fixes (`OPTIONS.md`). Third person: scenario 5 played with it, pistols 1 and 3 (the top of this file).
-7. Online. Done: netwk's and demo's "pairs" reviewed; the two lowest layers of main's network library in C (main/avetcp.c, main/netsock.c) and `src/net.cpp`, which answers them with real sockets.
-   `run/nettest.py`: 60 of 60 messages whole through a server on this computer, a closed and a refused connection reported; the same calls from a small Windows program under Wine. **`net_may_reach()` lets it
-   connect to 127.x.x.x only: leave that until the user (and Obsrv's staff) said yes.** Nothing of the game uses it yet: online play does not work.
-   Next, in this order (sizes and why: the decomp's docs/NETWORK.md, "What runs when"): the connection manager (0x1C5430-0x1C6940), the session layer (0x1C7A10-0x1CEE40), overlay netaq, the game's online
-   states (005CE820-005D2390), a small relay of our own to test with; then the lobby.
+6. Community fixes (`OPTIONS.md`).
+7. Online: the top of this file.
 8. File 2. Also: the English intro movie in NETBIO01, and the Japanese button hints still in some pictures.
 
 ## The user's machine
@@ -335,6 +353,12 @@ Plays the test build with the pad, about 700 v-blanks a second without drawing. 
 - Saves made by it: `save_c1` to `save_c5` (after scenario 1 to 5; c5 has Hard).
 - The log of a server (`/tmp/w/g_NAME/log`) names what is missing: read it after each scenario ("left out", "isn't a movie we can play": the sparse disc lacks it).
   Movies: partition 2 of the log is the fifth archive in NETBIO02.DAT (71 files, `NN_x_y.sfd`: message NN), fetched as `mov1.gz`, `mov2.gz`.
+
+- Online: `python3 match.py serve NAME HOW_MANY` keeps so many copies and a server (`SERVER_ARGS="--delay 100 --jitter 60"`, and `m.real = True` for the real speed: at the test's speed a delay looks like minutes and the
+  copies give up); `run/mboot.py` takes them into play (`MSC` scenario 0-4, `MCH` characters); `wander.py`: `wander(seconds, seed)`; `sh run/run4.sh NAME PLAYERS SCENARIO SECONDS SEED` does all of it. In a copy its own character is
+  number = his seat. `GAME_ARGS="--dump-audio /tmp/w/wav_NAME.wav"` records each copy's sound.
+- `decomp/tools/dev/difftest.py ... --set "OFFSET:SIZE=V|V;..." --cov`: puts values where a function looks for its state, and says how much of it ran. "ok" with little run says little.
+- `tools/dev/session/left.py`, `owners.py`: what the build still refers to; addresses that need an "owners" line in `config/f1.json`.
 
 ## Session scripts
 

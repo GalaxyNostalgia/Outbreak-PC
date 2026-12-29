@@ -82,7 +82,7 @@ The vanilla game first (see `STATUS.md`), then these, each a switch (defaults: s
 - **Controllers**: Xbox, PlayStation and third-party ones. `src/pad.c` takes any pad SDL has a mapping for, the first one connected.
   Works: vibration, own buttons, dead zone, mappings from a file, Circle or Cross (B or A) to confirm. Missing: the pad's own button pictures.
 - **Partners**: clearer commands (wait, follow, give me that). **Quicksave** offline. **Subtitles, text size, brightness.**
-- **Proximity voice chat**, after online play: its own connection beside the game's, off by default, push to talk, mute per player.
+- **Proximity voice chat** (done for our own server, 2026-12-30: `src/voice.cpp`, STATUS.md): its own connection beside the game's, off by default, push to talk (B), mute per player.
 
 Not wanted: a new kind of movement, and faster item handling (quick reload, weapon swap, trading). They stay as in the original.
 The original already has camera-relative movement: on the left stick (`game/charmove.c` func_006307E0). The d-pad turns the character.
@@ -111,10 +111,10 @@ three classes when it is written, and the program applies it by itself when a ma
 messages (docs/NETWORK.md of the decomp, the testing plan). The game's steps never go faster than 30 a second online.
 
 **Voice chat (C1) and text (C2)** never touch the game's connection: a second one, from port to port through a small voice server of our own (not
-Obsrv's; a direct connection would show strangers our address). Who hears whom comes from what the game knows already: each player's room and place, sent by
+Obsrv's; a direct connection would show strangers our address; now it is `outbreak-server` itself, which gives each player a secret word for it when a match begins). Who hears whom comes from what the game knows already: each player's room and place, sent by
 every console, so nothing has to be added for it. Volume by distance, muffled from the next room, nothing from far away. Players on a PS2 or
 emulator play in the same match and simply have no voice. Off by default, push to talk, mute per player. Open: how two ports find out that they are in
-the same match without telling anyone else (a key made from the match's data), and who runs the server. Opus (BSD) for the sound, SDL2 for the microphone.
+the same match without telling anyone else (a key made from the match's data), and who runs the server: both only matter on Obsrv. SDL2 for the microphone; a small coder of our own (ADPCM) for the sound, Opus (BSD) if that isn't good enough.
 
 ## The research report (2026-12-25)
 

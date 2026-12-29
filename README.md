@@ -30,7 +30,8 @@ The menus lead into the first scenario: the bar is drawn in 3D and can be walked
 zombies, items, shooting, the map and the doors to the next rooms. Each function decompiled in
 Outbreak-decomp gets the game further. All five scenarios can be played from start to end, with music, speech
 and sound effects, drawn by the graphics card at the window's resolution (or by the processor, as on a PS2). Online play
-and File 2 are still to do.
+works between copies of this port, through its own small server (`outbreak-server`; F1, page Online; for now only on
+one computer), with voice chat. The Obsrv servers and File 2 are still to do.
 
 The English translation, the community's fixes (loading times, widescreen, keyboard chat...) and a
 third-person camera are planned as options: [docs/OPTIONS.md](docs/OPTIONS.md).
