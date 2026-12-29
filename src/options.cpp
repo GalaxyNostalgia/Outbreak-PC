@@ -32,7 +32,7 @@
 namespace {
 SDL_Window *window;
 SDL_Renderer *renderer;
-bool ready, is_open;
+bool ready, is_open, choose_online;        // choose_online: the page "Online" is to be the one that is up, once
 float font_px;                  /* the size the letters were made for */
 Uint32 started;                 /* the first seconds say which key opens it */
 int asking = -1, instead = -1;  /* the action that waits for a key, and the key it replaces (-1: one more) */
@@ -750,6 +750,12 @@ extern "C" void options_init(void *win, void *gl, void *ren) {
 
 extern "C" int options_open(void) { return is_open; }
 extern "C" void options_close(void) { if (is_open) set_open(false); }
+// The title's NETWORK PLAY: the original's leads to the PS2's connection settings, here it's the page "Online".
+extern "C" int pc_online_page(void) {
+    if (!ready) return 0;
+    set_open(choose_online = true);
+    return 1;
+}
 extern "C" int options_live(void) { return is_open && (live || SDL_GetTicks() < live_until); }
 
 extern "C" int options_event(const void *ev) {
@@ -863,11 +869,12 @@ extern "C" void options_draw(void) {
                 ImGui::EndChild();
             } else if (ImGui::BeginTabBar("tabs")) {
                 for (const auto &t : tabs) {
-                    const bool pick = choose_camera && t.show == camera;
+                    const bool pick = (choose_camera && t.show == camera) || (choose_online && t.show == online);
                     if (!ImGui::BeginTabItem(t.name, nullptr, pick ? ImGuiTabItemFlags_SetSelected : 0)) continue;
                     if (!choose_camera) {
                         if (on_camera && t.show != camera) live_wanted = true;          // (coming back to it shows the picture again)
                         on_camera = t.show == camera;
+                        if (on_camera == false && t.show == online) choose_online = false;
                     } else if (pick) {
                         choose_camera = false;
                     }
@@ -895,4 +902,6 @@ extern "C" void options_draw(void) {
     if (renderer) ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
     else ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
+#else
+extern "C" int pc_online_page(void) { return 0; }       // (no window)
 #endif

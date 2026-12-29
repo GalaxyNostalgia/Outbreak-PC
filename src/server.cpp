@@ -1,7 +1,9 @@
 // outbreak-server: a small server for matches between copies of this port. Two jobs: a lobby in lines of text (lobby.h), and then handing each
 // packet of a match to its other players, unread, as the original's servers do. One thread, no files, nothing kept.
 //
-//   outbreak-server [--port 8653] [--listen 127.0.0.1]
+//   outbreak-server [--port 8653] [--listen 127.0.0.1] [--delay MS] [--jitter MS]
+//
+// --delay and --jitter are for tests: a match's packets are held back that long, and up to that much longer, as a real line does.
 //
 // Its lines. From a player: HELLO 1 id name; MAKE scenario difficulty; JOIN room; LEAVE; SET scenario difficulty; ME character ready; START; READY (he has
 // left the title: from now on the connection carries packets). To him: HELLO 1; ROOMS n and n times ROOM room scenario difficulty players name;
@@ -11,7 +13,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <chrono>
 #include <ctime>
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -52,8 +56,10 @@ constexpr size_t kMost = 1 << 18, kPlayers = 200;       // bytes a player may le
 constexpr int kSeats = 4, kLobbyHead = 0x28;
 
 struct Room;
+struct Late { int64_t due; std::string bytes; };
 struct Player {
     Sock s;
+    std::deque<Late> late;                              // packets held back (--delay)
     std::string in, out, name, id, from;
     bool hello = false, ready = false, away = false;    // away: he has left the title, his bytes are packets
     int character = 0;
@@ -68,6 +74,17 @@ struct Room {
 std::vector<std::unique_ptr<Player>> players;
 std::vector<std::unique_ptr<Room>> rooms;
 int next_id = 1;
+int delay = 0, jitter = 0;                              // in milliseconds
+bool again = false;                                     // the last of a room has left the title: what the others sent waits no longer
+
+int64_t now_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+void hand_on(Player &q, const std::string &from, size_t n) {
+    if (!delay && !jitter) return void(q.out.append(from, 0, n));
+    int64_t due = now_ms() + delay + (jitter ? rand() % (jitter + 1) : 0);
+    if (!q.late.empty() && due < q.late.back().due) due = q.late.back().due;    // (the line keeps the order)
+    q.late.push_back({due, from.substr(0, n)});
+}
 
 void note(const char *f, ...) {
     const time_t t = time(nullptr);
@@ -180,7 +197,7 @@ void hears(Player &p, const std::string &s) {
         give(p, "HELLO 1");
         tell_rooms(&p);
     } else if (r && r->match) {
-        if (s == "READY") p.away = true;
+        if (s == "READY") p.away = again = true;
     } else if (sscanf(s.c_str(), "MAKE %d %d", &a, &b) == 2) {
         if (r || !in(a, 0, 4) || !in(b, 0, 3)) return;
         rooms.push_back(std::make_unique<Room>());
@@ -242,7 +259,7 @@ void read_from(Player &p) {
             }
             if (p.in.size() < n) return;
             for (Player *q : p.room->seat)
-                if (q && q != &p) q->out.append(p.in, 0, n);
+                if (q && q != &p) hand_on(*q, p.in, n);
             p.in.erase(0, n);
         } else {
             const size_t e = p.in.find('\n');
@@ -267,7 +284,9 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--port") && i + 1 < argc) port = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--listen") && i + 1 < argc) address = argv[++i];
-        else return fprintf(stderr, "usage: %s [--port 8653] [--listen 127.0.0.1]\n", argv[0]), 2;
+        else if (!strcmp(argv[i], "--delay") && i + 1 < argc) delay = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--jitter") && i + 1 < argc) jitter = atoi(argv[++i]);
+        else return fprintf(stderr, "usage: %s [--port 8653] [--listen 127.0.0.1] [--delay MS] [--jitter MS]\n", argv[0]), 2;
     }
 #ifdef _WIN32
     WSADATA w;
@@ -288,6 +307,7 @@ int main(int argc, char **argv) {
         return fprintf(stderr, "can't listen on %s:%d (is another server running?)\n", address, port), 1;
     unblock(l);
     note("outbreak-server on %s:%d; Ctrl+C ends it", address, port);
+    if (delay || jitter) note("test: packets are held back %d to %d ms", delay, delay + jitter);
     for (;;) {
         fd_set r, o;
         FD_ZERO(&r);
@@ -300,6 +320,9 @@ int main(int argc, char **argv) {
             if (p->s > top) top = p->s;
         }
         timeval t = {1, 0};
+        if (again) t.tv_sec = 0;
+        else if (delay || jitter) t.tv_sec = 0, t.tv_usec = 2000;
+        again = false;
         if (select(static_cast<int>(top) + 1, &r, &o, nullptr, &t) < 0) continue;
         if (FD_ISSET(l, &r)) {
             sockaddr_in who;
@@ -327,6 +350,7 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < players.size(); i++) read_from(*players[i]);
         for (const auto &p : players) {
+            for (const int64_t t0 = p->late.empty() ? 0 : now_ms(); !p->late.empty() && p->late.front().due <= t0; p->late.pop_front()) p->out += p->late.front().bytes;
             while (!p->out.empty()) {
                 const int n = static_cast<int>(send(p->s, p->out.data(), static_cast<int>(p->out.size()), MSG_NOSIGNAL));
                 if (n <= 0) {

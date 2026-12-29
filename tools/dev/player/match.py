@@ -1,4 +1,5 @@
 # match.py: several copies of the game and our own server on this computer, for testing online play. As play.py:
+#   (SERVER_ARGS="--delay 100 --jitter 60" in the environment and m.real = True: as on a slow line)
 #   match.py serve NAME [HOW MANY] [SAVE]     keeps them; match.py do NAME CODE (or - and the code on stdin) runs Python there:
 #   G (the copies), P (their players), both(n, *buttons of each) lets all of them run n v-blanks side by side, start(scenario, difficulty, characters).
 import os, socket, subprocess, sys, time
@@ -10,12 +11,12 @@ class Match:
     def __init__(self, name, n=2, save='save_c5'):
         self.port = PORT + os.getpid() % 1000
         self.slog = open('/tmp/w/server_%s.log' % name, 'wb')
-        self.server = subprocess.Popen([PC + '/build/trace32/outbreak-server', '--port', str(self.port)], stdout=self.slog, stderr=self.slog)
+        self.server = subprocess.Popen([PC + '/build/trace32/outbreak-server', '--port', str(self.port), *os.environ.get('SERVER_ARGS', '').split()], stdout=self.slog, stderr=self.slog)
         self.G = [Game('%s%d' % (name, i), save) for i in range(n)]; self.P = [play.Player(g) for g in self.G]
         for i, p in enumerate(self.P): p.me += i * 0x10E0               # (in his own copy too he is player i)
         for g in self.G: g.draw(0)
         for i, g in enumerate(self.G): g.run = self.runner(i)       # what one player does (go(), take()...) lets the others go on too
-        self.step = 2
+        self.step = 2; self.real = False; self.due = 0
     def both(self, n=1, *pads):                 # pads: one tuple of buttons for each copy, or (buttons, stick)
         pads = list(pads) + [()] * (len(self.G) - len(pads))
         while n > 0:
@@ -28,7 +29,9 @@ class Match:
                 for b in p: m |= B[b]
                 g.c.sendall(('run %d %x %d %d\n' % (k, m, *stick)).encode()); on.append(g)
             for g in on: g.vb = int(g.line().split()[1])
-            time.sleep(.0004)                   # the server's turn
+            if self.real:                       # at the real speed (with a server that holds packets back)
+                self.due = max(self.due + k / 60, time.time() - .1); time.sleep(max(0, self.due - time.time()))
+            else: time.sleep(.0004)             # the server's turn
     def runner(self, i):
         def run(n=1, *btn, stick=None):
             if self.G[i].limit and time.time() > self.G[i].limit: raise TimeoutError('this took too long')

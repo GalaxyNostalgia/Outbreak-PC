@@ -1,4 +1,5 @@
 #include "quicksave.h"
+#include "lobby.h"
 #include "log.h"
 #include "settings.h"
 
@@ -100,7 +101,7 @@ const char *quick_can_save(void) {
     if (me[8] != 1 || me[9] >= 12) return "Not in the middle of an action. Stand still for a moment.";
     return NULL;
 }
-int quick_can_load(void) { return !g_stage && !settings.original && (D_00306590[0] == 0 || (D_0048BF60[0] == 2 && func_001AF4D0() && !D_0048BF60[0x28])); }
+int quick_can_load(void) { return !g_stage && !lobby_seated() && !settings.original && (D_00306590[0] == 0 || (D_0048BF60[0] == 2 && func_001AF4D0() && !D_0048BF60[0x28])); }
 
 int quick_save(int slot) {
     static QuickFile f;

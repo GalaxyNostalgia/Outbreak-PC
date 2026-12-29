@@ -36,6 +36,7 @@ void lobby_start(void);
 void lobby_step(void);                  /* now and then: takes what the server says */
 int lobby_at_title(void);               /* 1: nothing is being played: a match could begin */
 int lobby_in_match(void);
+int lobby_seated(void);                 /* 1: in a room, or in its match */
 int lobby_begins(void);                 /* the server has begun a match: the title is to go on */
 void lobby_vblank(void);
 extern const char *const lobby_scenarios[5], *const lobby_difficulties[4], *const lobby_people[8];

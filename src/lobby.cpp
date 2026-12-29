@@ -97,6 +97,7 @@ void lobby_set(int scenario, int difficulty) { if (lobby.stage == LOBBY_SEATED) 
 void lobby_me(int character, int ready) { if (lobby.stage == LOBBY_SEATED) tell("ME %d %d", character, ready); }
 void lobby_start(void) { if (lobby.stage == LOBBY_SEATED) tell("START"); }
 int lobby_at_title(void) { return D_00306590[0] == 0 && title_at && pc_vblank_count - title_at < 60; }
+int lobby_seated(void) { return lobby.stage >= LOBBY_SEATED; }
 int lobby_begins(void) { return begins; }
 extern "C" {
 const char *const lobby_scenarios[5] = {"Outbreak", "Below freezing point", "The hive", "Hellfire", "Decisions, decisions"};
