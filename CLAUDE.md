@@ -106,7 +106,7 @@ After adding or changing C, run `python3 -I tools/dev/protocheck.py ../outbreak-
 prototypes that work on the PS2 (floats have their own registers; small results come back
 extended) but hand the x86 function the wrong arguments or read garbage. Declare a caller's
 `s32` result of a function that returns less as `ret_s8` ... `ret_u16` (common.h) when the real
-type doesn't match. Seven harmless ones are left.
+type doesn't match. Thirteen are left (2026-12-29; none new since the limb test, not each looked at again).
 
 Matching is preferred but progress matters more: give a function one or two real attempts, then
 wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NON_MATCHING code).

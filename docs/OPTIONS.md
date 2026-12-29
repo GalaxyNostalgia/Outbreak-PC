@@ -214,7 +214,9 @@ next (shots.c func_00552BF0, attack + 0x100) a cone (func_005AB3C0: 200 wide at 
 - **Aimed with the mouse (or keys):** the line is 1 thin along the middle of the picture, and the cone hits nobody; it only makes the mark on the wall. `pc_exact_shots()`.
 - **Aimed with a controller:** as in the original, but with the line 8 thick instead of 24. Who holds the aim button decides (`camera3_by_pad`, set in pad.c), not what moved last.
 - Shotguns (weapons 12-14): their line is but 100 long, and the cone (400 wide at 800) is their spread: unchanged. Launchers (Shot.kind 0xF): unchanged. Fixed cameras, partners, online: unchanged.
-- An enemy is a few balls to the game (three for a zombie, 25-32 thick): a hit counts up to about a hand beside his body, but not on hands, feet or wing tips.
+- An enemy is a few balls to the game (three for a zombie, 25-32 thick), on his head and trunk: a hit counts up to about a hand beside his body there. Legs, lower arms and hands have none; the original's cone made up for that.
+  So a shot aimed with the mouse that meets no ball is tested against the limbs too (2026-12-29; hits.c `limb_on()`): the line from each bone to its parent, 7 thick (Thanatos 13), hands and feet a little longer. It counts as a hit
+  on the nearest ball, so damage and reactions stay the game's own. Wing tips, the edges of fins and finger tips still don't count. Only with `no_help()`: controller, fixed cameras, partners and online are as before.
 
 ## Order
 
