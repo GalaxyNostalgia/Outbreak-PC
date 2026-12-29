@@ -7,6 +7,7 @@
 // Until the user and Obsrv's staff have said yes, nothing may leave this computer: addresses other than 127.x.x.x are refused (net_may_reach).
 #include "net.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 
@@ -65,7 +66,7 @@ struct Conn {
     bool used;
     Sock s;
     int state;
-    uint8_t out[16384];                 // what the system hasn't taken yet
+    uint8_t out[8192];                  // what the system hasn't taken yet (as much as the PS2's library: the match sends only while most of it is free)
     uint32_t nout;
 };
 Conn conns[8];
@@ -271,6 +272,13 @@ extern "C" void pc_rest(int lines) {
 #else
     usleep(static_cast<useconds_t>(lines) * 64);
 #endif
+}
+
+// The match's clock (decomp main/netsess.c): on a PS2 a count of the screen's lines.
+extern "C" float pc_seconds() {
+    using namespace std::chrono;
+    static const steady_clock::time_point start = steady_clock::now();
+    return duration_cast<duration<float>>(steady_clock::now() - start).count();
 }
 
 extern "C" int net_may_reach(uint32_t addr) { return (ntohl(addr) >> 24) == 127; }
