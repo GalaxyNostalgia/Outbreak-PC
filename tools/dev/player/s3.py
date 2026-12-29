@@ -121,7 +121,21 @@ def follow(to, most=300):                   # keeps ahead of the leech until it 
             try: P.go(5800, max(t['pos'][2] - 950, 3900), near=60, fear=0, limit=240, tries=1)
             except Stuck: pass
         else: g.run(10)
+def crossed(z):                             # the same in third person: the crosshair on it
+    hang = lambda: next((t for t in P.things() if t['kind'] == 0x3a and abs(t['pos'][2] - z) < 9 and t['act'][0] == 1), None)
+    for k in range(6):
+        t = hang()
+        if not t: return True
+        n = g.rd(t['a'] + 0x1e0, 'B'); q = g.rd(g.rd(t['a'] + 0x1dc, 'I'), '3f') if n else t['pos']
+        def on(m, *b):
+            for i in range(m):
+                c = g.rd(g.addr('camera3_state') + 64, '3f'); d = [q[j] - c[j] for j in range(3)]
+                P.look3(math.atan2(d[0], d[2]), math.atan2(d[1], math.hypot(d[0], d[2]))); g.run(2, 'R1', *b)
+        P.face(5797, z, 0x200); on(24); on(2, 'CIRCLE'); on(13)
+        if P.held(): P.shake()
+    return not hang()
 def upshot(z, b='UP'):                      # aims up at what hangs at z, and fires
+    if P.third: return crossed(z)
     for k in range(4):
         P.face(5797, z, 0x200)
         for i in range(20):
@@ -148,6 +162,7 @@ def pipe(z, b='UP'):                        # it comes below the pipe: we break 
     if b:
         if abs(z - P.pos()[2] - 600) > 45: P.go(5800, z - 600, near=30, fear=0, limit=300, tries=2)     # (from further away the shot goes too low)
         upshot(z, b)
+    elif P.third: crossed(z)
     else: P.shoot(next(t for t in P.things() if t['set'] == 59), n=3, r=2000)
     g.run(40)
 def rest():                                 # the last of it with the handgun
@@ -159,6 +174,9 @@ def rest():                                 # the last of it with the handgun
         if P.rounds() <= 0 and has(250): guns(0)
         d = t['pos'][2] - P.pos()[2]
         if d < 520 and P.pos()[2] > 4300: follow(0, 1)
+        elif d > 850 and P.rounds() > 0:    # (a bullet goes 1000 far)
+            try: P.go(5800, t['pos'][2] - 700, near=60, fear=0, limit=240, tries=1)
+            except Stuck: g.run(10)
         elif P.rounds() > 0 and t['act'][1] not in (4, 5) and t['act'][0] in (1, 2): P.shoot(t, n=1, r=2000)
         else: g.run(10)
 def boss3():                                # the steam pipes and the tank do most of it
@@ -183,7 +201,9 @@ def trade(id, out):                         # with full pockets: takes id, givin
 def heat(): lure()
 def go3(start=0, end=None):                 # all of it, from the start of play (boot(False, 2) with a save that has it) to the leech's end
     def leave(): leeches(codes()[0])
-    def spray(): clear(700, 4); fetch(309); P.use(309)
+    def spray():                            # (a partner may have taken it)
+        clear(700, 4)
+        if any(t['owner'] == 0 and t['id'] == 309 for t in P.items()): fetch(309); P.use(309)
     def b2(): lift(30); P.door(31); P.door(32)
     parts((ward, doctor, key1, spray, blood, down, leave, chain, chain2, b2, heat, key2, key3, boat, boss3)[start:end])
 def out(): P.go(5800, 12200, near=60, fear=0, limit=9000); until(lambda: P.state()[0] != 2, 100, 10, 'UP', 'CROSS')

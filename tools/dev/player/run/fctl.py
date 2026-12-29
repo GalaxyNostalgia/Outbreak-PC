@@ -1,4 +1,3 @@
-# The boss of scenario 2 room 32: when the game lets Kevin fire (its entrance scene takes the pad away)
 def fctl():
     for r in rooms(2):
         if r!=32: continue

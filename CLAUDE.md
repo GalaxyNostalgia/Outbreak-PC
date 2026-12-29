@@ -429,3 +429,5 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - A loop counter's width: `s8 i` over a table that one scenario makes longer than 127 lost that scenario's key items (roomitems.c func_00561720; `slti` on a register that was never
   sign-extended says `s32`). `gcc -m32 -fsyntax-only -Iinclude -DNON_MATCHING -Wtype-limits file.c` finds counters that can't reach their limit.
 - A comment on a script op can have it the wrong way round (0x164 turned enemy groups *on*): check who reads the bit before trusting it.
+- `func_00191A70` is the absolute value, not a square root; a distance is `func_001916E0(a, b)`. Never call a libm function in the game's files without a declaration (the build stops at it since 2026-12-29).
+- The game's log says "left out: ..." when a run meets a function that isn't in C; the special move of a character nobody had played was one. `grep -h "left out\|x87" /tmp/w/g_*/log` after every round of tests.

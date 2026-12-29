@@ -111,6 +111,21 @@ but the shadow beside his feet, and the zone at 200 and 430 is about as narrow a
 - Rats (04) and cocoons (26) have no balls and can't be shot, as in the original. **Not tested:** the horde kinds 11 and 25; bosses fought to the end with exact aiming (scenarios 2 and 4 were played to their ends before, with the help on); real Windows, a real controller.
 - Open, seen only in an artificial test: with all 128 enemy groups of scenario 3 switched on at once, room 9 crashes while it loads motions (func_001D46C0 from func_001D4880, func_00191ED0 gets no memory or a bad handle). With its own groups, or 0-9, or 10-29, it doesn't. Cause not found.
 
+**More testing without the user (2026-12-29, evening; build `2026-12-29-tested-more`).**
+- **A fault of the same day's limb test, found by the x87 warning in a log:** `limb_on()` called `sqrtf()` without a declaration, so it got garbage for a limb's length and left a float on the stack at every limb. It worked by luck in the Linux build;
+  build `2026-12-29-all-enemies` has it. Fixed (the game's own distance function). It got through because `-w` in CMakeLists.txt switched `-Werror=implicit-function-declaration` off; now such a call stops the build, and the 49 others there were
+  (none harmful, each compared with its definition) are declared, under PLATFORM_PC. How it was found: `tools/dev/x87/hook.c`, built with `-finstrument-functions` for the game's C files (its .o in CMAKE_EXE_LINKER_FLAGS), names the function after which something is left.
+- After the fix, points on the drawn body that hit: spider 30/36, wasp 16/16, shark 21/26, lurker 22/22, leech 35/35, licker boss 29/29, licker 28/34, hunter 34/39, giant moth 27/36, larva 33/34, leech man 30/35, crow 38/38, Thanatos 24/25 (the misses: shadow, finger tips, edges).
+- **David's own attack did nothing** (the dash button while aiming: he throws one of his 12 tools, item 408): func_005C5560 and func_005814A0 weren't in C, and the stub for the first said so only in the log. Both are in now (attack.c, difftest 400 of 400): 250 damage, one tool less.
+  The own moves and own items of all eight characters were tried (`run/all8.py`): nothing else missing.
+- Bosses with exact aiming (`run/duel.py`, `s3.py`, health and rounds refilled): the big flea 21 shots, 21 hits, dead; the licker boss 10 of 10, dead; Thanatos in room 72 dead (the 3 misses were from over 1000 away, a bullet's reach); **scenario 3 played to SCENARIO CLEAR in third person**, the giant leech
+  included (before, the script aimed at the pipes with UP, which does nothing in third person, and shot from 1800 away). Scenario 2 played to its end again (the locomotive did most of it).
+- Every gun on a zombie at 230 and 450, the crosshair on him and 120 beside him (`run/hitall.py`): 0, 8, 10, 14, 20, 23, 25 hit on him and not beside; 11 spreads. Not measured: 1 and 3 (scenario 2's), 28 (a spray, short reach), 32.
+- Memory (`run/mem.py`): the crash of room 9 with 99 enemy groups at once is the game's 14 MB for models and motions running full (13.4 with 20 groups). In all rooms of the five scenarios as they are at least 1.27 MB stay free (scenario 1, room 14); 30 trips between two rooms leak nothing.
+- The horde (kinds 11, 25) is scenery far behind the barricade, never a target.
+- Seen, left as it is: smoke and fire are flat sheets; in third person one can cut through Kevin with a hard edge (scenario 4, room 35, at the door).
+- Still not in C, only for online: func_006321D0 (a character pushed by another player's messages, 800 instructions), enemynet's 0060D780, 00605A10, 00577EE0, 0060EF90, gametask's 005CE900, 005CF250, 005D2390.
+
 ## The order the user chose (2026-12-24)
 
 The vanilla game first: **1. sound (done, to be heard), 2. the missing visual effects (done, see below), 3. every scenario played through in order (done), 4. the graphics card renderer (in, and works on the user's card).** Then the
@@ -269,7 +284,7 @@ and that everything is remembered. Not tried: the sound by ear.
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
    The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), 3. waiting times (done: doors, offline; the rest has none), 4. smarter partners (following and calls done, offline only), 5. the map shows partners and key items, text size (done; brightness and six subtitle settings are in the game's own options), 6. quicksave and pause (done, offline only),
    7. third-person camera with a crosshair (done, second round done). 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
-   His newest build: `2026-12-29-all-enemies` (before it `2026-12-28-exact-aiming`, `2026-12-28-camera-page`, `2026-12-28-third-person-2`, `2026-12-28-third-person`), in outbreak-pc-test on his PC (it has everything of the `doors-and-partners` zip from the chat too), with his save after scenario 1 (md5 0b801f31...). On
+   His newest build: `2026-12-29-tested-more` (before it `2026-12-29-all-enemies`, `2026-12-28-exact-aiming`, `2026-12-28-camera-page`, `2026-12-28-third-person-2`, `2026-12-28-third-person`), in outbreak-pc-test on his PC (it has everything of the `doors-and-partners` zip from the chat too), with his save after scenario 1 (md5 0b801f31...). On
    2026-12-28 in the morning he had played none of the builds since `keyboard-and-mouse`. What he reports comes first: the camera's speed and distance, partners in the way, 16:9, 60 fps.
    All seven of the list are done. **Next: 7 below, online play. Ask him before anything connects to Obsrv, and Obsrv's staff before that.** Until then only against a server of our own.
    The Windows build of `third-person` under Wine: all five scenarios with random input to v-blank 9000, headless, each ended normally without a warning; the pages, V, mouse, F5, F8 in a window.

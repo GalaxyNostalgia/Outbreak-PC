@@ -3,6 +3,7 @@ exec(open('/tmp/w/boots.py').read(),globals()); LIMIT=100000; g.limit=0
 import os; os.makedirs('/tmp/w/way',exist_ok=True); NS=[0]; ON=[0,0]
 def mark(n):
     g.snap(n); NS[0]+=1; g.draw(1); g.run(6); g.shot('/tmp/w/way/s%d_%02d_%s.png'%(K,NS[0],n),(480,360)); g.draw(0); a=g.rd('pc_vblank_count','I')-g.rd(C3,'I')
+    assert g.rd('g_by_pad','i')==0        # (aimed with the mouse: no help)
     print('*',n,'room',P.room(),'vb',g.vb,'hp',P.hp(),'third person %s'%('on' if a<6 else 'OFF %d'%a),flush=True)
 def partners(on): g.w(g.addr('settings')+80+4*8,'i',on)
 def helped(low=1200):       # his health never runs out: these runs are about the camera, not about the fights

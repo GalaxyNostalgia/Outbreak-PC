@@ -1,0 +1,1 @@
+cd /tmp/w; sh srv.sh $1 save_c5; echo "NAME='$1'; exec(open('/tmp/w/hitall.py').read(),globals()); GROUPS[0]=range(20) if $2==3 else range(99); g.limit=time.time()+500; hitall($2,$3)" | timeout 560 ./pl $1 > ha_$1.txt 2>&1; sh stop.sh $1; echo done >> ha_$1.txt

@@ -1,6 +1,8 @@
 # s4.py: scenario 4 (hellfire) played from its start to its end, as a player would (after s1.py, s2.py and s3.py: their helpers)
 def start4():                               # through the hole beside the door to the boiler room: the fireman and his radio; what he had
-    fetch(300); P.go(8549, 11040, near=24); P.turn(0, 0x100); until(lambda: P.room() == 28, 60, 10, 'UP'); g.run(60); P.wait(); fetch(103)
+    try: fetch(300)                         # (a partner may have taken it)
+    except (Stuck, StopIteration): pass
+    P.go(8549, 11040, near=24); P.turn(0, 0x100); until(lambda: P.room() == 28, 60, 10, 'UP'); g.run(60); P.wait(); fetch(103)
     touch(next(z for z in P.zones() if z['kind'] == 3 and z['p'][0] == 286)); until(lambda: 'e286' in P.flags(), 60, 10); until(lambda: P.state()[0] == 2, 600, 20); g.run(60); P.wait(); fetch(10206)
 def tag():                                  # up the ladder for the other fireman's tag, and down again (once we have left the room it is broken)
     climb(7860, 11654, -0x4000); fetch(10207); climb(7680, 11654, 0x4000, 'DOWN')

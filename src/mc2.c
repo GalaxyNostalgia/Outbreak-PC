@@ -13,6 +13,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <time.h>
+#include <unistd.h>
 #ifdef _WIN32
 #include <direct.h>
 #define mkdir_(p) _mkdir(p)
