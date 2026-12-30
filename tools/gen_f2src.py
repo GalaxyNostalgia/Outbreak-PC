@@ -36,6 +36,8 @@ class Names:
             for line in p.read_text().splitlines():
                 if m := re.match(r"(\w+) (func_\w+)(?: (\w+)|$)", line):
                     a = int(m[2][5:], 16)
+                    if kind == "shared" and m[1] not in self.named and a in self.named.values():
+                        continue                                      # (tiny functions look alike: the map knows whose place it is)
                     if m[1].startswith("func_"):
                         self.func[int(m[1][5:], 16)] = a
                     self.named[m[1]] = a
@@ -137,14 +139,17 @@ def main():
         ok = {f"func_{int(n[5:], 16):08X}" for n in names[t].right if n.startswith("func_")}
         if a.all:
             ok |= {f"func_{x:08X}" for x in names[t].func}
+        # what stands in a file for File 2 alone (f2*.c) is right, and takes the place of File 1's own
+        ours = {f"func_{int(x, 16):08X}" for c in d.glob("f2*.c") for x in re.findall(r"(?m)^[a-zA-Z][\w \*]*?\bfunc_([0-9A-F]{8})\([^;{}]*\)\s*\{", c.read_text())}
         for c in sorted(d.rglob("*.c")):
             if c.name[0] == "_":                                      # (a tool's, of the moment)
                 continue
             text = B.moved(c.read_text())
+            here = c.name.startswith("f2")
 
             def define(m):
                 n = f"func_{int(m[2][5:], 16):08X}"
-                if n in ok:
+                if here or n in ok and n not in ours:
                     return m[0]
                 left.append((t, c.name, n))
                 # (who calls it below calls File 2's: say what it looks like)

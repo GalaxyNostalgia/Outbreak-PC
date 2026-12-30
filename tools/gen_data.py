@@ -265,6 +265,8 @@ def main():
                     cands = [x for x in targets if x.owns(addr)]
                     if r in owners_cfg:
                         cands = [x for x in targets if x.name == owners_cfg[r]]
+                    elif r.startswith("func_") and len(q := [x for x in cands if any(k in ("glabel", "alabel") for k, _ in x.labels.get(addr, []))]) == 1:
+                        cands = q                                   # (only one of them has a function there)
                     elif len(cands) > 1:
                         # several overlays share the address: the in-game ones win (config "prefer")
                         pref = [x for p in cfg.get("prefer", []) for x in cands if x.name == p]

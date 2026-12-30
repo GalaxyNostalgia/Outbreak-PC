@@ -31,6 +31,7 @@ void MWo3_Init(void *image, int32_t size) {
         log_info("overlay: %s started", o->name);
         return;
     }
+    if (!strncmp((const char *)image + 0x20, "insdnas", 7)) return;   /* File 2 always loads the DNAS check for a game on the hard disk; the port answers it itself */
     log_error("overlay: id %u (%.16s) isn't linked into this build; add it to config/<game>.json \"overlays\"",
               id, (const char *)image + 0x20);
 }

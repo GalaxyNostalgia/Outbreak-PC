@@ -1,6 +1,6 @@
 # one.sh target file.c [func]: File 2's difftest of one file, written into tested.txt
 cd /home/claude/outbreak-decomp; t=$1; f=$2
-python3 -I tools/dev/difftest.py $t --f2 --all --file $f ${3:+--func $3} -n 100 --json /tmp/w/one.json $4 2>&1 | cut -c1-${W:-220} | grep -v " skip\|absent"
+python3 -I tools/dev/difftest.py $t --f2 --all --file $f ${3:+--func $3} -n ${NR:-100} --json /tmp/w/one.json $4 2>&1 | cut -c1-${W:-220} | grep -v " skip\|absent"
 python3 - $t <<'P'
 import json,re,sys
 t=sys.argv[1]; p=f'/home/claude/outbreak-decomp/config/SLPM_656.92/{t}.tested.txt'; L=open(p).read().splitlines()
