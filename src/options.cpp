@@ -807,7 +807,11 @@ extern "C" void options_close(void) { if (is_open) set_open(false); }
 // The title's NETWORK PLAY: the original's leads to the PS2's connection settings, here it's the page "Online".
 extern "C" int pc_online_page(void) {
     if (!ready) return 0;
+#ifdef VERSION_F2
+    display_message("Biohazard Outbreak File 2", "Network play of File 2 isn't made yet in this build.");     // (its overlay netwk)
+#else
     set_open(choose_online = true);
+#endif
     return 1;
 }
 extern "C" int options_live(void) { return is_open && (live || SDL_GetTicks() < live_until); }
@@ -930,7 +934,11 @@ extern "C" void options_draw(void) {
         bool keep = true;
         if (ImGui::Begin("OPTIONS", &keep, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse)) {
             static const struct { const char *name; void (*show)(); } tabs[] = {
-                {"Picture", picture}, {"Improvements", improved}, {"Camera", camera}, {"Saving and pause", saves}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller}, {"Online", online}};
+                {"Picture", picture}, {"Improvements", improved}, {"Camera", camera}, {"Saving and pause", saves}, {"Sound", sound}, {"Keyboard and mouse", keyboard}, {"Controller", controller},
+#ifndef VERSION_F2
+                {"Online", online},
+#endif
+                };
             const float foot = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
             if (live) {
                 note("Drag beside this window, or use the right stick, to look round.");

@@ -505,6 +505,16 @@ void display_vsync(void) {
 #endif
 }
 
+void display_message(const char *title, const char *text) {
+#ifdef HAVE_SDL2
+    if (!g_win) return;
+    SDL_SetWindowFullscreen(g_win, 0);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, title, text, g_win);
+#else
+    (void)title, (void)text;
+#endif
+}
+
 void display_hold(const char *why) {
     int w, h;
     if (!grab(&w, &h)) return;

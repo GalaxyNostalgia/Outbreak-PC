@@ -75,6 +75,12 @@ int sceClose(int fd) {
     return 0;
 }
 
+/* only the installation on a hard disc writes files this way (File 2's code names it) */
+int sceWrite(int fd, const void *buf, int size) {
+    (void)fd; (void)buf; (void)size;
+    return SCE_EBADF;
+}
+
 int sceLseek(int fd, int offset, int whence) {
     if (fd < 0 || fd >= MAX_FD || !g_fd[fd].used) return SCE_EBADF;
     Fd *f = &g_fd[fd];

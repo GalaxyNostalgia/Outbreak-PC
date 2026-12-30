@@ -1,0 +1,2 @@
+# bt.sh input : crash backtrace of the snapshot build
+mkdir -p /tmp/w/bt/s; cd /tmp/w/bt; OUTBREAK_STOP=${2:-9000} timeout 300 gdb -q -batch -ex "set pagination off" -ex "handle SIGUSR1 SIGUSR2 nostop noprint" -ex run -ex "bt ${BT:-8}" -ex "info locals" -ex "x/6i \$pc-12" --args ${BIN:-/tmp/w/win/bl/outbreak-f2} --fast --input $1 --saves /tmp/w/bt/s ~/outbreak-work/f2disc 2>&1 | grep -v "ld.so\|New Thread\|Thread debugging\|libthread\|^\[info\]\|display: wrote" | tail -${N:-30} | cut -c1-200

@@ -16,6 +16,7 @@ void display_vsync(void);
 /* The game stopped (unimplemented function): keep the last picture up until the window
    is closed; headless, write it to the dump folder. */
 void display_hold(const char *why);
+void display_message(const char *title, const char *text);      /* a message box, if there is a window */
 
 /* For the options window. */
 int display_has_gpu(void);              /* it can be chosen in this run */

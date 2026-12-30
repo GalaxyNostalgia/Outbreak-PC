@@ -36,8 +36,17 @@ int func_001A87F0(int argc, char **argv);      /* the game's main() */
 void pc_mc2_set_dir(const char *dir);             /* mc2.c: where memory card saves go */
 
 static int keep_going;          /* --keep-going */
+static int tell_missing;        /* --tell-missing: a part that isn't made yet says so and closes (File 2's first builds) */
 
 void pc_unimplemented(const char *name) {
+    if (tell_missing && (!strncmp(name, "game__", 6) || !strncmp(name, "netwk__", 7) || !strncmp(name, "single__", 8))) {
+        log_error("not made yet: %s (v-blank %u)", name, pc_vblank_count);
+        fflush(stderr);
+        display_message("Biohazard Outbreak File 2", name[0] == 'n'
+            ? "Network play of File 2 isn't made yet in this build.\n\nThe game closes now."
+            : "The scenarios of File 2 can't be played yet in this build.\n\nThe game closes now.");
+        exit(3);
+    }
     if (keep_going) {           /* leave it out, naming each one once */
         static const char *seen[2048];
         static int n;
@@ -109,6 +118,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--test")) test = 1;
         else if (!strcmp(argv[i], "--headless")) headless = 1;
         else if (!strcmp(argv[i], "--keep-going")) keep_going = 1;
+        else if (!strcmp(argv[i], "--tell-missing")) tell_missing = 1;
         else if (!strcmp(argv[i], "--dump-frames") && i + 1 < argc) dump = argv[++i];
         else if (!strcmp(argv[i], "--dump-audio") && i + 1 < argc) wav = argv[++i];
         else if (!strcmp(argv[i], "--saves") && i + 1 < argc) {

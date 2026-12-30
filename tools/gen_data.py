@@ -123,6 +123,9 @@ def c_symbols(src_dir):
     for f in sorted(src_dir.rglob("*.c")):
         t = f.relative_to(src_dir).parts[0]
         text = f.read_text()
+        if src_dir.name == "SLPM_654.28":                             # (what was written for File 2 alone names File 2's addresses)
+            if f.name.startswith("f2") and text.startswith('#include "common.h"\n#ifdef VERSION_F2\n'): continue
+            text = re.sub(r"(?ms)^#else       /\* \(File 2: a first draft.*?^#endif", "", text)
         defined[t] |= set(CDEF.findall(text))
         # several alike written with a macro: PLAN5(func_0082DA40), NPC_STATES(func_..., func_...)
         defined[t] |= set(re.findall(r"^[A-Z][A-Z0-9_]*\((func_[0-9A-F]{8})\b", text, re.M))
@@ -267,6 +270,11 @@ def main():
                         cands = [x for x in targets if x.name == owners_cfg[r]]
                     elif r.startswith("func_") and len(q := [x for x in cands if any(k in ("glabel", "alabel") for k, _ in x.labels.get(addr, []))]) == 1:
                         cands = q                                   # (only one of them has a function there)
+                    elif r.startswith("D_") and len(q := [x for x in cands if any(k == "dlabel" for k, _ in x.labels.get(addr, []))]) == 1:
+                        cands = q                                   # (or data)
+                    elif r.startswith("D_") and len(cands) > 1 and 0 < len(q := [x for x in cands if not x.text[0] <= addr < x.text[1]]) < len(cands):
+                        pref = [x for p in cfg.get("prefer", []) for x in q if x.name == p]
+                        cands = pref[:1] or q                       # (not in the middle of another one's code)
                     elif len(cands) > 1:
                         # several overlays share the address: the in-game ones win (config "prefer")
                         pref = [x for p in cfg.get("prefer", []) for x in cands if x.name == p]
