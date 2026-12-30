@@ -68,6 +68,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--decomp", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--all", action="store_true", help="every function under File 2's name, right or not (for the decomp's difftest.py --f2)")
     a = ap.parse_args()
     D = a.decomp.resolve()
     sys.path.insert(0, str(D / "tools"))
@@ -90,7 +91,7 @@ def main():
         if text_name in owners and t in ("main", "submain"):
             order = [owners[text_name]] + order
         if a < 0x540000:
-            order = ["main", "submain"]
+            order = ["main", "submain", t]
         for guess in (False, True):
             for o in order:
                 r = names[o].find(a, guess and kind == "D" and (a >= 0x540000 or o == "main"))
@@ -130,7 +131,11 @@ def main():
         if not d.exists():
             continue
         ok = {f"func_{int(n[5:], 16):08X}" for n in names[t].right if n.startswith("func_")}
+        if a.all:
+            ok |= {f"func_{x:08X}" for x in names[t].func}
         for c in sorted(d.rglob("*.c")):
+            if c.name[0] == "_":                                      # (a tool's, of the moment)
+                continue
             text = B.moved(c.read_text())
 
             def define(m):
