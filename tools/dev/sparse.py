@@ -1,11 +1,12 @@
-"""sparse.py need READLOG | apply BLOB IDX: a sparse copy of the disc ($OUTBREAK_WORK/f1disc).
+"""sparse.py need READLOG | apply BLOB IDX: a sparse copy of the disc ($OUTBREAK_WORK/f1disc; File 2's: OUTBREAK_DISC=f2disc).
 
 The NETBIO archives are huge; only the parts the game has read are filled in. `need` lists the
 parts a run's read log (OUTBREAK_READLOG) touched that aren't there yet (merged, 2 KB aligned);
 `apply` writes a fetched blob (from fetch_ranges.py) into place."""
 import sys,os,json
-W=os.environ.get('OUTBREAK_WORK', os.path.expanduser('~/outbreak-work')); D=W+'/f1disc'; H=W+'/f1disc.have.json'
-have=json.load(open(H)) if os.path.exists(H) else {n:[[0,16<<20]] for n in ('NETBIO00.DAT','NETBIO01.DAT','NETBIO02.DAT')}
+W=os.environ.get('OUTBREAK_WORK', os.path.expanduser('~/outbreak-work')); N=os.environ.get('OUTBREAK_DISC','f1disc'); D=W+'/'+N; H=D+'.have.json'
+have=json.load(open(H)) if os.path.exists(H) else {n:[[0,16<<20]] for n in ('NETBIO00.DAT','NETBIO01.DAT','NETBIO02.DAT')} if N=='f1disc' else {}
+# (File 2 has more big files, in BIN; what is there is written down for every file)
 def sub(a,b,ranges):
     out=[[a,b]]
     for x,y in ranges:
@@ -22,13 +23,18 @@ def merge(r,gap=0):
         if m and a<=m[-1][1]+gap: m[-1][1]=max(m[-1][1],b)
         else: m.append([a,b])
     return m
-if sys.argv[1]=='need':
+if sys.argv[1]=='new':       # new TOC ("FILE place size" per line): empty files of the right sizes
+    for l in open(sys.argv[2]):
+        n,_,s=l.split(); os.makedirs(os.path.dirname(D+'/'+n),exist_ok=True)
+        if not os.path.exists(D+'/'+n): open(D+'/'+n,'wb').truncate(int(s))
+elif sys.argv[1]=='need':
     want={}
     for l in open(sys.argv[2]):
         n,o,s=l.split(); 
-        if not n.startswith('NETBIO'): continue
-        o,s=int(o),int(s); a=o&~2047; b=(o+s+2047)&~2047
-        for p,q in sub(a,b,have.get(n,[])): want.setdefault(n,[]).append([p,q])
+        if not n.startswith('NETBIO') and N=='f1disc': continue
+        o,s=int(o),int(s); a=o&~2047; b=min((o+s+2047)&~2047, os.path.getsize(D+'/'+n))
+        if a<b:
+         for p,q in sub(a,b,have.get(n,[])): want.setdefault(n,[]).append([p,q])
     tot=0
     for n in want:
         want[n]=merge(want[n],65536)

@@ -158,11 +158,14 @@ def main():
     ap.add_argument("--decomp", type=Path, required=True)
     ap.add_argument("--game", required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--config", type=Path, help="instead of config/<game>.json (File 2's is made by gen_f2src.py)")
+    ap.add_argument("--src", type=Path, action="append", help="the game's C, instead of the decomp's src/<ELF> (can be given more than once)")
+    ap.add_argument("--platform", type=Path, help="the port's own C, instead of src/")
     ap.add_argument("--underscore", action="store_true", help="C symbols carry a leading _ (32-bit Windows)")
     a = ap.parse_args()
     decomp = a.decomp.resolve()
     ver = json.loads((decomp / "config/versions.json").read_text())[a.game]
-    cfg = json.loads((ROOT / "config" / f"{a.game}.json").read_text())
+    cfg = json.loads((a.config or ROOT / "config" / f"{a.game}.json").read_text())
     raw = [(int(s, 16), int(e, 16)) for s, e in cfg.get("raw", [])]
     force_ptr = set()
     interior = set()                          # positions whose pointer may point inside an object
@@ -182,11 +185,19 @@ def main():
     # the overlays' small data lives in the main executable's .sdata: [start, end) per overlay
     sdata = [(int(r[0], 16), int(r[1], 16), name) for name, r in cfg.get("sdata", {}).items()]
     elf = ver["elf"]
-    src = decomp / "src" / elf
-    defined, refs = c_symbols(src) if src.exists() else ({}, {})
+    defined, refs = {}, {}
+    for src in a.src or [decomp / "src" / elf]:
+        if src.exists():
+            for all_, some in zip((defined, refs), c_symbols(src)):
+                for t, names in some.items():
+                    all_.setdefault(t, set()).update(names)
     wanted = set(cfg.get("overlays", [])) | (set(defined) - {"main"})
     targets = load_targets(decomp, a.game, ver, wanted)
-    provided = pc_provided(ROOT / "src")
+    provided = pc_provided(a.platform or ROOT / "src")
+    for addr, name in cfg.get("labels", {}).items():        # library functions by the names the port has them under
+        ls = targets[0].labels[int(addr, 16)]
+        if name in provided and not any(n == name for _, n in ls):
+            ls.insert(0, ("glabel", name))
     us = "_" if a.underscore else ""
     a.out.mkdir(parents=True, exist_ok=True)
     report = []
@@ -293,7 +304,7 @@ def main():
                 want.add(int(r[2:], 16))
         want |= set(extra[t.name])
         bss_labels = sorted({addr for addr in t.labels if t.bss[0] <= addr < t.bss[1]} |
-                            {addr for addr in extra[t.name] if t.bss[0] <= addr < t.bss[1]})
+                            {addr for addr in extra[t.name] if t.bss[0] <= addr < t.bss[1]} | {addr for addr in want if t.bss[0] <= addr < t.bss[1]})
         stats = Counter()
         for s, e in t.data_ranges:
             pos = s

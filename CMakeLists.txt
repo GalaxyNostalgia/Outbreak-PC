@@ -45,22 +45,44 @@ else()
   add_compile_options(-fno-pie)
 endif()
 
+set(D ${OUTBREAK_DECOMP_DIR})
+set(GEN ${CMAKE_CURRENT_BINARY_DIR}/gen)
+set(PC_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+set(GAME_CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/config/${OUTBREAK_GAME}.json)
+set(GAME_SRC ${D}/src/${GAME_ELF})
+set(GAME_INCLUDE ${D}/include)
+if(OUTBREAK_GAME STREQUAL "f2")
+  # File 2 is built from File 1's C, with File 2's names and layouts (tools/gen_f2src.py), and its own in src/SLPM_656.92
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  file(GLOB_RECURSE F2_FROM CONFIGURE_DEPENDS ${D}/src/SLPM_654.28/*.c ${D}/include/*.h ${D}/config/SLPM_656.92/*.txt ${PC_SRC}/*)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${F2_FROM} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_f2src.py
+               ${CMAKE_CURRENT_SOURCE_DIR}/config/f1.json ${CMAKE_CURRENT_SOURCE_DIR}/config/f2.json)
+  execute_process(COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_f2src.py --decomp ${D} --out ${GEN} COMMAND_ERROR_IS_FATAL ANY)
+  set(PC_SRC ${GEN}/platform)
+  set(GAME_CONFIG ${GEN}/f2.json)
+  set(GAME_SRC ${GEN}/src)
+  set(GAME_INCLUDE ${GEN}/include/main)
+  set(GEN_DATA_ARGS --config ${GAME_CONFIG} --src ${GAME_SRC} --src ${D}/src/SLPM_656.92 --platform ${PC_SRC})
+  add_compile_definitions(VERSION_F2)
+endif()
+
 set(PLATFORM_SOURCES src/iso9660.c src/sce_io.c src/libc_extra.c src/log.c src/gs.c src/display.c src/sce_graph.c src/cri_adx.c src/adx.c src/audio.cpp src/synth.c src/sce_cdvd.c src/overlay.c src/disctext.c src/tsnddrv.c
     src/ps2ram.c src/hw.c src/kernel.c src/sce_sif.c src/asm.c src/dma.c src/vif1.c src/pad.c src/padmap.c src/quicksave.c src/thirdperson.c src/keys.c src/settings.c src/improve.c src/options.cpp src/mc2.c src/usbkb.c src/remote.c src/dnas.c src/sofdec.c src/texcache.cpp src/gsraster.cpp src/gpu.cpp src/glcontext.c src/vu1.cpp src/net.cpp src/lobby.cpp src/voice.cpp)
 # floats in SSE registers: single precision like the PS2's, the same on Windows and Linux
 add_compile_options(-msse2 -mfpmath=sse)
 
+list(TRANSFORM PLATFORM_SOURCES REPLACE "^src/" "${PC_SRC}/")
 add_library(platform STATIC ${PLATFORM_SOURCES})
-target_include_directories(platform PUBLIC src PRIVATE ${OUTBREAK_DECOMP_DIR}/include)
+target_include_directories(platform PUBLIC ${PC_SRC} PRIVATE ${GAME_INCLUDE} ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(platform PRIVATE -Wall -Wextra -Wno-unused-parameter -fno-strict-aliasing
                        $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
 # the rasterizer: SSE4.1 (every PC since about 2008), and optimized in every build type; Windows gives
 # its threads a stack that is only 4-byte aligned
-set_source_files_properties(src/gsraster.cpp PROPERTIES COMPILE_OPTIONS "-O3;-msse4.1;-mstackrealign")
+set_source_files_properties(${PC_SRC}/gsraster.cpp PROPERTIES COMPILE_OPTIONS "-O3;-msse4.1;-mstackrealign")
 # sound: optimized in every build type; it runs on SDL's thread, whose stack Windows aligns to 4 bytes only
-set_source_files_properties(src/adx.c src/audio.cpp src/synth.c src/cri_adx.c src/tsnddrv.c src/voice.cpp PROPERTIES COMPILE_OPTIONS "-O2;-mstackrealign")
-set_source_files_properties(src/texcache.cpp src/vu1.cpp PROPERTIES COMPILE_OPTIONS "-O2;-mstackrealign")
-set_source_files_properties(src/gpu.cpp PROPERTIES COMPILE_OPTIONS "-O2;-mstackrealign" INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/third_party/khronos)
+set_source_files_properties(${PC_SRC}/adx.c ${PC_SRC}/audio.cpp ${PC_SRC}/synth.c ${PC_SRC}/cri_adx.c ${PC_SRC}/tsnddrv.c ${PC_SRC}/voice.cpp PROPERTIES COMPILE_OPTIONS "-O2;-mstackrealign")
+set_source_files_properties(${PC_SRC}/texcache.cpp ${PC_SRC}/vu1.cpp PROPERTIES COMPILE_OPTIONS "-O2;-mstackrealign")
+set_source_files_properties(${PC_SRC}/gpu.cpp PROPERTIES COMPILE_OPTIONS "-O2;-mstackrealign" INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/third_party/khronos)
 target_compile_definitions(platform PRIVATE _FILE_OFFSET_BITS=64 PLATFORM_PC)
 
 if(OUTBREAK_REMOTE)
@@ -109,15 +131,13 @@ if(OUTBREAK_PLATFORM_ONLY)
   return()
 endif()
 
-set(D ${OUTBREAK_DECOMP_DIR})
 if(NOT EXISTS ${D}/asm/${GAME_ELF}/main)
   message(FATAL_ERROR "${D}/asm/${GAME_ELF} is missing: run `python configure.py ${OUTBREAK_GAME}` in ${D} "
                       "with your own disc image first (see README).")
 endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS ${D}/src/${GAME_ELF}/*.c)
+file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS ${GAME_SRC}/*.c)
 file(GLOB_RECURSE PC_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c)
-set(GEN ${CMAKE_CURRENT_BINARY_DIR}/gen)
 if(WIN32)
   set(UNDERSCORE --underscore)       # 32-bit Windows C symbols start with _
 endif()
@@ -125,12 +145,12 @@ endif()
 # overlays the decompiled C lives in, plus the main executable
 set(TARGETS main)
 foreach(f ${GAME_SOURCES})
-  file(RELATIVE_PATH rel ${D}/src/${GAME_ELF} ${f})
+  file(RELATIVE_PATH rel ${GAME_SRC} ${f})
   string(REGEX MATCH "^[^/]+" t ${rel})
   list(APPEND TARGETS ${t})
 endforeach()
 # plus the overlays config/<game>.json always links (e.g. the resident submain overlay)
-file(READ ${CMAKE_CURRENT_SOURCE_DIR}/config/${OUTBREAK_GAME}.json GAME_CFG)
+file(READ ${GAME_CONFIG} GAME_CFG)
 string(JSON n_ovl ERROR_VARIABLE no_ovl LENGTH "${GAME_CFG}" overlays)
 if(NOT no_ovl AND n_ovl GREATER 0)
   math(EXPR last "${n_ovl} - 1")
@@ -150,26 +170,31 @@ endforeach()
 add_custom_command(
   OUTPUT ${GEN_OUT}
   COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_data.py
-          --decomp ${D} --game ${OUTBREAK_GAME} --out ${GEN} ${UNDERSCORE}
+          --decomp ${D} --game ${OUTBREAK_GAME} --out ${GEN} ${GEN_DATA_ARGS} ${UNDERSCORE}
   DEPENDS ${GAME_SOURCES} ${PC_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_data.py
-          ${CMAKE_CURRENT_SOURCE_DIR}/config/${OUTBREAK_GAME}.json
+          ${GAME_CONFIG}
   COMMENT "Converting the game's data from your ${GAME_ELF} (tools/gen_data.py)")
 
 # decompiled game code: the same C files the decomp matches byte-for-byte on PS2
 add_library(game OBJECT ${GAME_SOURCES})
 set_target_properties(game PROPERTIES POSITION_INDEPENDENT_CODE OFF)
-target_include_directories(game PRIVATE ${D}/include)
+if(OUTBREAK_GAME STREQUAL "f1")
+  target_include_directories(game PRIVATE ${GAME_INCLUDE})
+endif()
 string(TOUPPER "VERSION_${OUTBREAK_GAME}" VERSION_DEF)
 # NON_MATCHING: functions decompiled correctly but not yet byte-identical on PS2 are still built here
 target_compile_definitions(game PRIVATE PLATFORM_PC NON_MATCHING ${VERSION_DEF})
 target_compile_options(game PRIVATE -fno-builtin -fno-strict-aliasing -fno-aggressive-loop-optimizations -fwrapv -Wno-cast-function-type -Wno-int-to-pointer-cast
     -Werror=implicit-function-declaration)      # (not with -w: that switches the last one off, and an undeclared sqrtf() went unseen)
 foreach(f ${GAME_SOURCES})
-  file(RELATIVE_PATH rel ${D}/src/${GAME_ELF} ${f})
+  file(RELATIVE_PATH rel ${GAME_SRC} ${f})
   string(REGEX MATCH "^[^/]+" t ${rel})
   if(NOT t STREQUAL "main")
     set_source_files_properties(${f} PROPERTIES COMPILE_OPTIONS "-include;${GEN}/names_${t}.h"
                                 OBJECT_DEPENDS ${GEN}/names_${t}.h)
+  endif()
+  if(OUTBREAK_GAME STREQUAL "f2")
+    set_source_files_properties(${f} PROPERTIES INCLUDE_DIRECTORIES ${GEN}/include/${t})
   endif()
 endforeach()
 
@@ -180,8 +205,15 @@ endforeach()
 if(WIN32)
   target_link_libraries(platform PUBLIC ws2_32)
 endif()
-add_executable(outbreak-${OUTBREAK_GAME} src/main.c ${GEN}/stubs.c ${GEN}/overlays.c ${GAME_DATA} $<TARGET_OBJECTS:game>)
-target_include_directories(outbreak-${OUTBREAK_GAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(outbreak-${OUTBREAK_GAME} ${PC_SRC}/main.c ${GEN}/stubs.c ${GEN}/overlays.c ${GAME_DATA} $<TARGET_OBJECTS:game>)
+target_include_directories(outbreak-${OUTBREAK_GAME} PRIVATE ${PC_SRC})
+if(OUTBREAK_GAME STREQUAL "f2")
+  # File 1's functions that File 2 has in another form are compiled too, and left out here
+  target_sources(game PRIVATE ${PC_SRC}/f1_unknown.c)
+  target_include_directories(game PRIVATE ${PC_SRC})
+  target_compile_options(game PRIVATE -ffunction-sections -fdata-sections)
+  target_link_options(outbreak-f2 PRIVATE -Wl,--gc-sections)
+endif()
 # names the decompiled C uses for overlay functions (tools/gen_data.py)
 target_link_options(outbreak-${OUTBREAK_GAME} PRIVATE @${GEN}/aliases.rsp)
 set_property(TARGET outbreak-${OUTBREAK_GAME} APPEND PROPERTY LINK_DEPENDS ${GEN}/aliases.rsp)
