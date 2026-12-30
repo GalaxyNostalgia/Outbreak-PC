@@ -360,6 +360,7 @@ int main(int argc, char **argv) {
     note("outbreak-server on %s:%d; Ctrl+C ends it", address, port);
     if (!strcmp(address, "0.0.0.0")) {                  // what the others have to type
         char me[256] = "";
+        bool found = false;
         addrinfo want = {}, *got = nullptr;
         want.ai_family = AF_INET;
         want.ai_socktype = SOCK_STREAM;
@@ -369,9 +370,10 @@ int main(int argc, char **argv) {
                 char text[32] = "";
                 memcpy(&in, g->ai_addr, sizeof in);
                 inet_ntop(AF_INET, &in.sin_addr, text, sizeof text);
-                if (strncmp(text, "127.", 4)) note("an address of this computer: %s", text);
+                if (strncmp(text, "127.", 4)) note("an address of this computer: %s", text), found = true;
             }
         if (got) freeaddrinfo(got);
+        if (!found) note("this computer's address: the command ipconfig shows it (IPv4)");
         note(password.empty() ? "no password: whoever reaches this computer can join" : "with a password");
     }
     if (delay || jitter) note("test: packets are held back %d to %d ms", delay, delay + jitter);

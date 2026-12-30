@@ -104,7 +104,7 @@ three classes when it is written, and the program applies it by itself when a ma
 | class | what it is | options |
 |---|---|---|
 | ours alone | picture, sound, input: what is sent to the others is the same as without it | renderer, resolution, 16:9, 60 fps (pictures between the steps), text size, brightness, controllers, CT3, CAM2, O2, U2's bell (only our own save) |
-| ask first | sends nothing new, but changes when we do something or what we can see or do | faster doors (L1), L2, L3, the third-person camera with its crosshair (CAM1, CT2; done, offline only until then), no fog |
+| ask first | sends nothing new, but changes when we do something or what we can see or do | faster doors (L1), L2, L3, the third-person camera with its crosshair (CAM1, CT2; done; the user allows it online, on Obsrv too, 2026-12-30: on in our own matches), no fog |
 | offline only | changes the game's own course | the partners (AI1-AI6), pause (M1), item pickup while crawling (D3), quicksave (S1), quick reload |
 
 "Ask first" stays off online until Obsrv's staff has said yes. Test for the first class: the same input with the option on and off must send byte for byte the same
@@ -207,13 +207,13 @@ walking), field of view (kept as the lens's angle up and down, 40-75 degrees; sh
 normal" with an undo. Walls, floor and ceiling still come first. While aiming he is never right before the crosshair (at least 26 to the side).
 - **The live picture.** In play, in third person, the page stands beside the picture and the camera goes on: `options_live()` lets the main loop run, `pc_camera_preview()` makes playing.c leave out the game's step and call only
   the cameras (func_0058E7B0). Checked: 300 v-blanks of it change nobody's place, health or action, nor the play time. Sound is paused, the pad's buttons are ignored.
-- They belong to the third-person camera, so for Obsrv they come under the same "ask first".
+- They belong to the third-person camera and go where it goes, online too. For Obsrv, tell the user first that exact shots and walking while aiming come with it: more than a camera.
 
 **The original's aiming help, and none with the mouse** (the user's decision, 2026-12-28). A bullet (Shot.kind 1) is tested twice: in its first frame a line over 1000 (hits.c func_005AAE60, 24 thick), and when that hit nobody, in the
 next (shots.c func_00552BF0, attack + 0x100) a cone (func_005AB3C0: 200 wide at 1000, about 11 degrees). In third person:
 - **Aimed with the mouse (or keys):** the line is 1 thin along the middle of the picture, and the cone hits nobody; it only makes the mark on the wall. `pc_exact_shots()`.
 - **Aimed with a controller:** as in the original, but with the line 8 thick instead of 24. Who holds the aim button decides (`camera3_by_pad`, set in pad.c), not what moved last.
-- Shotguns (weapons 12-14): their line is but 100 long, and the cone (400 wide at 800) is their spread: unchanged. Launchers (Shot.kind 0xF): unchanged. Fixed cameras, partners, online: unchanged.
+- Shotguns (weapons 12-14): their line is but 100 long, and the cone (400 wide at 800) is their spread: unchanged. Launchers (Shot.kind 0xF): unchanged. Fixed cameras, partners: unchanged.
 - An enemy is a few balls to the game (three for a zombie, 25-32 thick), on his head and trunk: a hit counts up to about a hand beside his body there. Legs, lower arms and hands have none; the original's cone made up for that.
   So a shot aimed with the mouse that meets no ball is tested against the limbs too (2026-12-29; hits.c `limb_on()`): the line from each bone to its parent, 7 thick (Thanatos 13), hands and feet a little longer. It counts as a hit
   on the nearest ball, so damage and reactions stay the game's own. Wing tips, the edges of fins and finger tips still don't count. Only with `no_help()`: controller, fixed cameras, partners and online are as before.

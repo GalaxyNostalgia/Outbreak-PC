@@ -4,26 +4,39 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
 
 ## Where to go on (2026-12-30)
 
-Everything is pushed; the user's newest build is `2026-12-30-online` (with `outbreak-server.exe`). He hasn't played the ones since `keyboard-and-mouse` and wants the work to go on
-without waiting for him. What he reports comes first when he does.
+Everything is pushed; the user's newest build is `2026-12-30-friends` (with `outbreak-server.exe`; `2026-12-30-online` doesn't speak with it: the server's greeting changed). He hasn't played the
+ones since `keyboard-and-mouse` and wants the work to go on without waiting for him. What he reports comes first when he does.
 
-Done on 2026-12-29/30: third person is tested to the end; online play works against our own server; voice chat. What is left, in this order:
+His decisions (2026-12-30): the game **may connect to other computers** (a friend's); **third person is allowed online**, on Obsrv too, "because it does not affect the game actually, just your own camera". Two things to
+tell him before Obsrv: it isn't only the camera (with the mouse, shots are exact and one can walk while aiming), and whether the staff minds is theirs to say. **Nothing connects to Obsrv before he is asked**: names with
+"obsrv" in them are refused (net.cpp).
 
-1. **Online, still to test or decide.** A match won (only deaths and leaving were tried); four Windows copies; a real line between two computers: `net_may_reach()` lets it connect to
-   127.x.x.x only, so **ask the user before that changes**, and before anything touches Obsrv. Third person and faster doors stay off in a match ("ask first" in OPTIONS.md). NETWORK PLAY opens our own page;
-   the original's lobby (overlay netwk) isn't in C, and Obsrv needs it. The proof that the options "ours alone" change no byte of the messages (OPTIONS.md) was not made.
-2. Voice chat: heard by nobody yet (a test tone was measured). Opus instead of the small coder, UDP instead of TCP, a choice of microphone: when he finds it lacking.
-3. File 2.
+What is left, in this order:
+
+1. **File 2** (now): "File 2 from File 1's C" below.
+2. **Online:** two real computers, a router or VPN between them, four Windows copies: not tried. Faster doors stay off in a match ("ask first" in OPTIONS.md). The original's lobby (overlay netwk) isn't in C, and Obsrv needs it.
+   The proof that the options "ours alone" change no byte of the messages (OPTIONS.md) was not made.
+3. Voice chat: heard by nobody yet (a test tone was measured). Opus instead of the small coder, UDP instead of TCP, a choice of microphone: when he finds it lacking.
+
+**File 2 from File 1's C** (decomp docs/DECOMPILING.md, "File 2 from the same source"). `tools/share.py` compiles File 1's C with File 2's layouts, finds the same functions in File 2 and writes down which are taken and where every name
+lies there; `tools/build.py` puts them in place and checks the bytes. Where a function differs in numbers only, `tools/dev/f2num.py <part>` writes `GAME(File 1's, File 2's)` into it; `tools/dev/f2near.py <part>` lists
+the ones that changed more, by likeness (`--func func_X`: the lines that differ); `f2diff.py`, `f2rec.py`: fields and records that moved. There is no program of File 2 yet: that needs the changed and new functions, gen_data for File 2
+and the port's parts that name File 1's addresses.
+
 After every round of tests: `grep -h "left out\|x87" /tmp/w/g_*/log`. A test that finds nothing hit: first make sure that the shot went off and the target is there (a picture).
 "isn't a movie we can play" in a log here means that the sparse disc lacks it (partition 2: files 5-10, 23-39 and more), not a fault.
 
 **Online play, how it is built.** `src/lobby.cpp` (F1, page Online; NETWORK PLAY in the title opens it) speaks lines of text with `outbreak-server` (`src/server.cpp`), which hands each packet of a match to the other
 players, unread. From "GO" on the game's own code runs the match: decomp main/netmatch.c, netsess.c, game/netstart.c, playernet.c, othermove.c, enemyother.c, otherroom.c, onlineend.c, overlay netaq. Each console owns its
 player; one owns an enemy; the others follow by pushes, half a second behind, as in the original. In a match nobody can stop the time: the options window leaves the game running and takes the pad away.
-Quicksave, faster doors, smart partners, the partners on the map, third person and the pausing pages are off by themselves (`func_001AF4D0`).
+Quicksave, faster doors, smart partners, the partners on the map and the pausing pages are off by themselves (`func_001AF4D0`); third person is on when the player has it on (`camera3_can()`, `lobby_in_match()`).
+Walking while aiming is sent as the game's own message "where he is" (charmove.c func_00633530, charsync.c func_0064C620), so the others see him walk. The original never tells them that somebody aims: they see the shot.
+**Other computers:** the lobby and the voices reach any address or name that was typed; the game's own old network code stays with 127.x.x.x (`net_may_reach`). `outbreak-server --listen 0.0.0.0 --password X` takes others in; `tools/dev/server_test.py <program>` sends it
+22 kinds of right and wrong things, 3000 random lines among them. Nothing is encrypted: for friends, best over a VPN.
 *Played:* `match.py` (copies of the test build and the server) and `wander.py` (players that walk about, take things, shoot, go through doors; every so often all copies must agree on players, items, flags, enemies):
 scenarios 1 to 5, two to four players, some ten minutes each (scenario 4: 26), 0 differences while playing, but for one in scenario 4: two players on a step 50 high in room 28 stood 17 beside and below it in the copy that was in another room, and at the next comparison no more; to death, the zombie's two minutes, the results' three pages, the save, the title and a second match. A copy killed in play:
 his character falls, the others go on; the same when it is the first player, who runs the enemies: the next one takes them over. A copy frozen (a silent line): out after 19 s. The server holding every packet back 100-160 ms: 0 differences.
+A match won: scenario 1 to CLEAR by player 1 (`run/win1.py`; health kept up, the jump between the roofs put across by hand) while player 2 died: right results, saves and title in both. Two of three players in third person (`run/r3.sh`), to the results.
 The Windows build under Wine: two copies and the server, by mouse and keyboard, into play side by side, started with the package's `try-online-on-this-pc.bat` (the second copy has a folder of its own, `second-player`: name and settings lie beside the program).
 (Under Wine without a window manager a window takes keys only after a click in it: xdotool has to click first. `wander.py` reports seldom where the ways are long: look at `live_NAME`'s v-blanks before calling it stuck.)
 `left.py` lists what the build refers to and isn't in C: debug text, a debug camera, names of places (netwk), one enemy that no scenario has.
@@ -317,7 +330,7 @@ and that everything is remembered. Not tried: the sound by ear.
    (OPTIONS.md: improvements on by default, matters of taste off, one "Original game" switch, each with its class for online play).
    The list, which he told us to go down as it is ("continue"): 1. 16:9 and 60 fps (done), 2. controllers (done), 3. waiting times (done: doors, offline; the rest has none), 4. smarter partners (following and calls done, offline only), 5. the map shows partners and key items, text size (done; brightness and six subtitle settings are in the game's own options), 6. quicksave and pause (done, offline only),
    7. third-person camera with a crosshair (done, second round done). 1 to 4 start on; from 5 on they are matters of taste and start off, except the key items on the map.
-   His newest build: `2026-12-29-tested-more` (before it `2026-12-29-all-enemies`, `2026-12-28-exact-aiming`, `2026-12-28-camera-page`, `2026-12-28-third-person-2`, `2026-12-28-third-person`), in outbreak-pc-test on his PC (it has everything of the `doors-and-partners` zip from the chat too), with his save after scenario 1 (md5 0b801f31...). On
+   His builds then: `2026-12-29-tested-more` (before it `2026-12-29-all-enemies`, `2026-12-28-exact-aiming`, `2026-12-28-camera-page`, `2026-12-28-third-person-2`, `2026-12-28-third-person`), in outbreak-pc-test on his PC (it has everything of the `doors-and-partners` zip from the chat too), with his save after scenario 1 (md5 0b801f31...). On
    2026-12-28 in the morning he had played none of the builds since `keyboard-and-mouse`. What he reports comes first: the camera's speed and distance, partners in the way, 16:9, 60 fps.
    All seven of the list are done. **Next: 7 below, online play. Ask him before anything connects to Obsrv, and Obsrv's staff before that.** Until then only against a server of our own.
    The Windows build of `third-person` under Wine: all five scenarios with random input to v-blank 9000, headless, each ended normally without a warning; the pages, V, mouse, F5, F8 in a window.
