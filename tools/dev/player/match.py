@@ -48,7 +48,7 @@ class Match:
         self.both(6, *[('START',)] * len(self.G)); self.both(200)
     def start(self, scenario=0, difficulty=1, characters=(0, 1, 2, 3)):
         G = self.G
-        for i, g in enumerate(G): g.w(g.addr('online_settings') + 80, 'i', 1000 + i * 777); g.call('lobby_connect', self.text(g, '127.0.0.1:%d' % self.port), self.text(g, 'Player %d' % (i + 1), 0x900))
+        for i, g in enumerate(G): g.w(g.addr('online_settings') + 80, 'i', 1000 + i * 777); g.call('lobby_connect', self.text(g, '%s:%d' % (os.environ.get('SERVER_AT', '127.0.0.1'), self.port)), self.text(g, 'Player %d' % (i + 1), 0x900), self.text(g, os.environ.get('SERVER_WORD', ''), 0xA00))
         self.both(40); print([self.lobby(i) for i in range(len(G))])
         G[0].call('lobby_make', scenario, difficulty); self.both(20)
         for i, g in enumerate(G):

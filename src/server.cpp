@@ -1,12 +1,13 @@
 // outbreak-server: a small server for matches between copies of this port. Two jobs: a lobby in lines of text (lobby.h), and then handing each
 // packet of a match to its other players, unread, as the original's servers do. One thread, no files, nothing kept.
 //
-//   outbreak-server [--port 8653] [--listen 127.0.0.1] [--delay MS] [--jitter MS]
+//   outbreak-server [--port 8653] [--listen 127.0.0.1] [--password WORD] [--delay MS] [--jitter MS]
 //
+// Without --listen only this computer can reach it; --listen 0.0.0.0: everybody who can reach this computer.
 // --delay and --jitter are for tests: a match's packets are held back that long, and up to that much longer, as a real line does.
 //
-// Its lines. From a player: HELLO 1 id name; MAKE scenario difficulty; JOIN room; LEAVE; SET scenario difficulty; ME character ready; START; READY (he has
-// left the title: from now on the connection carries packets). To him: HELLO 1; ROOMS n and n times ROOM room scenario difficulty players name;
+// Its lines. From a player: PONG; HELLO 2 id password name (password: - for none; no spaces); MAKE scenario difficulty; JOIN room; LEAVE; SET scenario difficulty; ME character ready; START; READY (he has
+// left the title: from now on the connection carries packets). To him: HELLO 2; PING; ROOMS n and n times ROOM room scenario difficulty players name;
 // SEAT seat players scenario difficulty room and for each PLAYER seat character ready id name; GO players seat scenario difficulty; SORRY why.
 // Voices: before GO each player gets VOICE word; he may open a second connection and say VOICE word there: from then on it carries packets (voice.cpp),
 // handed to the room's other connections of this kind with the speaker's seat written in.
@@ -39,6 +40,7 @@ static void unblock(Sock s) { u_long on = 1; ioctlsocket(s, FIONBIO, &on); }
 #include <csignal>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netdb.h>
 #include <netinet/tcp.h>
 #include <sys/select.h>
 #include <sys/socket.h>
@@ -57,6 +59,8 @@ namespace {
 
 constexpr size_t kMost = 1 << 18, kPlayers = 200;       // bytes a player may leave waiting; players at once
 constexpr size_t kVoiceMost = 12000;                    // more than a second and a half of voices waiting: the newest are dropped
+constexpr int kPerAddress = 16;                          // connections from one address (a player needs two)
+constexpr int64_t kNoHello = 10000, kPing = 15000, kSilent = 60000;             // milliseconds: to say who he is; between PINGs; until he is given up
 constexpr int kSeats = 4, kLobbyHead = 0x28;
 
 struct Room;
@@ -69,8 +73,10 @@ struct Player {
     int character = 0;
     Room *room = nullptr;
     std::string word;                                   // his for the voices
+    uint32_t addr = 0;
     Player *voice = nullptr, *owner = nullptr;          // the connection with his voice; whose voice this one carries
     bool gone = false;
+    int64_t since = 0, heard = 0, pinged = 0;           // when he came, when he last sent something, when he was last asked to
 };
 struct Room {
     int id, scenario, difficulty;
@@ -80,6 +86,7 @@ struct Room {
 std::vector<std::unique_ptr<Player>> players;
 std::vector<std::unique_ptr<Room>> rooms;
 int next_id = 1;
+std::string password;
 int delay = 0, jitter = 0;                              // in milliseconds
 bool again = false;                                     // the last of a room has left the title: what the others sent waits no longer
 
@@ -199,9 +206,15 @@ void hears(Player &p, const std::string &s) {
     }
     if (!p.hello) {
         int skip = 0;
-        char id[8] = "";
-        if (sscanf(s.c_str(), "HELLO %d %7[A-Z0-9] %n", &a, id, &skip) < 2 || a != 1 || !skip) {
-            give(p, "SORRY This server is of another version.");
+        char id[8] = "", word[33] = "";
+        if (sscanf(s.c_str(), "HELLO %d %7[A-Z0-9] %32s %n", &a, id, word, &skip) < 3 || a != 2 || !skip) {
+            give(p, "SORRY This server and this game are of different versions.");
+            p.gone = true;
+            return;
+        }
+        if (!password.empty() && password != word) {
+            note("%s: wrong password", p.from.c_str());
+            give(p, strcmp(word, "-") ? "SORRY The password is wrong." : "SORRY This server wants a password.");
             p.gone = true;
             return;
         }
@@ -212,7 +225,7 @@ void hears(Player &p, const std::string &s) {
         p.id = id;
         p.hello = true;
         note("%s is %s", p.from.c_str(), p.name.c_str());
-        give(p, "HELLO 1");
+        give(p, "HELLO 2");
         tell_rooms(&p);
     } else if (r && r->match) {
         if (s == "READY") p.away = again = true;
@@ -320,10 +333,12 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--port") && i + 1 < argc) port = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--listen") && i + 1 < argc) address = argv[++i];
+        else if (!strcmp(argv[i], "--password") && i + 1 < argc) password = argv[++i];
         else if (!strcmp(argv[i], "--delay") && i + 1 < argc) delay = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--jitter") && i + 1 < argc) jitter = atoi(argv[++i]);
-        else return fprintf(stderr, "usage: %s [--port 8653] [--listen 127.0.0.1] [--delay MS] [--jitter MS]\n", argv[0]), 2;
+        else return fprintf(stderr, "usage: %s [--port 8653] [--listen 127.0.0.1] [--password WORD] [--delay MS] [--jitter MS]\n", argv[0]), 2;
     }
+    if (password.size() > 32 || password.find(' ') != std::string::npos) return fprintf(stderr, "the password: at most 32 letters, no spaces\n"), 2;
 #ifdef _WIN32
     WSADATA w;
     WSAStartup(MAKEWORD(2, 2), &w);
@@ -343,6 +358,22 @@ int main(int argc, char **argv) {
         return fprintf(stderr, "can't listen on %s:%d (is another server running?)\n", address, port), 1;
     unblock(l);
     note("outbreak-server on %s:%d; Ctrl+C ends it", address, port);
+    if (!strcmp(address, "0.0.0.0")) {                  // what the others have to type
+        char me[256] = "";
+        addrinfo want = {}, *got = nullptr;
+        want.ai_family = AF_INET;
+        want.ai_socktype = SOCK_STREAM;
+        if (gethostname(me, sizeof me - 1) == 0 && getaddrinfo(me, nullptr, &want, &got) == 0)
+            for (const addrinfo *g = got; g; g = g->ai_next) {
+                sockaddr_in in;
+                char text[32] = "";
+                memcpy(&in, g->ai_addr, sizeof in);
+                inet_ntop(AF_INET, &in.sin_addr, text, sizeof text);
+                if (strncmp(text, "127.", 4)) note("an address of this computer: %s", text);
+            }
+        if (got) freeaddrinfo(got);
+        note(password.empty() ? "no password: whoever reaches this computer can join" : "with a password");
+    }
     if (delay || jitter) note("test: packets are held back %d to %d ms", delay, delay + jitter);
     for (;;) {
         fd_set r, o;
@@ -364,15 +395,20 @@ int main(int argc, char **argv) {
             sockaddr_in who;
             socklen_t n = sizeof who;
             const Sock s = accept(l, reinterpret_cast<sockaddr *>(&who), &n);
-            if (s != NONE && players.size() >= kPlayers) CLOSE(s);
+            int same = 0;
+            for (const auto &p : players) same += p->addr == who.sin_addr.s_addr;
+            if (s != NONE && (players.size() >= kPlayers || same >= kPerAddress)) CLOSE(s);
             else if (s != NONE) {
                 char a[32] = "";
                 inet_ntop(AF_INET, &who.sin_addr, a, sizeof a);
                 unblock(s);
                 setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char *>(&yes), sizeof yes);
+                setsockopt(s, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const char *>(&yes), sizeof yes);
                 players.push_back(std::make_unique<Player>());
                 players.back()->s = s;
                 players.back()->from = a;
+                players.back()->addr = who.sin_addr.s_addr;
+                players.back()->since = players.back()->heard = now_ms();
                 FD_CLR(s, &r);
             }
         }
@@ -381,10 +417,19 @@ int main(int argc, char **argv) {
             if (!FD_ISSET(p.s, &r)) continue;
             char b[4096];
             const int n = static_cast<int>(recv(p.s, b, sizeof b, 0));
-            if (n > 0) p.in.append(b, static_cast<size_t>(n));
+            if (n > 0) p.in.append(b, static_cast<size_t>(n)), p.heard = now_ms();
             else if (n == 0 || !later()) p.gone = true;
         }
-        for (size_t i = 0; i < players.size(); i++) read_from(*players[i]);
+        for (size_t i = 0; i < players.size(); i++)
+            if (!players[i]->gone) read_from(*players[i]);
+        const int64_t now = now_ms();
+        for (const auto &p : players) {                 // who says nothing (a match has the game's own way of noticing)
+            if (p->owner) continue;
+            if (!p->hello) p->gone |= now - p->since > kNoHello;
+            else if (p->away) continue;
+            else if (now - p->heard > kSilent) p->gone = true;
+            else if (now - p->heard > kPing && now - p->pinged > kPing) p->pinged = now, give(*p, "PING");
+        }
         for (const auto &p : players) {
             for (const int64_t t0 = p->late.empty() ? 0 : now_ms(); !p->late.empty() && p->late.front().due <= t0; p->late.pop_front()) p->out += p->late.front().bytes;
             while (!p->out.empty()) {

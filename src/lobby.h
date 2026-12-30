@@ -26,7 +26,7 @@ typedef struct {
     char said[200];                     /* why something didn't work */
 } Lobby;
 extern Lobby lobby;
-void lobby_connect(const char *address, const char *name);      /* address: "1.2.3.4" or "1.2.3.4:port" */
+void lobby_connect(const char *address, const char *name, const char *password);        /* address: "1.2.3.4" or a name, ":port" if it isn't 8653; password: "" for none */
 void lobby_leave(void);                 /* out of the room, or off the server */
 void lobby_make(int scenario, int difficulty);
 void lobby_join(int id);

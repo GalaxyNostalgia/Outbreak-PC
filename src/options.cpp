@@ -273,7 +273,7 @@ void camera() {
     if (!live) {
         heading("Third person");
         note("The camera behind your character's shoulder instead of the original's fixed ones; you walk where it looks and aim with a crosshair. "
-             "Films, cutscenes and close-ups keep the game's own cameras. Only offline, and off at the start: the game was made for the fixed ones.");
+             "Films, cutscenes and close-ups keep the game's own cameras. Off at the start: the game was made for the fixed ones.");
     }
     ImGui::BeginDisabled(!camera3_can());
     bool on = settings.third_person != 0 && camera3_can();
@@ -659,16 +659,18 @@ void online() {
     }
     heading("Online: a first version");
     note("For up to four players, each with his own copy of this port. It uses a small server of its own (outbreak-server, it comes with the port), "
-         "not Obsrv. For now it only connects to a server on this computer.");
+         "not Obsrv. One player starts it, the others type his address (on this computer: 127.0.0.1). Only play with people you trust.");
     if (lobby.said[0]) ImGui::TextColored(ImVec4(1, .75f, .35f, 1), "%s", lobby.said);
     if (s == LOBBY_OFF) {
         ImGui::SetNextItemWidth(em * 14);
         if (ImGui::InputText("Your name", online_settings.name, sizeof online_settings.name)) settings_save();
         ImGui::SetNextItemWidth(em * 14);
         if (ImGui::InputText("Server", online_settings.server, sizeof online_settings.server)) settings_save();
+        ImGui::SetNextItemWidth(em * 14);
+        if (ImGui::InputText("Password, if it has one", online_settings.password, sizeof online_settings.password, ImGuiInputTextFlags_CharsNoBlank)) settings_save();
         const bool here = lobby_at_title() != 0;
         ImGui::BeginDisabled(!here || !online_settings.name[0]);
-        if (ImGui::Button("Connect")) lobby_connect(online_settings.server, online_settings.name);
+        if (ImGui::Button("Connect")) lobby_connect(online_settings.server, online_settings.name, online_settings.password);
         ImGui::EndDisabled();
         if (!here) note("First go to the title, where the menu is.");
         voices();

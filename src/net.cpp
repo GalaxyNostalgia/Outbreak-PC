@@ -4,12 +4,17 @@
 //
 // Every call is answered at once: sockets never block (the game asks for their state again and again, and rests in between).
 //
-// Until the user and Obsrv's staff have said yes, nothing may leave this computer: addresses other than 127.x.x.x are refused (net_may_reach).
+// Who may be reached: the game's own code only this computer (net_may_reach); the port's lobby and voices whatever address the player typed (net_open),
+// but not Obsrv: that waits for the user's and its staff's yes.
 #include "net.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <string>
+#include <thread>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -66,12 +71,16 @@ inline void put32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
 // A connection's states, as the game tests them: 2 and 3 are on the way, 4 is there, 5: the other side has closed, -1: gone.
 enum { CONNECTING = NET_CONNECTING, UP = NET_UP, OTHER_CLOSED = NET_OTHER_CLOSED, GONE = NET_GONE };
 
+struct Lookup { std::atomic<int> found{0}; uint32_t addr = 0; };        // 1 found, -1 not; filled in by a thread of its own
 struct Conn {
     bool used;
     Sock s;
     int state;
     uint8_t out[8192];                  // what the system hasn't taken yet (as much as the PS2's library: the match sends only while most of it is free)
     uint32_t nout;
+    std::shared_ptr<Lookup> lookup;     // a name is being asked for: no socket yet
+    uint16_t port;
+    std::chrono::steady_clock::time_point since;        // when we began to connect
 };
 Conn conns[8];
 bool started;
@@ -93,6 +102,7 @@ void drop(Conn &c) {
     if (c.used && c.s != NONE) CLOSE(c.s);
     c.used = false;
     c.s = NONE;
+    c.lookup.reset();
     c.nout = 0;
 }
 
@@ -128,7 +138,23 @@ uint32_t waiting(const Conn &c) {
 #endif
 }
 
+bool dial(Conn &c, uint32_t addr, uint16_t port);
+constexpr auto kPatience = std::chrono::seconds(12);    // for a name and a connection
+
 void look(Conn &c) {
+    if (c.state == CONNECTING && std::chrono::steady_clock::now() - c.since > kPatience) {
+        log_warn("net: nobody has answered for 12 s");
+        c.state = GONE;
+        return;
+    }
+    if (c.lookup) {
+        const int found = c.lookup->found;
+        if (!found) return;
+        const uint32_t addr = c.lookup->addr;
+        c.lookup.reset();
+        if (found < 0 || !dial(c, addr, c.port)) c.state = GONE;
+        return;
+    }
     if (c.state == CONNECTING && ready(c, true)) {
         int e = 0;
         socklen_t n = sizeof e;
@@ -147,42 +173,49 @@ void look(Conn &c) {
     }
 }
 
-int open_to(uint32_t addr, uint16_t port) {             // both as the network has them
-    const uint8_t *a = reinterpret_cast<const uint8_t *>(&addr);
-    if (!net_may_reach(addr)) {
-        log_warn("net: not connecting to %d.%d.%d.%d: this build only talks to this computer", a[0], a[1], a[2], a[3]);
-        return -1;
-    }
+int fresh() {                            // a free one, on its way
     for (int i = 0; i < 8; i++) {
         Conn &c = conns[i];
         if (c.used) continue;
-        if (!start()) return -1;
-        c.s = socket(AF_INET, SOCK_STREAM, 0);
-        if (c.s == NONE) return -1;
-#ifdef _WIN32
-        u_long on = 1;
-        ioctlsocket(c.s, FIONBIO, &on);
-#else
-        fcntl(c.s, F_SETFL, fcntl(c.s, F_GETFL, 0) | O_NONBLOCK);
-#endif
-        int yes = 1;
-        setsockopt(c.s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char *>(&yes), sizeof yes);
-        sockaddr_in to;
-        memset(&to, 0, sizeof to);
-        to.sin_family = AF_INET;
-        to.sin_port = port;
-        memcpy(&to.sin_addr, &addr, 4);
         c.used = true;
+        c.s = NONE;
         c.nout = 0;
         c.state = CONNECTING;
-        if (connect(c.s, reinterpret_cast<sockaddr *>(&to), sizeof to) == 0) c.state = UP;
-        else if (!in_progress(last_error())) {
-            drop(c);
-            return -1;
-        }
-        log_info("net: connection %d to %d.%d.%d.%d:%d", i, a[0], a[1], a[2], a[3], ntohs(port));
+        c.since = std::chrono::steady_clock::now();
         return i;
     }
+    return -1;
+}
+
+bool dial(Conn &c, uint32_t addr, uint16_t port) {      // both as the network has them
+    const uint8_t *a = reinterpret_cast<const uint8_t *>(&addr);
+    if (!start()) return false;
+    c.s = socket(AF_INET, SOCK_STREAM, 0);
+    if (c.s == NONE) return false;
+#ifdef _WIN32
+    u_long on = 1;
+    ioctlsocket(c.s, FIONBIO, &on);
+#else
+    fcntl(c.s, F_SETFL, fcntl(c.s, F_GETFL, 0) | O_NONBLOCK);
+#endif
+    int yes = 1;
+    setsockopt(c.s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char *>(&yes), sizeof yes);
+    sockaddr_in to;
+    memset(&to, 0, sizeof to);
+    to.sin_family = AF_INET;
+    to.sin_port = port;
+    memcpy(&to.sin_addr, &addr, 4);
+    if (connect(c.s, reinterpret_cast<sockaddr *>(&to), sizeof to) == 0) c.state = UP;
+    else if (!in_progress(last_error())) return false;
+    log_info("net: connecting to %d.%d.%d.%d:%d", a[0], a[1], a[2], a[3], ntohs(port));
+    return true;
+}
+
+int open_to(uint32_t addr, uint16_t port) {
+    const int i = fresh();
+    if (i < 0) return -1;
+    if (dial(conns[i], addr, port)) return i;
+    drop(conns[i]);
     return -1;
 }
 
@@ -208,6 +241,10 @@ int answer(uint32_t cmd, Buf &b) {
     Conn *c;
     switch (cmd) {
     case 0x07:                                  // connect: address, port
+        if (!net_may_reach(get32(d))) {
+            log_warn("net: the game's own code asked for %d.%d.%d.%d: not connecting", d[0], d[1], d[2], d[3]);
+            return -1;
+        }
         return open_to(get32(d), static_cast<uint16_t>(get16(d + 4)));
     case 0x0B:                                  // the end, at once
     case 0x16:
@@ -281,9 +318,34 @@ extern "C" void pc_rest(int lines) {
 extern "C" int net_open(const char *host, uint16_t port) {
     in_addr a;
     if (!strcmp(host, "localhost")) host = "127.0.0.1";
-    if (inet_pton(AF_INET, host, &a) != 1) {
-        log_warn("net: \"%s\" isn't an address (four numbers with dots)", host);
-        return -1;
+    if (inet_pton(AF_INET, host, &a) != 1) {            // a name: asked for on a thread of its own, it may take seconds
+        const std::string name = host;
+        std::string low = name;
+        for (char &c : low) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+        if (name.empty() || low.find("obsrv") != std::string::npos || !start()) {
+            log_warn("net: \"%s\" isn't asked for", host);
+            return -1;
+        }
+        const int i = fresh();
+        if (i < 0) return -1;
+        auto l = std::make_shared<Lookup>();
+        conns[i].lookup = l;
+        conns[i].port = htons(port);
+        std::thread([l, name] {
+            addrinfo want = {}, *got = nullptr;
+            want.ai_family = AF_INET;
+            want.ai_socktype = SOCK_STREAM;
+            if (getaddrinfo(name.c_str(), nullptr, &want, &got) == 0 && got) {
+                sockaddr_in in;
+                memcpy(&in, got->ai_addr, sizeof in);
+                memcpy(&l->addr, &in.sin_addr, 4);
+                l->found = 1;
+            } else {
+                l->found = -1;
+            }
+            if (got) freeaddrinfo(got);
+        }).detach();
+        return i;
     }
     uint32_t addr;
     memcpy(&addr, &a, 4);

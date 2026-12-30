@@ -1,4 +1,4 @@
-/* The third-person camera (offline): behind our own character's shoulder instead of the room's fixed cameras, aiming with a crosshair.
+/* The third-person camera (offline, and in matches on our own server): behind our own character's shoulder instead of the room's fixed cameras, aiming with a crosshair.
  *
  * The game goes on picking its fixed camera, whose zone we are in (roomcams.c func_0058E7B0): that one brings the lights and the room's
  * switches. Then pc_camera_step puts its own place and direction in the camera, so everything that asks for it (walking, sounds, what
@@ -8,6 +8,7 @@
 #include "thirdperson.h"
 #include "pcport.h"
 #include "settings.h"
+#include "lobby.h"
 #include "vif1.h"
 
 #include <math.h>
@@ -47,7 +48,8 @@ struct Camera3 {
 } camera3_state;
 #define g camera3_state
 
-int camera3_can(void) { return !settings.original && func_001AF4D0(); }
+/* Online on our own server too (the user's word of 2026-12-30: it is his own camera, and Obsrv allows it as well). */
+int camera3_can(void) { return !settings.original && (func_001AF4D0() || lobby_in_match()); }
 int camera3_active(void) { return settings.third_person && g.last && pc_vblank_count - g.last < 6; }
 int camera3_steady(void) { return camera3_active() && g.steps > 2; }
 int camera3_quick(void) { return camera3_active() && g.turned > .125f; }
@@ -66,7 +68,7 @@ int pc_camera_preview(void) {
     g_asked = pc_vblank_count ? pc_vblank_count : 1;
     return g_preview && camera3_active();
 }
-int camera3_can_preview(void) { return camera3_active() && camera3_can() && g_asked && pc_vblank_count - g_asked < 6 && !D_0048BF60[0xC4] && !game__D_00720BE0[4]; }
+int camera3_can_preview(void) { return camera3_active() && camera3_can() && func_001AF4D0() && g_asked && pc_vblank_count - g_asked < 6 && !D_0048BF60[0xC4] && !game__D_00720BE0[4]; }
 void camera3_preview(int on, int aim) { g_preview = on, g_preview_aim = on && aim; }
 
 static const uint8_t *me(void) { return D_00476DD0 + (D_0048BF60[0x1D] & 3) * CHARACTER; }
@@ -164,9 +166,10 @@ static float seen_from(V3 body, V3 shoulder, V3 right, V3 back, float len) {
     static const float spots[9][2] = {{0, 6}, {-12, -18}, {12, -18}, {0, -34}, {-13, -50}, {13, -50}, {0, -66}, {-8, -88}, {8, -88}};
     if (!g_solid_count || len < 10) return 1;
     const V3 eye = along(shoulder, back, len);
+    const float low = g.eye > 100 ? 1 : g.eye < 30 ? .3f : g.eye / 100;      /* (crawling, his knees aren't under the floor) */
     float t[9];
     for (int i = 0; i < 9; i++) {
-        const V3 from = {body.x + right.x * spots[i][0], body.y + spots[i][1], body.z + right.z * spots[i][0]};
+        const V3 from = {body.x + right.x * spots[i][0], body.y + spots[i][1] * low, body.z + right.z * spots[i][0]};
         float v = clear_to(from, eye);
         int k = i;
         for (; k && t[k - 1] > v; k--) t[k] = t[k - 1];
@@ -249,11 +252,13 @@ int pc_camera_step(const float *feet, const float *eyes, float *pos, float *targ
     const V3 right = {-cy, 0, sy}, left = {cy, 0, -sy}, up = {-sy * sp, cp, -cy * sp};
     V3 neck = {feet[0], feet[1] + g.eye - 12 + g.now.up, feet[2]};
     static const V3 above = {0, 1, 0};
-    if (g.lift > 0) {
-        neck.y += reach(neck, above, g.lift, 14);
+    /* He crawls (no health left, or a low passage): from above him, as far as the ceiling allows. At his ears' height his own body would fill the picture. */
+    const float lift = g.lift + (g.eye < 80 ? (80 - g.eye) * 1.6f : 0);
+    if (lift > 0) {
+        neck.y += reach(neck, above, lift, 14);
     } else {                    /* (not into the floor when he crouches) */
         const float least = feet[1] + (g.eye < 60 ? g.eye * .5f : 30);
-        neck.y = neck.y + g.lift > least ? neck.y + g.lift : neck.y < least ? neck.y : least;
+        neck.y = neck.y + lift > least ? neck.y + lift : neck.y < least ? neck.y : least;
     }
     neck.y += reach(neck, above, 48 * g.high, 14);
     /* the shoulder with more room behind it; the usual one (which the player chose) unless it's much worse */

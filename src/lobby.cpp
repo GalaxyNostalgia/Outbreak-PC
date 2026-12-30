@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <string>
 
 extern "C" {
 #include "log.h"
@@ -33,7 +34,7 @@ static char line[512];                  // the server's, as far as it has come
 static int have;
 static char my_name[LOBBY_NAME], my_id[LOBBY_ID];
 static uint32_t title_at;                // the v-blank in which the title asked last
-static char my_server[64], voice_word[40];
+static char my_word[33], my_server[64], voice_word[40];
 static bool begins;                     // the server has said "go": the title is to hand over
 
 static void __attribute__((format(printf, 1, 2))) tell(const char *f, ...) {
@@ -66,7 +67,7 @@ static void plain(char *d, size_t size, const char *s) {
     d[n] = 0;
 }
 
-void lobby_connect(const char *address, const char *name) {
+void lobby_connect(const char *address, const char *name, const char *password) {
     if (lobby.stage != LOBBY_OFF) return;
     lobby = Lobby{};
     if (!online_settings.id) {
@@ -77,6 +78,12 @@ void lobby_connect(const char *address, const char *name) {
     for (int i = 0; i < 6; i++, v /= 32) my_id[i] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[v % 32];
     plain(my_name, sizeof my_name, name);
     if (!my_name[0]) snprintf(my_name, sizeof my_name, "Player");
+    size_t k = 0;                               // the password: no spaces; "-": none
+    for (const char *c = password; *c && k + 1 < sizeof my_word; c++)
+        if (*c > ' ' && *c < 0x7f) my_word[k++] = *c;
+    if (!k) my_word[k++] = '-';
+    my_word[k] = 0;
+    while (*address == ' ') address++;
     char host[64];
     snprintf(host, sizeof host, "%s", address);
     snprintf(my_server, sizeof my_server, "%s", address);
@@ -87,7 +94,7 @@ void lobby_connect(const char *address, const char *name) {
         port = atoi(c + 1);
     }
     conn = port > 0 && port < 65536 ? net_open(host, static_cast<uint16_t>(port)) : -1;
-    if (conn < 0) return off("This address can't be reached. For now the port only talks to a server on this computer (127.0.0.1).");
+    if (conn < 0) return off(strstr(host, "bsrv") || strstr(host, "BSRV") ? "Obsrv isn't possible yet: this page only knows this port's own server." : "This isn't an address that can be reached.");
     lobby.stage = LOBBY_CONNECTING;
 }
 
@@ -132,8 +139,10 @@ static void hears(const char *s) {
         const size_t k = strlen(w);
         return !strncmp(s, w, k) && (s[k] == ' ' || !s[k]) && (r = numbers(s + k, v, n));
     };
-    if (is("HELLO", 1)) {
-        if (v[0] != 1) return off("The server is of another version.");
+    if (!strcmp(s, "PING")) {
+        tell("PONG");
+    } else if (is("HELLO", 1)) {
+        if (v[0] != 2) return off("The server is of another version.");
         lobby.stage = LOBBY_LIST;
         lobby.rooms = 0;
     } else if (is("ROOMS", 1)) {
@@ -173,10 +182,10 @@ void lobby_step(void) {
     if (lobby.stage == LOBBY_OFF || lobby.stage == LOBBY_MATCH) return;
     const int s = net_state(conn);
     if (s == NET_CONNECTING) return;
-    if (s == NET_GONE) return off(lobby.stage == LOBBY_CONNECTING ? "Nobody answers there: is the server running?" : "The connection to the server is lost.");
+    if (s == NET_GONE) return off(lobby.stage == LOBBY_CONNECTING ? "Nobody answers there. Is the server running, and does its firewall let it?" : "The connection to the server is lost.");
     if (lobby.stage == LOBBY_CONNECTING && !have) {
         lobby.stage = LOBBY_LIST;
-        tell("HELLO 1 %s %s", my_id, my_name);
+        tell("HELLO 2 %s %s %s", my_id, my_word, my_name);
     }
     char c;
     while (!begins && conn >= 0 && net_take(conn, &c, 1) == 1) {        // (one by one: after "GO" the bytes belong to the match)
@@ -188,7 +197,7 @@ void lobby_step(void) {
             line[have++] = c;
         }
     }
-    if (conn >= 0 && s == NET_OTHER_CLOSED) off("The server has closed the connection.");
+    if (conn >= 0 && s == NET_OTHER_CLOSED) off(lobby.said[0] ? std::string(lobby.said).c_str() : "The server has closed the connection.");
 }
 
 // The title asks (decomp demo/title.c). What the original's lobby sets when it hands over (NETWK.BIN func_00599AE0).

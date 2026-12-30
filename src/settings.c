@@ -58,6 +58,7 @@ void settings_load(const char *path) {
         if (pad_map_line(line, n, eq + 1)) continue;
         if (text_line(line, n, "online name", eq + 1, online_settings.name, sizeof online_settings.name)) continue;
         if (text_line(line, n, "online server", eq + 1, online_settings.server, sizeof online_settings.server)) continue;
+        if (text_line(line, n, "online password", eq + 1, online_settings.password, sizeof online_settings.password)) continue;
         if (n == 9 && !strncmp(line, "online id", 9)) online_settings.id = atoi(eq + 1) & 0x3FFFFFFF;
         int v = atoi(eq + 1);
         for (size_t i = 0; i < LINES; i++)
@@ -77,7 +78,7 @@ void settings_save(void) {
     }
     fputs("# Written by the game's options window (F1). 1: yes, 0: no. Resolution 0: the window's, 1: the original's, 2 and up: times that.\n", f);
     for (size_t i = 0; i < LINES; i++) fprintf(f, "%s = %d\n", g_lines[i].name, *g_lines[i].value);
-    fprintf(f, "online name = %s\nonline server = %s\nonline id = %d\n", online_settings.name, online_settings.server, online_settings.id);
+    fprintf(f, "online name = %s\nonline server = %s\nonline password = %s\nonline id = %d\n", online_settings.name, online_settings.server, online_settings.password, online_settings.id);
     pad_map_save(f);
     fputs("# Improvements (all off while \"original game\" is 1):\n", f);
     for (int i = 0; i < PC_IMPROVEMENTS; i++) fprintf(f, "%s = %d\n", improvements[i].key, settings.improve[i]);

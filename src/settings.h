@@ -39,6 +39,7 @@ typedef struct {
 typedef struct {
     char name[16], server[64];
     int id;             /* made up once: tells players of the same name apart */
+    char password[33];  /* the server's, if it has one */
 } OnlineSettings;
 extern OnlineSettings online_settings;
 extern Settings settings;

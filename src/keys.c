@@ -50,7 +50,7 @@ static const struct { const char *name, *keys, *what, *group; } g_actions[ACTION
     {"original down", "Down", "", NULL},
     {"original left", "Left", "turns the character", NULL},
     {"original right", "Right", "", NULL},
-    {"camera", "V", "third person or the original cameras (only offline)", "The camera"},
+    {"camera", "V", "third person or the original cameras", "The camera"},
     {"talk", "B", "hold: the others of an online match hear your microphone (F1, page Online: voice chat)", "Talking"},
 };
 
