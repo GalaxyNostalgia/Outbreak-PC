@@ -13,15 +13,25 @@ tell him before Obsrv: it isn't only the camera (with the mouse, shots are exact
 
 What is left, in this order:
 
-1. **File 2** (now): "File 2 from File 1's C" below.
+1. **File 2** (now): "File 2 starts as a PC program" below.
 2. **Online:** two real computers, a router or VPN between them, four Windows copies: not tried. Faster doors stay off in a match ("ask first" in OPTIONS.md). The original's lobby (overlay netwk) isn't in C, and Obsrv needs it.
    The proof that the options "ours alone" change no byte of the messages (OPTIONS.md) was not made.
 3. Voice chat: heard by nobody yet (a test tone was measured). Opus instead of the small coder, UDP instead of TCP, a choice of microphone: when he finds it lacking.
 
-**File 2 from File 1's C** (decomp docs/DECOMPILING.md, "File 2 from the same source"). `tools/share.py` compiles File 1's C with File 2's layouts, finds the same functions in File 2 and writes down which are taken and where every name
-lies there; `tools/build.py` puts them in place and checks the bytes. Where a function differs in numbers only, `tools/dev/f2num.py <part>` writes `GAME(File 1's, File 2's)` into it; `tools/dev/f2near.py <part>` lists
-the ones that changed more, by likeness (`--func func_X`: the lines that differ); `f2diff.py`, `f2rec.py`: fields and records that moved. There is no program of File 2 yet: that needs the changed and new functions, gen_data for File 2
-and the port's parts that name File 1's addresses.
+**File 2 starts as a PC program** (2026-12-30; developers only, there is nothing to play yet). `cmake -S . -B build/f2 -G Ninja -DOUTBREAK_GAME=f2 ...` (the other settings as for f1) builds it from File 1's C: `tools/gen_f2src.py`
+writes that C with File 2's names and offsets into the build folder and leaves out what isn't right for File 2 (such a function becomes `old_...`, its caller gets a stub under File 2's name). It opens its archives, loads
+submain, starts the pads, sound and memory cards, runs its first task, loads the start's pictures, and stops at `func_001C2A50`: the start of the save screens (File 1's hddwork.c / savescreens.c; the record has moved and grown, McJob in
+mcjob.h is done). That is the next thing; after it the warnings and logos (f2boot.c, written), then DEMO.BIN, of whose 312 functions 140 are new.
+*Where the C stands:* 2,852 functions give File 2's very bytes; about 1,400 more don't match (nor do they in File 1) but do what File 2's original does. In `game` 856 behave differently there and 1,097 are gone or
+changed beyond the test: the work. "Right" means: `tools/dev/f2tested.py` ran it beside File 2's original on made-up memory with no more differences than File 1's against its own.
+*The loop:* `sh tools/dev/next_f2.sh` builds, runs and shows the first missing function with File 1's counterpart and the lines that differ. Write the change into File 1's C (`GAME(a, b)`, `F2_ONLY()`, `#ifdef VERSION_F2`;
+names only File 2 has: `F2_func_X`, `F2_D_X`), then in the decomp: `tools/dev/f2try.py main func_X` (against the bytes), `tools/dev/difftest.py main --f2 --all --file x.c` (what it does), `tools/share.py main`, `tools/f2use.py main`.
+`f2try.py main func_X ok` takes one in by hand (config/SLPM_656.92/main.written.txt). `f2list.py main 12`: all the changed ones with few differing lines; `f2bits.py 0xBA0:0xBB8`: how a flag word's bits moved.
+`f2map.py` (where everything lies) again after many new pairs; `f2tested.py` for a whole part takes 3 minutes (main) to 40 (game).
+*Its disc:* `~/outbreak-work/f2disc` (sparse; `OUTBREAK_DISC=f2disc` for sparse.py and apply.sh). It isn't in the resume pack: `_decomp_input/stage/f2` on the user's machine has `toc.txt`, `fetch2.py` and `blob0` to `blob3`:
+`OUTBREAK_DISC=f2disc python3 tools/dev/sparse.py new toc.txt`, then `apply.sh <dir> blob0` and so on. More: `fetch2.py <File 2's iso> toc.txt req.txt blobN` there (lines of `~/outbreak-work/f2/req.txt`).
+A table of pointers left as numbers (its strings lie below xxxx0400): add it to "pointer" in config/f2.json.
+*File 1 is untouched by all this:* its 228 C files compile to the same machine code for the PC as before (compared 2026-12-30), and both games' originals still come out byte for byte.
 
 After every round of tests: `grep -h "left out\|x87" /tmp/w/g_*/log`. A test that finds nothing hit: first make sure that the shot went off and the target is there (a picture).
 "isn't a movie we can play" in a log here means that the sparse disc lacks it (partition 2: files 5-10, 23-39 and more), not a fault.

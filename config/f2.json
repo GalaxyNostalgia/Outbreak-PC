@@ -4,6 +4,9 @@
   "_pointer": "0x218830: the names of the files in ROMDATA.AFS and ADXSND",
   "pointer": [["0x00218830", "0x00219E04"], ["0x00219E10", "0x0021BB04"]],
   "number": [],
+  "_names": "File 1's names whose place in File 2 the maps don't know: func_743F50 is the DNAS check, which the port answers itself",
+  "names": {"func_743F50": "0x006AF1D0"},
+  "pc_provided": ["func_6AF1D0"],
   "sdata": {
     "submain": ["0x00249640", "0x00249698"], "demo": ["0x00249698", "0x002496D8"], "game": ["0x002496D8", "0x0024A630"], "netwk": ["0x0024A630", "0x0024AB28"],
     "nethttp": ["0x0024AB28", "0x0024AB30"], "single": ["0x0024AB30", "0x0024AB68"], "netaq": ["0x0024AB68", "0x0024AB74"]

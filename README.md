@@ -31,7 +31,8 @@ zombies, items, shooting, the map and the doors to the next rooms. Each function
 Outbreak-decomp gets the game further. All five scenarios can be played from start to end, with music, speech
 and sound effects, drawn by the graphics card at the window's resolution (or by the processor, as on a PS2). Online play
 works between copies of this port, through its own small server (`outbreak-server`; F1, page Online), on one
-computer or several, with voice chat. The Obsrv servers and File 2 are still to do.
+computer or several, with voice chat. The Obsrv servers are still to do; File 2 builds
+from the same C (`-DOUTBREAK_GAME=f2`) and starts, but isn't playable yet.
 
 The English translation, the community's fixes (loading times, widescreen, keyboard chat...) and a
 third-person camera are planned as options: [docs/OPTIONS.md](docs/OPTIONS.md).
