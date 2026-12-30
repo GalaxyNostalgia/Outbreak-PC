@@ -28,6 +28,8 @@ changed beyond the test: the work. "Right" means: `tools/dev/f2tested.py` ran it
 names only File 2 has: `F2_func_X`, `F2_D_X`), then in the decomp: `tools/dev/f2try.py main func_X` (against the bytes), `tools/dev/difftest.py main --f2 --all --file x.c` (what it does), `tools/share.py main`, `tools/f2use.py main`.
 `f2try.py main func_X ok` takes one in by hand (config/SLPM_656.92/main.written.txt). `f2list.py main 12`: all the changed ones with few differing lines; `f2bits.py 0xBA0:0xBB8`: how a flag word's bits moved.
 `f2map.py` (where everything lies) again after many new pairs; `f2tested.py` for a whole part takes 3 minutes (main) to 40 (game).
+*Short scripts for it* in `tools/dev/session/` (`mkdir -p /tmp/w`): `f2n2.sh main` (take in the changes, then the loop), `f2one.sh main x.c` (test one file and note the result), `f2dis.sh`, `f2seg.sh` (a crash), `f2bt.sh` (who called it),
+`f2ok.sh`, `f2cmpf1.sh` (proof that File 1 didn't change). `both.sh "decomp message" "port message"` checks, commits and pushes both repos; it needs `export SESSION_URL=...` in the same command.
 *Its disc:* `~/outbreak-work/f2disc` (sparse; `OUTBREAK_DISC=f2disc` for sparse.py and apply.sh). It isn't in the resume pack: `_decomp_input/stage/f2` on the user's machine has `toc.txt`, `fetch2.py` and `blob0` to `blob3`:
 `OUTBREAK_DISC=f2disc python3 tools/dev/sparse.py new toc.txt`, then `apply.sh <dir> blob0` and so on. More: `fetch2.py <File 2's iso> toc.txt req.txt blobN` there (lines of `~/outbreak-work/f2/req.txt`).
 A table of pointers left as numbers (its strings lie below xxxx0400): add it to "pointer" in config/f2.json.
