@@ -10,7 +10,7 @@ def _ring(sig,f):
     raise TooLong()
 signal.signal(signal.SIGALRM,_ring)
 def quiet(f,*a,**k):
-    signal.alarm(14)
+    signal.alarm(45)
     try: return f(*a,**k)
     except BaseException as e:
         if 'Crash' in type(e).__name__: raise
@@ -51,8 +51,8 @@ def turn1():
         g.tap('CROSS',4,40); shut(); return 'map'
     if w=='options':
         g.tap('SELECT',4,60)
-        for i in range(5): g.tap(random.choice(('UP','DOWN','LEFT','RIGHT')),4,16)
-        g.tap('CROSS',4,40); shut(); return 'options'
+        for i in range(4): g.tap(random.choice(('DOWN','LEFT','RIGHT')),4,16)
+        g.tap('SELECT',4,40); shut(); return 'options'
     if w=='call': g.run(8,stick=random.choice(((128,0),(128,255),(0,128),(255,128)))) if 0 else g.tap('SQUARE',4,30); return 'call'
     if w=='file':
         z=[z for z in P.zones() if z['kind'] in(5,3,128) and z['on']]

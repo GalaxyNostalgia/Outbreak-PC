@@ -1,8 +1,8 @@
-# Where the work stands (2026-12-30)
+# Where the work stands (2026-12-31)
 
 For the next session: read `CLAUDE.md` first, then this. Keep this file current: it replaces a chat's memory.
 
-## Where to go on (2026-12-30)
+## Where to go on (2026-12-31)
 
 Everything is pushed; the user's newest build is `2026-12-30-friends` (with `outbreak-server.exe`; `2026-12-30-online` doesn't speak with it: the server's greeting changed). He hasn't played the
 ones since `keyboard-and-mouse` and wants the work to go on without waiting for him. What he reports comes first when he does.
@@ -18,12 +18,21 @@ What is left, in this order:
    The proof that the options "ours alone" change no byte of the messages (OPTIONS.md) was not made.
 3. Voice chat: heard by nobody yet (a test tone was measured). Opus instead of the small coder, UDP instead of TCP, a choice of microphone: when he finds it lacking.
 
-**File 2 starts as a PC program** (2026-12-30; developers only, there is nothing to play yet). `cmake -S . -B build/f2 -G Ninja -DOUTBREAK_GAME=f2 ...` (the other settings as for f1) builds it from File 1's C: `tools/gen_f2src.py`
-writes that C with File 2's names and offsets into the build folder and leaves out what isn't right for File 2 (such a function becomes `old_...`, its caller gets a stub under File 2's name). It opens its archives, loads
-submain, starts the pads, sound and memory cards, runs its first task, loads the start's pictures, and stops at `func_001C2A50`: the start of the save screens (File 1's hddwork.c / savescreens.c; the record has moved and grown, McJob in
-mcjob.h is done). That is the next thing; after it the warnings and logos (f2boot.c, written), then DEMO.BIN, of whose 312 functions 140 are new.
-*Where the C stands:* 2,852 functions give File 2's very bytes; about 1,400 more don't match (nor do they in File 1) but do what File 2's original does. In `game` 856 behave differently there and 1,097 are gone or
-changed beyond the test: the work. "Right" means: `tools/dev/f2tested.py` ran it beside File 2's original on made-up memory with no more differences than File 1's against its own.
+**File 2 can be played** (2026-12-31). From the first picture to the title, the menus, the training scenario (初心) from its start to its end message, and into each of the four real scenarios (zoo, subway, cabin, police station).
+`cmake -S . -B build/f2 -G Ninja -DOUTBREAK_GAME=f2 ...` (the other settings as for f1) builds it from File 1's C: `tools/gen_f2src.py` writes that C with File 2's names and offsets into the build folder and leaves out what isn't
+right for File 2 (such a function becomes `old_...`, its caller gets a stub under File 2's name). No stub is left in main, submain, demo, game and single but for library code; `netwk` (the original's online lobby) isn't done for File 2.
+What was new in File 2 or too different is in files of its own, `f2*.c` in each part (first drafts, checked with difftest against the original).
+*What to do next for File 2:* play the real scenarios through, one after another, as was done for File 1 (`tools/dev/player`); sound, voices and movies need `NETBIO01.DAT` and `BIN/01.DAT` to `05.DAT` (each scenario's own archive) whole in the test disc;
+the improvements (third person, 16:9, 60 pictures, mouse) looked at one by one in File 2; online.
+*Where offsets come from:* one C, two layouts. `FIELD(o, type, 0xOFF)` in File 1's C is moved to File 2's offset by `tools/build.py` with `config/SLPM_656.92/moved.txt`, which `tools/dev/f2moved.py` (decomp) writes from the headers: run it after changing a
+record. The f2*.c files aren't moved: they have File 2's own offsets. `(u8 *)o` in a FIELD keeps an offset as it is.
+*What went wrong most often in the drafts,* and the tool that finds it (`tools/dev/session/`): a local on the stack that m2c cut into pieces or made too short (`f2reach.py`, `f2locals.py`, mended by `f2vfix.py`); arguments on the stack, 8 bytes each on the PS2, m2c
+thinks 4 (`f2args9.py`); a number that File 2 changed in a function otherwise alike (`f2lits.py`, `f2nums.py`); an offset of File 1's left in shared code (`f2offs.py`, `f2globals.py`; what they still list was looked through); a `void` that returns something (`f2voids.py`);
+a pointer in the data with a name inside what it points to, or one that looks like a number (gen_data's rules, `config/f2.json`). A build with the address sanitizer (stack writes) went the whole training way without a report.
+*Playing it by script:* `tools/dev/player/run/f2start.py` (menus), `f2way1.py`, `f2way2.py` (the training scenario's way), `f2all.sh` (all of it), `f2scen.py` (`scen(n)`: into scenario n), `f2roam.py` / `f2roams.sh server seconds seed scenarios...` (somebody who walks about at random,
+takes, opens, shoots, looks at every page; crashes are listed once each and it goes on from the last good place). The last entries of the pause page end the game: the roamer keeps away from there.
+In the training scenario nothing can hurt the player: the script says so every frame, as in the original.
+*Where the C stands:* 2,852 functions give File 2's very bytes; about 1,400 more don't match (nor do they in File 1) but do what File 2's original does. The rest of `game` is what the f2*.c files and the GAME() lines are for. "Right" means: `tools/dev/f2tested.py` ran it beside File 2's original on made-up memory with no more differences than File 1's against its own.
 *The loop:* `sh tools/dev/next_f2.sh` builds, runs and shows the first missing function with File 1's counterpart and the lines that differ. Write the change into File 1's C (`GAME(a, b)`, `F2_ONLY()`, `#ifdef VERSION_F2`;
 names only File 2 has: `F2_func_X`, `F2_D_X`), then in the decomp: `tools/dev/f2try.py main func_X` (against the bytes), `tools/dev/difftest.py main --f2 --all --file x.c` (what it does), `tools/share.py main`, `tools/f2use.py main`.
 `f2try.py main func_X ok` takes one in by hand (config/SLPM_656.92/main.written.txt). `f2list.py main 12`: all the changed ones with few differing lines; `f2bits.py 0xBA0:0xBB8`: how a flag word's bits moved.

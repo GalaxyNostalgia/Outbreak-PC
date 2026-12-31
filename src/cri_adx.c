@@ -93,6 +93,14 @@ void ADXF_LoadPartitionNw(s32 ptid, const char *fname, void *dir, void *ptinfo) 
     load_afs(ptid, &f, 0, fname);
 }
 
+#ifdef VERSION_F2
+/* The library's call without "Nw": File 2 opens the scenario's own archive (BIN/01.dat ... 05.dat) with it. */
+s32 func_00128400(s32 ptid, s32 fname, s32 dir, s32 ptinfo) {
+    ADXF_LoadPartitionNw(ptid, (const char *)(uintptr_t)fname, (void *)(uintptr_t)dir, (void *)(uintptr_t)ptinfo);
+    return 0;
+}
+#endif
+
 void ADXF_LoadPtFromAfsNw(s32 ptid, s32 afs_ptid, s32 fid, void *ptinfo) {
     char what[64];
     Partition *afs = afs_ptid >= 0 && afs_ptid < MAX_PT ? &g_pt[afs_ptid] : NULL;

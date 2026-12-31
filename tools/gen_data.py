@@ -204,6 +204,7 @@ def main():
     us = "_" if a.underscore else ""
     a.out.mkdir(parents=True, exist_ok=True)
     report = []
+    dropped = []                              # words that equal a name's address and were taken for two small shorts
     split, unsplit = [], []                   # words with a name inside: made pointers, and left as numbers though they look like one
     pairs = []                                # words made pointers that could be two small shorts
     main_t = targets[0]
@@ -235,7 +236,7 @@ def main():
                     return t, "dlabel+", f"{name}+{addr - ls[i]}"
         return None
 
-    def two_shorts(w, pos, t, tt, img, base):
+    def two_shorts(w, pos, t, tt, img, base, small=False):
         """True when a word that equals a symbol's address is really two small shorts (a 24x16
         sprite size reads 0x00180010, scePad2Init's address): its low half is small and no word
         near it points close to the same place, as a table of pointers would. Overlays not in the
@@ -246,6 +247,8 @@ def main():
             return False
         if tt is t and t.name not in cfg.get("pairs", []):
             return bool(w % 4) or w >= base + len(img)
+        if small:                                                     # (an overlay's small data in main: what is near it points into that overlay)
+            t = tt
         r = resolve(w, t)
         if r and r[1] in ("glabel", "alabel"):                        # (a function's address right beside another's, both of this overlay, is one of a table)
             for step in (-4, 4):
@@ -269,7 +272,7 @@ def main():
                     return False
         for q in range(max(pos - 32, base), min(pos + 36, base + len(img) - 3), 4):
             v, = struct.unpack_from("<I", img, q - base)
-            if q != pos and (v & 0xFFFF) >= 0x400 and abs((v >> 16) - (w >> 16)) <= 2 and resolve(v, t):
+            if q != pos and (v & 0xFFFF) >= 0x400 and abs((v >> 16) - (w >> 16)) <= 2 and resolve(v, t, small) and (not small or abs(v - w) < 0x800):
                 return False
         return True
 
@@ -398,7 +401,8 @@ def main():
                             # (an overlay's pointers into its small data may point inside an object)
                             mine = any(a0 <= w < a1 and n == t.name for a0, a1, n in sdata)
                             target = resolve(w, t, pos in interior or mine)
-                    if target and pos not in force_ptr and two_shorts(w, pos, t, target[0], img, base):
+                    if target and pos not in force_ptr and two_shorts(w, pos, t, target[0], img, base, sd is not None):
+                        dropped.append(f"{t.name} 0x{pos:08X}: 0x{w:08X} {target[2]}")
                         target = None
                         stats["pairs of shorts"] += 1
                     if target and inner and pos not in force_ptr:
@@ -551,7 +555,7 @@ def main():
     (a.out / "overlays.c").write_text("\n".join(tab))
     (a.out / "gen_report.txt").write_text(
         "In-range numbers left as numbers (review: pointers splat didn't name?)\n" + "\n".join(report) +
-        "\n\nPointers with a name inside them\n" + "\n".join(split) + "\n\nNumbers with a name inside them that could be pointers\n" + "\n".join(unsplit) +
+        "\n\nPointers with a name inside them\n" + "\n".join(split) + "\n\nTaken for two small numbers, not for a pointer\n" + "\n".join(dropped) + "\n\nNumbers with a name inside them that could be pointers\n" + "\n".join(unsplit) +
         "\n\nPointers that could be two small shorts (review: list the numbers in config)\n" + "\n".join(pairs) + "\n")
     print(f"{len(stub_needed)} stubs; report in {a.out / 'gen_report.txt'}")
 
