@@ -204,6 +204,7 @@ def main():
     us = "_" if a.underscore else ""
     a.out.mkdir(parents=True, exist_ok=True)
     report = []
+    split, unsplit = [], []                   # words with a name inside: made pointers, and left as numbers though they look like one
     pairs = []                                # words made pointers that could be two small shorts
     main_t = targets[0]
     stub_needed = set()
@@ -271,6 +272,16 @@ def main():
             if q != pos and (v & 0xFFFF) >= 0x400 and abs((v >> 16) - (w >> 16)) <= 2 and resolve(v, t):
                 return False
         return True
+
+    def beside(w, pos, t, img, base):
+        """True when a word right beside this one (4 before or after) is a pointer to somewhere near as well."""
+        for q in (pos - 4, pos + 4):
+            if base <= q < base + len(img) - 3:
+                v, = struct.unpack_from("<I", img, q - base)
+                r = resolve(v, t) if 0x100000 <= v < 0x2000000 and v % 4 == 0 else None
+                if r and "+" not in r[2] and abs(v - w) < 0x10000:
+                    return True
+        return False
 
     # C in one target that names data owned by another (main code touching the resident submain
     # overlay's variables): the owner also emits the exact name the C uses, unprefixed
@@ -373,7 +384,8 @@ def main():
                     for n in sorted(extra[t.name].get(pos, ())):
                         lines += [f".globl {us}{n}", f"{us}{n}:"]
                 in_raw = any(rs <= pos < re_ for rs, re_ in raw)
-                if pos % 4 == 0 and pos + 4 <= e and not any(p in names_at for p in range(pos + 1, pos + 4)):
+                inner = [p for p in range(pos + 1, min(pos + 4, e)) if p in names_at] if pos % 4 == 0 else []
+                if pos % 4 == 0 and pos + 4 <= e:
                     w, = struct.unpack_from("<I", img, pos - base)
                     target = None
                     if not in_raw and pos not in force_num and (0x100000 <= w < 0x2000000 or pos in force_ptr) \
@@ -389,11 +401,25 @@ def main():
                     if target and pos not in force_ptr and two_shorts(w, pos, t, target[0], img, base):
                         target = None
                         stats["pairs of shorts"] += 1
+                    if target and inner and pos not in force_ptr:
+                        # a name inside this word: bytes or shorts of a record that look like an address, or a pointer in one row of a table
+                        # and a small field in another (the name counts from there). A pointer if the words beside it are, to the same kind of thing
+                        if "+" in target[2] or not beside(w, pos, t, img, base):
+                            if "+" not in target[2]:
+                                unsplit.append(f"{t.name} 0x{pos:08X}: 0x{w:08X} {target[2]}")
+                            target = None
+                        else:
+                            split.append(f"{t.name} 0x{pos:08X}: 0x{w:08X} {target[2]}")
                     if target:
                         tt, kind, name = target
                         skip.add(pos)
                         if (w & 0xFFFF) < 0x400 and pos not in force_ptr:
                             pairs.append(f"{t.name} 0x{pos:08X}: 0x{w:08X} {name}")
+                        for p in inner:
+                            flush()
+                            for n in dict.fromkeys(names_at[p] + sorted(extra[t.name].get(p, ()))):
+                                n = n if n in extra[t.name].get(p, ()) else t.sym(n)
+                                lines += [f".globl {us}{n}", f".set {us}{n}, . + {p - pos}"]
                         if kind in ("glabel", "alabel"):
                             sym = tt.sym(name)
                             if not c_has(tt, name) and name not in provided:
@@ -525,6 +551,7 @@ def main():
     (a.out / "overlays.c").write_text("\n".join(tab))
     (a.out / "gen_report.txt").write_text(
         "In-range numbers left as numbers (review: pointers splat didn't name?)\n" + "\n".join(report) +
+        "\n\nPointers with a name inside them\n" + "\n".join(split) + "\n\nNumbers with a name inside them that could be pointers\n" + "\n".join(unsplit) +
         "\n\nPointers that could be two small shorts (review: list the numbers in config)\n" + "\n".join(pairs) + "\n")
     print(f"{len(stub_needed)} stubs; report in {a.out / 'gen_report.txt'}")
 
