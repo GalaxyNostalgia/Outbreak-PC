@@ -245,6 +245,27 @@ def main():
             return False
         if tt is t and t.name not in cfg.get("pairs", []):
             return bool(w % 4) or w >= base + len(img)
+        r = resolve(w, t)
+        if r and r[1] in ("glabel", "alabel"):                        # (a function's address right beside another's, both of this overlay, is one of a table)
+            for step in (-4, 4):
+                q = pos + step
+                while base <= q < base + len(img) - 3 and abs(q - pos) < 128:
+                    v, = struct.unpack_from("<I", img, q - base)
+                    n = resolve(v, t)
+                    if not (n and n[1] in ("glabel", "alabel") and n[0] is r[0] is t):
+                        break
+                    if (v & 0xFFFF) >= 0x400:
+                        return False
+                    q += step                                         # (another one like it: look behind it)
+            for row in (8, 12, 16):                                   # (or one of a table of records: the rows before and after have one too)
+                n = 0
+                for q in (pos - row, pos + row):
+                    if base <= q < base + len(img) - 3:
+                        v, = struct.unpack_from("<I", img, q - base)
+                        x = resolve(v, t) if (v & 0xFFFF) >= 0x400 else None
+                        n += bool(x and x[1] in ("glabel", "alabel") and x[0] is r[0])
+                if n == 2:
+                    return False
         for q in range(max(pos - 32, base), min(pos + 36, base + len(img) - 3), 4):
             v, = struct.unpack_from("<I", img, q - base)
             if q != pos and (v & 0xFFFF) >= 0x400 and abs((v >> 16) - (w >> 16)) <= 2 and resolve(v, t):

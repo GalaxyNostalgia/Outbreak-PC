@@ -20,6 +20,7 @@
   "number": [],
   "_names": "File 1's names whose place in File 2 the maps don't know (found by laying the functions that use them beside their twins): func_743F50 is the DNAS check, which the port answers itself",
   "names": {
+    "D_006DAC10": "0x0071CA50",
     "func_743F50": "0x006AF1D0",
     "func_00543390": "0x006B23C0",
     "func_005433A0": "0x006B2460",
