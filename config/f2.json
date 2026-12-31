@@ -1,14 +1,74 @@
 {
   "_comment": "File 2's own settings for tools/gen_data.py; the rest is made from f1.json by tools/gen_f2src.py (addresses moved to File 2's).",
-  "raw": [["0x001DDB80", "0x001F1930"]],
+  "raw": [
+    [
+      "0x001DDB80",
+      "0x001F1930"
+    ]
+  ],
   "_pointer": "0x218830: the names of the files in ROMDATA.AFS and ADXSND",
-  "pointer": [["0x00218830", "0x00219E04"], ["0x00219E10", "0x0021BB04"]],
+  "pointer": [
+    [
+      "0x00218830",
+      "0x00219E04"
+    ],
+    [
+      "0x00219E10",
+      "0x0021BB04"
+    ]
+  ],
   "number": [],
-  "_names": "File 1's names whose place in File 2 the maps don't know: func_743F50 is the DNAS check, which the port answers itself",
-  "names": {"func_743F50": "0x006AF1D0"},
-  "pc_provided": ["func_6AF1D0"],
+  "_names": "File 1's names whose place in File 2 the maps don't know (found by laying the functions that use them beside their twins): func_743F50 is the DNAS check, which the port answers itself",
+  "names": {
+    "func_743F50": "0x006AF1D0",
+    "func_00543390": "0x006B23C0",
+    "func_005433A0": "0x006B2460",
+    "func_005A0720": "0x006B23C0",
+    "func_005A07C0": "0x006B2460",
+    "func_0069C3F0": "0x006B23C0",
+    "func_00582340": "0x005870F0",
+    "func_005833D0": "0x00587A50",
+    "func_00583450": "0x00588340",
+    "func_00585750": "0x0058A5D0",
+    "func_00606430": "0x00614D00",
+    "func_0064B1F0": "0x00630E60",
+    "func_0067D0C0": "0x0068AA90",
+    "func_0067E0F0": "0x0068B700",
+    "func_00836BD0": "0x007E8870",
+    "func_006AB960": "0x001C15A0",
+    "func_006A5BA0": "0x006BAB40"
+  },
+  "pc_provided": [
+    "func_6AF1D0"
+  ],
   "sdata": {
-    "submain": ["0x00249640", "0x00249698"], "demo": ["0x00249698", "0x002496D8"], "game": ["0x002496D8", "0x0024A630"], "netwk": ["0x0024A630", "0x0024AB28"],
-    "nethttp": ["0x0024AB28", "0x0024AB30"], "single": ["0x0024AB30", "0x0024AB68"], "netaq": ["0x0024AB68", "0x0024AB74"]
+    "submain": [
+      "0x00249640",
+      "0x00249698"
+    ],
+    "demo": [
+      "0x00249698",
+      "0x002496D8"
+    ],
+    "game": [
+      "0x002496D8",
+      "0x0024A630"
+    ],
+    "netwk": [
+      "0x0024A630",
+      "0x0024AB28"
+    ],
+    "nethttp": [
+      "0x0024AB28",
+      "0x0024AB30"
+    ],
+    "single": [
+      "0x0024AB30",
+      "0x0024AB68"
+    ],
+    "netaq": [
+      "0x0024AB68",
+      "0x0024AB74"
+    ]
   }
 }

@@ -46,6 +46,9 @@ class Names:
                     self.data[int(m[1], 16)] = int(m[2], 16)
                 elif kind in ("use", "written") and line.startswith("func_"):
                     self.right.add(line.split()[0])
+        if t == "main":                                               # (func_00107B50 is memcpy: known by its name)
+            for m in re.finditer(r"(?m)^(\w+) = 0x(\w+);", (cfg.parent / E1 / "symbol_addrs.txt").read_text()):
+                if m[1] in self.named and not re.match(r"(?:func|D)_[0-9A-F]", m[1]): self.func.setdefault(int(m[2], 16), self.named[m[1]])
         self.keys = sorted(self.data)
         self.taken = set(self.data.values())
         self.guessed = {}
@@ -132,6 +135,9 @@ def main():
             order = [owners[text_name]] + order
         if a < 0x540000:
             order = ["main", "submain", t]
+        if kind == "func":                                            # (a part's own map of its functions before what another part's data says)
+            for o in order:
+                if a in names[o].func: return names[o].func[a]
         for guess in (False, True):
             for o in order:
                 r = names[o].find(a, guess and kind == "D" and (a >= 0x540000 or o == "main"))
@@ -179,7 +185,7 @@ def main():
         for c in sorted(d.rglob("*.c")):
             if c.name[0] == "_":                                      # (a tool's, of the moment)
                 continue
-            text = B.moved(c.read_text())
+            text = re.sub(r"(?m)^GAME_T\(([^,()]*), ([^,()]*)\) ", r"\2 ", B.moved(c.read_text()))      # (a type that differs: File 2's)
             here = c.name.startswith("f2")
             # File 2's own version stands beside File 1's (tools/dev/f2auto.py put it there when it had passed the test)
             beside = {f"func_{int(x, 16):08X}" for b in re.findall(r"(?ms)^#else       /\* \(File 2: a first draft.*?^#endif", text) for x in re.findall(r"(?m)^[a-zA-Z][\w \*]*?\bfunc_([0-9A-F]{8})\([^;{}]*\)\s*\{", b)}
