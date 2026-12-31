@@ -40,3 +40,33 @@ def shotlog():
     if LOGON and LOGK[0]<12: shot(LOGK[0]); LOGK[0]+=1
 import types
 P.wait=types.MethodType(wait2,P)
+def wait3(self,n=600,skip=True):
+    self.scene(); was=False
+    for i in range(n//10):
+        if self.menu():
+            self.g.run(30); shotlog(); self.g.run(3,'CROSS'); self.g.run(20); continue
+        if not self.busy(): return True
+        b=self.g.rd(self.g.addr('D_0048FE70')+0x298,'B')
+        if b and not was: self.g.run(40); shotlog(); was=True
+        if skip and i%4==3: self.g.run(3,'CIRCLE'); self.g.run(7); was=False
+        else: self.g.run(10)
+    return False
+P.wait=types.MethodType(wait3,P)
+def trig(id):
+    z=P.zone(kind=3,id=id)
+    if not z or not z['on']: print('zone',id,'off'); return
+    try: P.go(z['x'],z['z'],near=60)
+    except Stuck as e: print('STUCK',e)
+    P.face(z['x'],z['z'])
+    for i in range(80):
+        if not P.zone(kind=3,id=id)['on']: break
+        g.run(6,'UP')
+    P.wait(3000); print('did',id,g.vb,'on now:',[(z['kind'],z['p'][0]) for z in P.zones() if z['on']])
+def to(room,x,z):
+    try: P.go(x,z,near=60)
+    except Stuck as e: print('STUCK',e)
+    P.face(x,z)
+    for i in range(60):
+        if P.room()==room: break
+        g.run(6,'UP')
+    P.wait(2000); print('room',P.room(),g.vb)
