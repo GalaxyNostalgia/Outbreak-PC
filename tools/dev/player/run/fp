@@ -1,0 +1,2 @@
+#!/bin/sh
+exec timeout ${T:-300} python3 /tmp/w/f2play/play.py do $1 -

@@ -1,0 +1,3 @@
+# go.sh input stop: snapshot, build, run with gdb where it crashes
+SNAPGAME=1 sh /tmp/w/snap.sh 2>/dev/null; cd /tmp/w/win; timeout 580 ninja -C bl -k0 > bl.log 2>&1; tail -1 bl.log | cut -c1-200; if grep -q "error:\|undefined\|multiple def" bl.log; then grep "error:\|undefined\|multiple def" bl.log | sed 's/.*src\/SLPM_654.28\///; s/.*gen\/src\///' | cut -c1-190 | sort | uniq -c | sort -rn | head -${E:-12}; exit; fi
+BT=${BT:-12} N=80 sh /tmp/w/btk.sh ${1:-$(cat /tmp/w/inp)} ${2:-6000} > /tmp/w/go.txt; grep "error\]\|warn\]" /tmp/w/go.txt | head -${L:-12}; grep "^#\|SIGSEGV\|=>" -A1 /tmp/w/go.txt | grep -v "^--" | head -30
