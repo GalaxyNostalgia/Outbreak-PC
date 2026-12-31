@@ -85,7 +85,7 @@ def replay(n,but=0):
     g.vb=0
 ROOMS=collections.Counter(); STUCK=[0]
 def roam(n,seconds,seed=1):
-    random.seed(seed); t=time.time(); c=collections.Counter(); seen=collections.Counter(); ROOMS.clear(); last='s%d'%n; g.back(last); k=0
+    random.seed(seed); t=time.time(); c=collections.Counter(); seen=collections.Counter(); ROOMS.clear(); last='s%d'%n; g.back(last); k=0; P.on3(bool(seed%2))
     while time.time()-t<seconds:
         try:
             w=turn1(); c[w]+=1; k+=1

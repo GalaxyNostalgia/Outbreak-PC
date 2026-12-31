@@ -4,7 +4,7 @@ For the next session: read `CLAUDE.md` first, then this. Keep this file current:
 
 ## Where to go on (2026-12-31)
 
-Everything is pushed; the user's newest build is `2026-12-30-friends` (with `outbreak-server.exe`; `2026-12-30-online` doesn't speak with it: the server's greeting changed). He hasn't played the
+Everything is pushed; the user's newest builds are `2026-12-31-file2-playable` (File 2; given to him as a zip in the chat, his computer was offline: it isn't in outbreak-pc-test unless he put it there) and, for File 1, `2026-12-30-friends` (with `outbreak-server.exe`; `2026-12-30-online` doesn't speak with it: the server's greeting changed). He hasn't played the
 ones since `keyboard-and-mouse` and wants the work to go on without waiting for him. What he reports comes first when he does.
 
 His decisions (2026-12-30): the game **may connect to other computers** (a friend's); **third person is allowed online**, on Obsrv too, "because it does not affect the game actually, just your own camera". Two things to
@@ -32,6 +32,14 @@ a pointer in the data with a name inside what it points to, or one that looks li
 *Playing it by script:* `tools/dev/player/run/f2start.py` (menus), `f2way1.py`, `f2way2.py` (the training scenario's way), `f2all.sh` (all of it), `f2scen.py` (`scen(n)`: into scenario n), `f2roam.py` / `f2roams.sh server seconds seed scenarios...` (somebody who walks about at random,
 takes, opens, shoots, looks at every page; crashes are listed once each and it goes on from the last good place). The last entries of the pause page end the game: the roamer keeps away from there.
 In the training scenario nothing can hurt the player: the script says so every frame, as in the original.
+When it crashes, the roamer keeps the last good place and every input since: `replay('crash1')`, or `f2replay.sh server crash1 3 cmds.gdb` (gdb attached 3 inputs before the end; a watchpoint finds who wrote over what). On the results' page it waits for a button: "waits" in the thousands is that.
+*Walked so far* (2026-12-31, random, the final state): zoo only rooms 1 and 3 (find out what lets one on), subway 12 rooms, cabin 14, police station 6 (12 the time before): no crash. The training scenario's whole way was played before the last changes, not since.
+*Improvements in File 2:* their hooks stand in File 1's halves of the C, so each of File 2's own versions needs them too: third person, direction, doors, pages, shadows are in; missing: partners and keys on the map (mapdata.c func_006A7360, func_006B72D0),
+quicksave (refused with a message: the packed scenario's place and size weren't looked at). The port's files that read records by number need File 2's (`CHARACTER`, `WEAPON` in thirdperson.c, keys.c; voice.cpp and lobby.cpp still have File 1's).
+In third person the road at the zoo's gate shows two kinds of ground side by side: pieces that belong to different fixed cameras (`show_camera` shows all of them).
+*Also found today, with a tool each:* offsets above 0xFFFF (`f2far.py`: the room objects' record, model.h), an argument lost in a call through a table (`f2noargs.py`), texts left as numbers in main's data (`f2strptr.py`), values m2c never set (gcc -O2 -Wmaybe-uninitialized over build/f2's C;
+six were real). "right" in tested.txt with a small third number (0.36) means that the test never reached most of the function.
+*An `#ifdef` inside File 2's half of a function* must have a space before its `#` (`python3 tools/dev/f2inner.py` in the decomp does it): the tools take the first `#endif` at a line's start for the half's end.
 *Where the C stands:* 2,852 functions give File 2's very bytes; about 1,400 more don't match (nor do they in File 1) but do what File 2's original does. The rest of `game` is what the f2*.c files and the GAME() lines are for. "Right" means: `tools/dev/f2tested.py` ran it beside File 2's original on made-up memory with no more differences than File 1's against its own.
 *The loop:* `sh tools/dev/next_f2.sh` builds, runs and shows the first missing function with File 1's counterpart and the lines that differ. Write the change into File 1's C (`GAME(a, b)`, `F2_ONLY()`, `#ifdef VERSION_F2`;
 names only File 2 has: `F2_func_X`, `F2_D_X`), then in the decomp: `tools/dev/f2try.py main func_X` (against the bytes), `tools/dev/difftest.py main --f2 --all --file x.c` (what it does), `tools/share.py main`, `tools/f2use.py main`.

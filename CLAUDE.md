@@ -433,3 +433,5 @@ wrap it with `tools/dev/nonmatch.py file.c func "why"` (the PC build compiles NO
 - A comment on a script op can have it the wrong way round (0x164 turned enemy groups *on*): check who reads the bit before trusting it.
 - `func_00191A70` is the absolute value, not a square root; a distance is `func_001916E0(a, b)`. Never call a libm function in the game's files without a declaration (the build stops at it since 2026-12-29).
 - The game's log says "left out: ..." when a run meets a function that isn't in C; the special move of a character nobody had played was one. `grep -h "left out\|x87" /tmp/w/g_*/log` after every round of tests.
+- File 2's drafts (docs/STATUS.md, "File 2 can be played"): m2c takes stack arguments for 4 bytes each (they are 8), cuts a struct on the stack into a `Vec3` and the rest, drops an argument that just stays in `a0` before a `jalr`,
+  and loses the value of `(a ? b : c)` when it is used twice (a `var_` that is never set). An inner `#ifdef` in File 2's half of a function needs a space before the `#` (`tools/dev/f2inner.py`).
