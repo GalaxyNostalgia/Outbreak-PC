@@ -26,7 +26,7 @@ def turn1():
     if P.state()[0]!=2: g.run(60,*(['START'] if P.state()[0] in(4,14) else [])); return 'waits'
     if P.held(): quiet(P.shake); return 'shakes'
     if P.busy():
-        STUCK[0]+=1; g.run(40) if STUCK[0]%4 else g.tap(random.choice(('CIRCLE','CROSS')),4,40)
+        STUCK[0]+=1; P.menu() and STUCK[0]%5==4 and g.tap('START',4,40); g.run(40) if STUCK[0]%4 else g.tap(random.choice(('CIRCLE','CROSS')),4,40)
         if STUCK[0]>60: raise TooLong('busy')
         return 'busy'
     STUCK[0]=0
@@ -51,6 +51,7 @@ def turn1():
         g.tap('CROSS',4,40); shut(); return 'map'
     if w=='options':
         g.tap('SELECT',4,60)
+        g.tap('DOWN',4,16); g.tap('DOWN',4,16)      # (not the kind of controller: the player's buttons would change)
         for i in range(4): g.tap(random.choice(('DOWN','LEFT','RIGHT')),4,16)
         g.tap('SELECT',4,40); shut(); return 'options'
     if w=='call': g.run(8,stick=random.choice(((128,0),(128,255),(0,128),(255,128)))) if 0 else g.tap('SQUARE',4,30); return 'call'
@@ -65,6 +66,23 @@ def turn1():
     quiet(P.flood)
     if getattr(P,'nodes',None): n=random.choice(list(P.nodes)); quiet(P.go,n[0],n[2],limit=900)
     return 'walks'
+# every input since the last snapshot is written down, so that a crash can be played again: replay('crash1')
+REC=[]; KEPT={}
+if not hasattr(g,'plain'):
+    g.plain=(g.cmd,g.w,g.back,g.snap)
+def _cmd(s):
+    if s.split()[0] in('run','call','key'): REC.append(('c',s))
+    return g.plain[0](s)
+def _w(a,f,*v): REC.append(('w',g.addr(a),f,v)); return g.plain[1](a,f,*v)
+def _back(n): r=g.plain[2](n); REC.clear(); return r
+def _snap(n=None): r=g.plain[3](n); REC.clear(); return r
+g.cmd,g.w,g.back,g.snap=_cmd,_w,_back,_snap
+def keep(last):
+    n='crash%d'%(len(KEPT)+1); KEPT[n]=[r for r in REC]; g.snaps[n]=g.snaps.pop(last); return n
+def replay(n,but=0):
+    g.back(n); R=KEPT[n]
+    for r in R[:len(R)-but]: g.plain[0](r[1]) if r[0]=='c' else g.plain[1](r[1],r[2],*r[3])
+    g.vb=0
 ROOMS=collections.Counter(); STUCK=[0]
 def roam(n,seconds,seed=1):
     random.seed(seed); t=time.time(); c=collections.Counter(); seen=collections.Counter(); ROOMS.clear(); last='s%d'%n; g.back(last); k=0
@@ -74,12 +92,15 @@ def roam(n,seconds,seed=1):
             if k%10==0 and P.state()[0]==2 and P.hp()>0: g.snap('r%d'%n); last='r%d'%n
         except Exception as e:
             if 'Crash' not in type(e).__name__:
-                if 'busy' in str(e): print('STUCK at',g.vb,P.state(),P.act(),P.msg(),P.room(),P.pos()); STUCK[0]=0; g.back('s%d'%n)
+                if 'busy' in str(e): print('STUCK at',g.vb,P.state(),P.act(),P.msg(),P.room(),P.pos()); STUCK[0]=0; g.snap('stuck%d_%d'%(n,k)); last='s%d'%n; g.back(last)
                 elif 'too long' in str(e): break
                 else: print('ERR',repr(e)[:150])
                 continue
             s=str(e); key=re.sub(r'\([0-9a-f]+\)','',s)[:150]; seen[key]+=1
-            if seen[key]==1: print('CRASH room',P.room() if 0 else '',g.vb,w if k else '',s[:600]); 
+            if seen[key]==1: 
+                kn=''
+                if last[0]=='r': kn=keep(last); last='s%d'%n
+                print('CRASH',kn,g.vb,w if k else '',s[:600])
             g.back(last)
             for i in range(random.randint(1,5)): random.random()
     g.snap('end%d'%n); print(n,'vb',g.vb,'room',P.room(),'hp',P.hp(),dict(c),'rooms',dict(ROOMS),'crashes',dict(seen))

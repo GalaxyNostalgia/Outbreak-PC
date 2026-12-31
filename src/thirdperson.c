@@ -23,7 +23,13 @@ extern int8_t D_0048BF60[];                     /* GameState */
 extern uint8_t game__D_00720BE0[];              /* the item page and the map: [4] which is up */
 extern uint8_t D_00476DD0[];                    /* the characters */
 extern uint8_t D_006E5940[][0x44];              /* the weapons: [5] how they are held, 0xC on the shoulder */
+#ifdef VERSION_F2
+#define CHARACTER 0x1100
+#define WEAPON 0xCB8
+#else
 #define CHARACTER 0x10E0
+#define WEAPON 0xCA8            /* which weapon he holds */
+#endif
 int32_t func_001AF4D0(void);                    /* offline */
 int32_t func_005494C0(const float *from, const float *to, float *hit, float *normal, int32_t mask, int32_t skip, int32_t *kind);   /* the nearest wall between two points (collision.c) */
 
@@ -200,7 +206,7 @@ static Stand wanted(const uint8_t *o) {
     Stand s = g_walking;
     const int aim = aims();
     if (aim) {
-        const Stand *const a = D_006E5940[*(const uint16_t *)(o + 0xCA8)][5] == 0xC ? &g_launcher : &g_aiming;
+        const Stand *const a = D_006E5940[*(const uint16_t *)(o + WEAPON)][5] == 0xC ? &g_launcher : &g_aiming;
         const float zoom = (float)settings.camera_zoom / 100;
         s = (Stand){a->side, a->up, slowly(g_walking.back, a->back, zoom), slowly(g_walking.fov, a->fov, zoom)};
     }

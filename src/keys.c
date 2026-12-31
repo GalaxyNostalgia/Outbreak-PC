@@ -218,7 +218,11 @@ enum { OUTSIDE, MOVIE, MENU, TEXT, PLAY };
 extern int8_t D_0048BF60[];             /* the game's state */
 extern uint8_t game__D_00720BE0[];      /* the item page and the map */
 extern uint8_t D_00476DD0[];      /* the characters */
+#ifdef VERSION_F2
+#define CHARACTER 0x1100
+#else
 #define CHARACTER 0x10E0
+#endif
 static int doing(void) {
     if (D_0048BF60[0] != 2) return D_0048BF60[0x3C] > 1 ? MOVIE : OUTSIDE;  /* the title and its menus, a room being loaded, the results */
     if (D_0048BF60[0x3C] > 1) return MOVIE;

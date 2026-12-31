@@ -91,6 +91,9 @@ int quick_oldest(void) {
 }
 
 const char *quick_can_save(void) {
+#ifdef VERSION_F2
+    if (1) return "Quicksaves aren't made for File 2 yet.";
+#endif
     const uint8_t *me = D_00476DD0;
     if (settings.original) return "Off while \"Original game\" is on (page Improvements).";
     if (g_stage || D_00306590[0] == 0 || D_0048BF60[0] != 2) return "You can save while you play a scenario.";
@@ -101,7 +104,12 @@ const char *quick_can_save(void) {
     if (me[8] != 1 || me[9] >= 12) return "Not in the middle of an action. Stand still for a moment.";
     return NULL;
 }
-int quick_can_load(void) { return !g_stage && !lobby_seated() && !settings.original && (D_00306590[0] == 0 || (D_0048BF60[0] == 2 && func_001AF4D0() && !D_0048BF60[0x28])); }
+int quick_can_load(void) {
+#ifdef VERSION_F2
+    if (1) return 0;
+#endif
+    return !g_stage && !lobby_seated() && !settings.original && (D_00306590[0] == 0 || (D_0048BF60[0] == 2 && func_001AF4D0() && !D_0048BF60[0x28]));
+}
 
 int quick_save(int slot) {
     static QuickFile f;
