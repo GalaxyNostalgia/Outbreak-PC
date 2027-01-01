@@ -1,10 +1,10 @@
-# Where the work stands (2026-12-31)
+# Where the work stands (2027-01-01)
 
 For the next session: read `CLAUDE.md` first, then this. Keep this file current: it replaces a chat's memory.
 
-## Where to go on (2026-12-31)
+## Where to go on (2027-01-01)
 
-Everything is pushed; the user's newest builds are `2026-12-31-file2-playable` (File 2; given to him as a zip in the chat, his computer was offline: it isn't in outbreak-pc-test unless he put it there) and, for File 1, `2026-12-30-friends` (with `outbreak-server.exe`; `2026-12-30-online` doesn't speak with it: the server's greeting changed). He hasn't played the
+Everything is pushed; the user's newest builds are `2027-01-01-file2-five-scenarios` (File 2; given as a zip in the chat, his computer was offline: not in outbreak-pc-test unless he put it there; the one before it, `2026-12-31-file2-playable`, is there and shows a wrong film on the title) and, for File 1, `2026-12-30-friends` (with `outbreak-server.exe`; `2026-12-30-online` doesn't speak with it: the server's greeting changed). He hasn't played the
 ones since `keyboard-and-mouse` and wants the work to go on without waiting for him. What he reports comes first when he does.
 
 His decisions (2026-12-30): the game **may connect to other computers** (a friend's); **third person is allowed online**, on Obsrv too, "because it does not affect the game actually, just your own camera". Two things to
@@ -33,6 +33,16 @@ a pointer in the data with a name inside what it points to, or one that looks li
 takes, opens, shoots, looks at every page; crashes are listed once each and it goes on from the last good place). The last entries of the pause page end the game: the roamer keeps away from there.
 In the training scenario nothing can hurt the player: the script says so every frame, as in the original.
 When it crashes, the roamer keeps the last good place and every input since: `replay('crash1')`, or `f2replay.sh server crash1 3 cmds.gdb` (gdb attached 3 inputs before the end; a watchpoint finds who wrote over what). On the results' page it waits for a button: "waits" in the thousands is that.
+*2027-01-01, all five scenarios:* every room loads (`run/f2scouts.sh`, pictures with `f2rsheet.py`) and takes 20 s of random play (`f2inrooms.sh server seconds seed scenarios`; `SAVE=f2save_all` for scenario 5, which opens
+when the other four are finished: that save is in `~/outbreak-work/f2save_all`). Events, endings, results, saving, unlocking, staff roll: `run/f2events.py` (`tour(n)`, `ending(n, ('s', bit))`; the scenarios' end bits: 1 s63, 2 s66,
+3 s3/s6/s7/s8, 4 e41, 5 s41; set off by hand, the way there wasn't played). *The zoo by hand* (`run/f2lib.py`, 28 steps): bolt cutters behind the bar's inner door (break it: `bash()`), the gate, elephant key in room 8, room 12, up the
+ladder (kind 6 zones are ladders), 14, 16, swim 18, 19, alligator key in 21; two medals into the statue in room 8 light two places, somebody has to stand on each (a partner was put there by hand: find out with which call he goes),
+lion key; 4 to 23, down the ladder, over the crates, the vent, 24, chain, 25. **Stopped at:** the crane in 24 needs power: room 8's panel wants a code (scene bit 90, set by script flag 128, which a text with the code sets;
+sixteen such texts are loaded in room 12). The dying man in room 12 tells it in some case I didn't meet (the elephant was dead: try with it alive, and the parade tape 14009). After that: the lions' emblems 14006 / 14007, room 26, the stage in 27.
+*The room scripts can be read for File 2:* `GAME=f2 RS=<dir> python3 tools/dev/session/rscr.py <room>` (one file holds the whole scenario: `EC n` = event n); scripts kept with `run/f2script.py` (D_003137A0 + 0x74).
+Our player's virus is at 0xBC4 (F1: 0xBAC). *The title, menus and COLLECTION* (`demo`) had been left out of the checkers; they are in now. f2titleb.c's hand-made functions: read the asm of `demo`, not of the overlay at the same address.
+**Build File 1 too before committing a change in tools/gen_data.py** (`ninja -C build/linux32`): from 2026-12-30 to 2027-01-01 it didn't link, and two callbacks (hunters, the leech man) pointed into another part's data. The user's File 1 build is older and right.
+Films: `BIN/01.DAT` to `05.DAT` are each scenario's films; the sparse disc has the first three or so of each. The blobs up to 22 are in `_decomp_input/stage/f2`.
 *Walked so far* (2026-12-31, random, the final state): zoo only rooms 1 and 3 (find out what lets one on), subway 12 rooms, cabin 14, police station 6 (12 the time before): no crash. The training scenario's whole way was played before the last changes, not since.
 *Improvements in File 2:* their hooks stand in File 1's halves of the C, so each of File 2's own versions needs them too: third person, direction, doors, pages, shadows are in; missing: partners and keys on the map (mapdata.c func_006A7360, func_006B72D0),
 quicksave (refused with a message: the packed scenario's place and size weren't looked at). The port's files that read records by number need File 2's (`CHARACTER`, `WEAPON` in thirdperson.c, keys.c; voice.cpp and lobby.cpp still have File 1's).

@@ -126,6 +126,7 @@ def c_symbols(src_dir):
         if src_dir.name == "SLPM_654.28":                             # (what was written for File 2 alone names File 2's addresses)
             if f.name.startswith("f2") and text.startswith('#include "common.h"\n#ifdef VERSION_F2\n'): continue
             text = re.sub(r"(?ms)^#else       /\* \(File 2: a first draft.*?^#endif", "", text)
+        text = re.sub(r"(?m)^((?:static )?)GAME_T\(([^,()]*),[^()]*\)", r"\1\2", text)     # (a type that differs between the two games)
         defined[t] |= set(CDEF.findall(text))
         # several alike written with a macro: PLAN5(func_0082DA40), NPC_STATES(func_..., func_...)
         defined[t] |= set(re.findall(r"^[A-Z][A-Z0-9_]*\((func_[0-9A-F]{8})\b", text, re.M))
