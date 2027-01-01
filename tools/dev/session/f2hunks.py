@@ -4,7 +4,7 @@ Without names: a list of all 'changed' functions that File 2's build takes from 
 it, the most changed first (-a: also those that have something; -s: short, without moves and sums)."""
 import re,sys,glob,difflib,subprocess
 D='/home/claude/outbreak-decomp/'
-PARTS=('main','submain','game','single')        # (the others lie at the same addresses)
+PARTS=('main','submain','demo','game','single')        # (the others lie at the same addresses)
 def load(ver):
     R={}
     for f in glob.glob(D+'asm/'+ver+'/**/*.s',recursive=True):

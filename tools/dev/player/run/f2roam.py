@@ -25,6 +25,7 @@ def turn1():
     if 0<P.hp()<1500: g.w(P.me+0x540,'h',2000)
     if P.state()[0]!=2: g.run(60,*(['START'] if P.state()[0] in(4,14) else [])); return 'waits'
     if P.held(): quiet(P.shake); return 'shakes'
+    if P.act()[0]==1 and P.act()[1]==0x34: quiet(P.climb,random.choice(('UP','DOWN'))); return 'climbs'
     if P.busy():
         STUCK[0]+=1; P.menu() and STUCK[0]%5==4 and g.tap('START',4,40); g.run(40) if STUCK[0]%4 else g.tap(random.choice(('CIRCLE','CROSS')),4,40)
         if STUCK[0]>60: raise TooLong('busy')

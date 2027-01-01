@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 D=pathlib.Path('/home/claude/outbreak-decomp'); T=pathlib.Path('/tmp/w/f2bytes')
 F='-m32 -fsyntax-only -msse2 -fno-builtin -w -DPLATFORM_PC -DNON_MATCHING -DVERSION_F2 -std=gnu11'.split()
 mp={};asm={};rev={}
-for t in('main','submain','game','single'):
+for t in('main','submain','demo','game','single'):
     for l in (D/f'config/SLPM_656.92/{t}.map.txt').read_text().splitlines()+(D/f'config/SLPM_656.92/{t}.shared.txt').read_text().splitlines():
         q=l.split()
         if len(q)>1 and q[0].startswith('func_') and q[1].startswith('func_'): mp[(t,q[0])]=q[1]
@@ -22,7 +22,7 @@ shutil.copytree(D/'src/SLPM_654.28',T/'dec/src/SLPM_654.28'); [ (T/'dec'/x).syml
 todo=[]
 for c in sorted((D/'src/SLPM_654.28').glob('*/*.c')):
     s=c.read_text(); marks=[]; t=c.parent.name
-    if t not in ('main','submain','game','single'): continue
+    if t not in ('main','submain','demo','game','single'): continue
     if c.name.startswith('f2'): bl=[(m.start(),m[0],m[1]) for m in re.finditer(r'(?ms)^(?!extern)[A-Za-z][^;=\n]*?\b((?:F2_)?func_[0-9A-F]{8})\([^;{}]*\) \{\n.*?^\}',s)]
     else: bl=[(b.start()+m.start(),m[0],m[1]) for b in re.finditer(r'(?ms)^#else       /\* \(File 2: a first draft.*?^#endif',s) for m in re.finditer(r'(?ms)^(?!extern)[A-Za-z][^;=\n]*?\b((?:F2_)?func_[0-9A-F]{8})\([^;{}]*\) \{\n.*?^\}',b[0])]
     for p,b,fn in bl:

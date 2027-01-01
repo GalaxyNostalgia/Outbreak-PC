@@ -13,7 +13,7 @@ def load(ver):
                 if 0x10000<=int(x,16)<0x100000: r[fn][int(x,16)]+=1
     return r
 a,b=load('SLPM_654.28'),load('SLPM_656.92')
-for p in ('main','submain','game','single','demo'):
+for p in ('main','submain','demo','game','single','demo'):
     for l in open(D+'config/SLPM_656.92/%s.map.txt'%p):
         q=l.split()
         if len(q)<3 or not q[0].startswith('func_') or q[1]=='=': continue

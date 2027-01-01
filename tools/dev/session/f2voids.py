@@ -2,7 +2,7 @@
 the call): the draft lost it. Also f32 ones whose callers read v0 and the other way round. (From build/f2/gen and the asm.)"""
 import re,glob,collections
 D='/home/claude/outbreak-decomp/asm/SLPM_656.92/'; G='/home/claude/outbreak-pc/build/f2/gen/src/'
-PARTS=('main','submain','game','single'); nm=lambda s:re.sub(r'^.*func_0*','',s)
+PARTS=('main','submain','demo','game','single'); nm=lambda s:re.sub(r'^.*func_0*','',s)
 kind={}
 for p in PARTS:
     for f in glob.glob(G+p+'/*.c'):

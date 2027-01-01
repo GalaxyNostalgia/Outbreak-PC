@@ -2,7 +2,7 @@
 import subprocess,re,pathlib,sys
 D=pathlib.Path('/home/claude/outbreak-decomp'); w='-w' in sys.argv
 sys.path.insert(0,str(D/'tools'))
-for t in ('main','submain','game','single'):
+for t in ('main','submain','demo','game','single'):
     sh=set(re.findall(r'(?m)^(func_[0-9A-F]{8}) func_',(D/f'config/SLPM_656.92/{t}.shared.txt').read_text()))
     mp={q[0]:l for l in (D/f'config/SLPM_656.92/{t}.map.txt').read_text().splitlines() for q in [l.split()] if len(q)>2 and q[0].startswith('func_')}
     for c in sorted((D/'src/SLPM_654.28'/t).glob('*.c')):

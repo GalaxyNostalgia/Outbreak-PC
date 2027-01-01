@@ -3,7 +3,7 @@ pointer (a struct on the stack that the draft split into two locals: `Vec3 v` an
 The reach of each parameter comes from the callee's asm (straight-line; what it passes on counts too)."""
 import re,glob,collections,sys
 D='/home/claude/outbreak-decomp/asm/SLPM_656.92/'; G='/home/claude/outbreak-pc/build/f2/gen/src/'
-PARTS=('main','submain','game','single'); SZ=dict(lb=1,lbu=1,sb=1,lh=2,lhu=2,sh=2,lw=4,lwu=4,sw=4,lwc1=4,swc1=4,ld=8,sd=8,lq=16,sq=16,lqc2=12,sqc2=12)
+PARTS=('main','submain','demo','game','single'); SZ=dict(lb=1,lbu=1,sb=1,lh=2,lhu=2,sh=2,lw=4,lwu=4,sw=4,lwc1=4,swc1=4,ld=8,sd=8,lq=16,sq=16,lqc2=12,sqc2=12)
 nm=lambda s:re.sub(r'^.*func_0*','',s); ARG=['$a0','$a1','$a2','$a3','$t0','$t1','$t2','$t3']
 reach=collections.defaultdict(int); edge=collections.defaultdict(set); where={}
 for p in PARTS:

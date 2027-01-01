@@ -6,7 +6,7 @@ D='/home/claude/outbreak-decomp/config/SLPM_656.92/'; G='/home/claude/outbreak-p
 src=open('/home/claude/outbreak-pc/tools/dev/session/f2reach.py').read(); ns={}
 exec(src[src.index('def active(t)'):src.index("TY=dict")],{'re':re},ns); active=ns['active']
 n=0; votes=collections.defaultdict(collections.Counter)
-for p in('main','submain','game','single'):
+for p in('main','submain','demo','game','single'):
     ch={}
     for l in open(D+p+'.map.txt'):
         m=re.match(r'(func_\w+) (func_\w+) (.*)',l)

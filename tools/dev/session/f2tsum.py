@@ -1,7 +1,7 @@
 import json,collections,sys
 left={(q[0],q[1],q[2]) for q in (l.split() for l in open('/home/claude/outbreak-pc/build/f2/gen/f2src_report.txt')) if len(q)==3}
 mp={}
-for t in ('main','submain','game','single'):
+for t in ('main','submain','demo','game','single'):
     for l in open(f'/home/claude/outbreak-decomp/config/SLPM_656.92/{t}.map.txt'):
         q=l.split()
         if len(q)>1 and q[0].startswith('func_') and q[1].startswith('func_'): mp[t,q[0]]=q[1]

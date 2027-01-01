@@ -25,7 +25,7 @@ for f in glob.glob(D+'src/SLPM_654.28/**/*.c',recursive=True):
             while j<len(L) and L[j]!='}': j+=1
             body.setdefault(m[1],[]).append(('\n'.join(L[max(0,i-3):j]),f[len(D)+20:]))
 out=[]
-for part in ('main','submain','game','single','demo'):
+for part in ('main','submain','demo','game','single','demo'):
     try: M=dict((x.split()[0],x.split()) for x in open(D+'config/SLPM_656.92/%s.map.txt'%part) if x.startswith('func_'))
     except FileNotFoundError: continue
     for a,x in M.items():

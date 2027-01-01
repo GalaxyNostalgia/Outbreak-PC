@@ -3,7 +3,7 @@ for File 2 doesn't have at all in that function: a constant File 2 changed and t
 or jump tables (-O0 -fno-jump-tables). Numbers that the compiler may write in another way (0, 1, masks for a type, one more or less in a compare) are left out."""
 import re,sys,glob,subprocess
 D='/home/claude/outbreak-decomp/'; B=sys.argv[1] if len(sys.argv)>1 else '/tmp/w/win/bc'; least=int(sys.argv[2]) if len(sys.argv)>2 else 1
-PARTS=('main','submain','game','single')
+PARTS=('main','submain','demo','game','single')
 nm=lambda s:re.sub(r'^.*func_0*','',s)
 asm={}
 for p in PARTS:

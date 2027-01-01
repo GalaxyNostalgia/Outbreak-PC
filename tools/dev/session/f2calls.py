@@ -4,7 +4,7 @@ without inlining (-O0; STATUS.md); what the original inlined is allowed for."""
 import re,sys,glob,subprocess,collections
 D='/home/claude/outbreak-decomp/'; B=sys.argv[1] if len(sys.argv)>1 else '/tmp/w/win/bc'
 nm=lambda s:re.sub(r'^.*func_0*','',s)
-PARTS=('main','submain','game','single')
+PARTS=('main','submain','demo','game','single')
 asm={}
 for p in PARTS:
     for f in glob.glob(D+'asm/SLPM_656.92/%s/**/*.s'%p,recursive=True):

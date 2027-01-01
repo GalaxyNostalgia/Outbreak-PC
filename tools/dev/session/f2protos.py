@@ -14,7 +14,7 @@ def addr(t,n):
     if n.startswith('F2_'): return int(n[8:],16)
     if n in over: return int(over[n],16)
     k='func_'+n[5:].rjust(8,'0')
-    for x in (t,'main','submain','game','single','demo'):
+    for x in (t,'main','submain','demo','game','single','demo'):
         if k in mp[x]: return mp[x][k]
     return None
 def ex(s): return re.sub(r' ?F2_ARG\(([^()]*)\)',r', \1',re.sub(r'GAME_T\(([^,()]*), ([^,()]*)\)',r'\2',s))

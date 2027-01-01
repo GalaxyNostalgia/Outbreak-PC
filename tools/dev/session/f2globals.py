@@ -3,7 +3,7 @@ maps (config/SLPM_656.92/<part>.map.txt, "D_X = 0xY"), which know where each sin
 import re,glob,subprocess,sys,os
 D='/home/claude/outbreak-decomp/'; F2='/home/claude/outbreak-pc/build/f2/gen/include'
 M={}
-for p in('main','submain','game','single'):
+for p in('main','submain','demo','game','single'):
     for l in open(D+'config/SLPM_656.92/%s.map.txt'%p):
         m=re.match(r'D_([0-9A-F]{8}) = 0x([0-9A-F]+)',l)
         if m: M.setdefault(int(m[1],16),set()).add(int(m[2],16))
@@ -50,7 +50,7 @@ def types(c,names,inc):
 n=0
 for f in sorted(glob.glob(D+'src/SLPM_654.28/*/*.c')):
     part=f.split('/')[-2]
-    if '/f2' in f or part not in('main','submain','game','single'): continue
+    if '/f2' in f or part not in('main','submain','demo','game','single'): continue
     t=open(f).read(); loc=set(re.findall(r'(?m)^\} (\w+);',t))
     ex=[(m[2],m[1]) for m in re.finditer(r'(?m)^extern (?:const )?([A-Z]\w+) (D_[0-9A-F]{8})((?:\[[^\]]*\])*);',t) if m[1] in loc and int(m[2][2:],16) in M]
     if not ex: continue

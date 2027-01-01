@@ -3,7 +3,7 @@
 function or in its static helpers: a field that lies elsewhere in File 2, an offset written by hand, a missing piece."""
 import re,sys,glob,subprocess
 D='/home/claude/outbreak-decomp/'; B=sys.argv[1] if len(sys.argv)>1 else '/tmp/w/win/bc'
-PARTS=('main','submain','game','single'); nm=lambda s:re.sub(r'^.*func_0*','',s); asm={}
+PARTS=('main','submain','demo','game','single'); nm=lambda s:re.sub(r'^.*func_0*','',s); asm={}
 ACC=set('lb lbu lh lhu lw lwu ld lq sb sh sw sd sq lwc1 swc1 lqc2 sqc2'.split())
 def scan(L):
     out=[]; glob_={}; off={}                      # registers: from the program's own data; pointer + number
