@@ -315,6 +315,8 @@ def main():
                         cands = q                                   # (only one of them has a function there)
                     elif r.startswith("D_") and len(q := [x for x in cands if any(k == "dlabel" for k, _ in x.labels.get(addr, []))]) == 1:
                         cands = q                                   # (or data)
+                    elif r.startswith("D_") and len(q := [x for x in cands if any(k in ("glabel", "alabel") for k, _ in x.labels.get(addr, []))]) == 1:
+                        cands = q                                   # (a function passed on as data, a callback: the start of one in only one of them)
                     elif r.startswith("D_") and len(cands) > 1 and 0 < len(q := [x for x in cands if not x.text[0] <= addr < x.text[1]]) < len(cands):
                         pref = [x for p in cfg.get("prefer", []) for x in q if x.name == p]
                         cands = pref[:1] or q                       # (not in the middle of another one's code)

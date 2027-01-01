@@ -1,5 +1,5 @@
 # scouts.sh server scenarios... : every room of them
-S=$1; shift; sh /tmp/w/fsrv.sh $S
+S=$1; shift; sh /tmp/w/fsrv.sh $S $SAVE
 echo "LIMIT=3000" | /tmp/w/fp $S
 for n in $*; do T=1500 /tmp/w/fp $S <<X
 exec(open('/tmp/w/roam.py').read(),globals()); exec(open('/tmp/w/scout2.py').read(),globals())
